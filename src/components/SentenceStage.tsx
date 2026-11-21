@@ -1,5 +1,5 @@
-import { Languages, Pause, Play, X } from 'lucide-react';
-import { useMemo } from 'react';
+import { Languages, Pause, Play } from 'lucide-react';
+import { MouseEvent, useMemo } from 'react';
 import {
   PronunciationFeedback,
   Segment,
@@ -46,6 +46,42 @@ export function SentenceStage({
       ),
     [feedback],
   );
+
+  const handleWordClick = (
+    e: MouseEvent<HTMLButtonElement>,
+    wordIndex: number,
+    text: string,
+    clean: string,
+    ipa?: string,
+  ) => {
+    const isSameSelected =
+      selectedWord !== null &&
+      selectedWord.segmentId === segment.id &&
+      selectedWord.wordIndex === wordIndex;
+
+    if (isSameSelected) {
+      onSelectWord(null);
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    onSelectWord({
+      segmentId: segment.id,
+      wordIndex,
+      text,
+      cleanWord: clean || text,
+      ipa,
+      contextSentence: segment.text,
+      anchorRect: {
+        top: rect.top,
+        bottom: rect.bottom,
+        left: rect.left,
+        right: rect.right,
+        width: rect.width,
+        height: rect.height,
+      },
+    });
+  };
 
   return (
     <section
@@ -102,19 +138,7 @@ export function SentenceStage({
             <button
               key={`${segment.id}-w-${wordIndex}`}
               type="button"
-              onClick={() =>
-                onSelectWord(
-                  isSelected
-                    ? null
-                    : {
-                        segmentId: segment.id,
-                        wordIndex,
-                        text: word.text,
-                        cleanWord: clean || word.text,
-                        ipa: word.ipa,
-                      },
-                )
-              }
+              onClick={(e) => handleWordClick(e, wordIndex, word.text, clean, word.ipa)}
               className={`group flex flex-col items-center rounded-xl px-1.5 sm:px-2 py-1.5 min-h-[44px] transition-colors duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1] ${
                 isSelected
                   ? 'bg-[#6366F1] text-white'
@@ -145,32 +169,6 @@ export function SentenceStage({
           );
         })}
       </div>
-
-      {/* Selected word inline indicator (ready for Task 3 Popover) */}
-      {selectedWord && selectedWord.segmentId === segment.id && (
-        <div className="mt-4 px-3.5 py-2.5 rounded-xl bg-[#6366F1]/10 border border-[#6366F1]/35 flex items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-semibold text-white">{selectedWord.cleanWord}</span>
-            {selectedWord.ipa && (
-              <span className="font-mono text-xs text-[#A5B4FC]">{selectedWord.ipa}</span>
-            )}
-            <span aria-hidden="true" className="text-[#475569]">
-              ·
-            </span>
-            <span className="text-xs text-[#CBD5E1]">
-              Đã chọn từ (Popover tra cứu AI & y khoa sẽ mở tại đây ở Task 3)
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => onSelectWord(null)}
-            aria-label="Bỏ chọn từ"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#262A34]/70 shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
 
       {/* Vietnamese contextual translation */}
       {showTranslation && (

@@ -3,335 +3,348 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
 const PORT = Number(process.env.PORT) || 3000;
-const YOUTUBE_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
-const VALID_CEFR_LEVELS = new Set(['A2', 'B1', 'B2', 'C1']);
 
-interface RawWordItem {
-  text?: string;
-  cleanWord?: string;
-  ipa?: string;
+const DICTIONARY_MODEL_CANDIDATES: readonly string[] = [
+  'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-flash-latest',
+  'gemini-4-hydrogen',
+  'gemini-2.5-flash',
+];
+
+// Cache the first working model per API key fingerprint so subsequent lookups hit it immediately
+const workingModelCache = new Map<string, string>();
+
+interface RawMedicalBreakdown {
+  prefix?: unknown;
+  root?: unknown;
+  suffix?: unknown;
+  explanation?: unknown;
 }
 
-interface RawSentenceItem {
-  id?: string;
-  label?: string;
-  startTime?: number;
-  endTime?: number;
-  text?: string;
-  translation?: string;
-  words?: RawWordItem[];
+interface RawDictionaryPayload {
+  word?: unknown;
+  ipa?: unknown;
+  partOfSpeech?: unknown;
+  contextualMeaning?: unknown;
+  example?: unknown;
+  isMedicalTerm?: unknown;
+  medicalBreakdown?: RawMedicalBreakdown;
 }
 
-interface RawLessonPayload {
-  title?: string;
-  topic?: string;
-  cefrLevel?: string;
-  sentences?: RawSentenceItem[];
-}
-
-function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error('MISSING_API_KEY');
+function getApiKeyFingerprint(apiKey: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < apiKey.length; i += 1) {
+    hash ^= apiKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
+  return `k_${(hash >>> 0).toString(16)}`;
+}
+
+const PER_MODEL_TIMEOUT_MS = 4_500;
+
+function isRetryableModelFallbackError(err: unknown): boolean {
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  const lower = rawMessage.toLowerCase();
+  return (
+    lower.includes('404') ||
+    lower.includes('not_found') ||
+    lower.includes('not found') ||
+    lower.includes('not supported') ||
+    lower.includes('invalid model') ||
+    lower.includes('model_not_found') ||
+    lower.includes('model_timeout')
+  );
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`MODEL_TIMEOUT: ${label} exceeded ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
       },
-    },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
   });
 }
 
-function cleanWordToken(raw: string): string {
-  return raw.toLowerCase().replace(/^[^a-z0-9']+|[^a-z0-9']+$/gi, '') || raw.toLowerCase();
-}
-
-function formatMMSS(seconds: number): string {
-  const safe = Math.max(0, Math.floor(seconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      // Do not retry auth, validation, or quota errors
-      if (
-        msg.includes('MISSING_API_KEY') ||
-        msg.includes('API_KEY_INVALID') ||
-        msg.includes('PERMISSION_DENIED') ||
-        msg.includes('RESOURCE_EXHAUSTED') ||
-        msg.includes('400') ||
-        msg.includes('403') ||
-        msg.includes('429')
-      ) {
-        throw err;
-      }
-      if (attempt < maxRetries) {
-        await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
-      }
-    }
+function getOrderedModelsForKey(keyId: string): string[] {
+  const cached = workingModelCache.get(keyId);
+  if (!cached) {
+    return [...DICTIONARY_MODEL_CANDIDATES];
   }
-  throw lastError;
+  return Array.from(new Set([cached, ...DICTIONARY_MODEL_CANDIDATES]));
+}
+
+function classifyGeminiError(err: unknown): { status: number; code: string; error: string } {
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  const lower = rawMessage.toLowerCase();
+
+  if (
+    lower.includes('api_key_invalid') ||
+    lower.includes('invalid api key') ||
+    lower.includes('permission_denied') ||
+    lower.includes('unauthenticated') ||
+    lower.includes('401') ||
+    lower.includes('403')
+  ) {
+    return {
+      status: 401,
+      code: 'INVALID_KEY',
+      error: 'API Key Gemini không hợp lệ hoặc không có quyền truy cập. Vui lòng kiểm tra lại.',
+    };
+  }
+
+  if (lower.includes('resource_exhausted') || lower.includes('429') || lower.includes('quota')) {
+    return {
+      status: 429,
+      code: 'RATE_LIMIT',
+      error: 'Gemini API đang vượt quá giới hạn lượt gọi (429). Vui lòng thử lại sau ít phút.',
+    };
+  }
+
+  return {
+    status: 502,
+    code: 'NETWORK_ERROR',
+    error: 'Không thể kết nối tới Gemini lúc này. Kiểm tra mạng hoặc thử lại.',
+  };
+}
+
+function resolveApiKey(req: Request, bodyApiKey?: unknown): string {
+  const headerKey = req.header('x-gemini-api-key')?.trim() ?? '';
+  if (headerKey.length > 0 && headerKey !== 'MY_GEMINI_API_KEY') {
+    return headerKey;
+  }
+
+  const fromBody = typeof bodyApiKey === 'string' ? bodyApiKey.trim() : '';
+  if (fromBody.length > 0 && fromBody !== 'MY_GEMINI_API_KEY') {
+    return fromBody;
+  }
+
+  const envKey = process.env.GEMINI_API_KEY?.trim() ?? '';
+  if (envKey.length > 0 && envKey !== 'MY_GEMINI_API_KEY') {
+    return envKey;
+  }
+
+  return '';
 }
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '5mb' }));
 
-app.post('/api/lessons/process', async (req: Request, res: Response) => {
+app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
   try {
-    const body = req.body as {
-      videoId?: unknown;
-      transcript?: unknown;
-      title?: unknown;
-      cefrLevel?: unknown;
-    };
+    const startedAt = Date.now();
+    const body = req.body as { word?: unknown; contextSentence?: unknown; apiKey?: unknown };
+    const word = typeof body.word === 'string' ? body.word.trim().slice(0, 80) : '';
+    const contextSentence =
+      typeof body.contextSentence === 'string' ? body.contextSentence.trim().slice(0, 1000) : '';
 
-    const videoId = typeof body.videoId === 'string' ? body.videoId.trim() : '';
-    const transcript = typeof body.transcript === 'string' ? body.transcript.trim() : '';
-    const requestedTitle = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
-    const requestedCefr =
-      typeof body.cefrLevel === 'string' && VALID_CEFR_LEVELS.has(body.cefrLevel)
-        ? body.cefrLevel
-        : 'B1';
-
-    if (!YOUTUBE_ID_REGEX.test(videoId)) {
+    if (!word) {
       res.status(400).json({
-        error: 'YouTube Video ID không hợp lệ. Vui lòng dán đúng link video YouTube.',
+        code: 'NETWORK_ERROR',
+        error: 'Thiếu từ cần tra cứu.',
       });
       return;
     }
 
-    if (transcript.length < 10) {
-      res.status(400).json({
-        error: 'Transcript quá ngắn. Vui lòng dán transcript có mốc thời gian hoặc nội dung SRT.',
+    const apiKey = resolveApiKey(req, body.apiKey);
+    if (!apiKey) {
+      res.status(401).json({
+        code: 'MISSING_KEY',
+        error:
+          'Chưa có Gemini API Key. Hãy nhập API Key cá nhân trong phần Cài đặt (biểu tượng bánh răng).',
       });
       return;
     }
 
-    if (transcript.length > 40000) {
-      res.status(400).json({
-        error: 'Transcript vượt quá giới hạn 40.000 ký tự. Vui lòng rút ngắn đoạn cần luyện tập.',
-      });
-      return;
-    }
-
-    const ai = getGeminiClient();
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
 
     const systemInstruction = [
-      'You are an expert English linguistics and shadowing curriculum processor.',
-      'Your task is to parse a YouTube timestamped transcript (e.g. "0:12 text..." or "00:12\\ntext...") OR an SRT subtitle file ("00:00:12,000 --> 00:00:18,500") into clean, natural shadowing sentences.',
-      'Rules:',
-      '1. Merge broken subtitle lines into complete, natural spoken English sentences (ideal length: 5 to 25 words per sentence). Keep up to 35 sentences maximum.',
-      '2. Compute accurate numeric startTime and endTime in seconds (float, e.g. 12.0, 24.5) from the provided timestamps. If only start timestamps exist, set each sentence endTime equal to the next sentence startTime, and estimate a realistic duration (+4 to +7 seconds) for the final sentence. Guarantee endTime > startTime (at least 1.0s apart) and non-decreasing order.',
-      '3. For EVERY sentence, generate a "words" array with EVERY single word in exact order from "text". Each word item must include: "text" (with punctuation as written in sentence), "cleanWord" (lowercase word without surrounding punctuation), and accurate standard IPA pronunciation enclosed in slashes like "/ˈrʊtiːn/".',
-      '4. Provide a natural, context-accurate Vietnamese translation in "translation".',
-      '5. Provide a concise 2-3 word English section label in "label" (e.g. "Opening Hook", "Core Idea").',
-      '6. Infer a short, clean lesson "title" and "topic" in English if not given.',
+      'You are an expert English-Vietnamese dictionary and medical etymology tutor for Vietnamese learners.',
+      'Given an English word and its exact context sentence, return a concise, accurate JSON object:',
+      '- word: clean base/display English word',
+      '- ipa: accurate IPA enclosed in slashes, e.g. "/ruːˈtiːn/"',
+      '- partOfSpeech: concise English + Vietnamese part of speech, e.g. "noun (danh từ)" or "verb (động từ)"',
+      '- contextualMeaning: accurate, natural Vietnamese meaning specifically matching how the word is used in the given context sentence (1-2 concise sentences).',
+      '- example: 1 short natural English example sentence followed by its Vietnamese translation in parentheses.',
+      '- isMedicalTerm: true ONLY if the word is genuinely a medical, anatomical, clinical, or biomedical term (e.g. "bradycardia", "hepatitis", "subcutaneous", "arteriosclerosis", "pathology"). For everyday words (e.g. "routine", "coffee", "swimming", "daily"), MUST be false.',
+      '- medicalBreakdown: ONLY populate when isMedicalTerm is true. Break down prefix (Tiền tố + nghĩa Việt), root (Gốc từ + nghĩa Việt), suffix (Hậu tố + nghĩa Việt), and a concise Vietnamese explanation of how those morphemes form the medical meaning. Omit or leave empty when isMedicalTerm is false.',
     ].join('\n');
 
     const prompt = [
-      requestedTitle ? `Preferred Lesson Title: ${requestedTitle}` : 'Infer a concise English lesson title.',
-      `Target CEFR Level: ${requestedCefr}`,
-      '',
-      'Raw Transcript / SRT:',
-      transcript,
+      `Target word: "${word}"`,
+      contextSentence ? `Context sentence: "${contextSentence}"` : 'Context sentence: (none provided)',
     ].join('\n');
 
-    const response = await generateWithRetry(() =>
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING, description: 'Short English lesson title' },
-              topic: { type: Type.STRING, description: 'Short topic summary' },
-              cefrLevel: { type: Type.STRING, description: 'One of A2, B1, B2, C1' },
-              sentences: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    id: { type: Type.STRING },
-                    label: { type: Type.STRING },
-                    startTime: { type: Type.NUMBER },
-                    endTime: { type: Type.NUMBER },
-                    text: { type: Type.STRING },
-                    translation: { type: Type.STRING },
-                    words: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          text: { type: Type.STRING },
-                          cleanWord: { type: Type.STRING },
-                          ipa: { type: Type.STRING },
-                        },
-                        required: ['text', 'cleanWord', 'ipa'],
-                      },
+    const keyId = getApiKeyFingerprint(apiKey);
+    const candidateModels = getOrderedModelsForKey(keyId);
+    let responseText = '';
+    let selectedModel = '';
+    let lastLookupError: unknown = null;
+
+    for (const modelName of candidateModels) {
+      try {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: modelName,
+            contents: prompt,
+            config: {
+              systemInstruction,
+              ...(modelName === 'gemini-4-hydrogen'
+                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+                : {}),
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  word: { type: Type.STRING },
+                  ipa: { type: Type.STRING },
+                  partOfSpeech: { type: Type.STRING },
+                  contextualMeaning: { type: Type.STRING },
+                  example: { type: Type.STRING },
+                  isMedicalTerm: { type: Type.BOOLEAN },
+                  medicalBreakdown: {
+                    type: Type.OBJECT,
+                    properties: {
+                      prefix: { type: Type.STRING },
+                      root: { type: Type.STRING },
+                      suffix: { type: Type.STRING },
+                      explanation: { type: Type.STRING },
                     },
+                    required: ['explanation'],
                   },
-                  required: ['startTime', 'endTime', 'text', 'translation', 'words'],
                 },
+                required: [
+                  'word',
+                  'ipa',
+                  'partOfSpeech',
+                  'contextualMeaning',
+                  'example',
+                  'isMedicalTerm',
+                ],
               },
             },
-            required: ['title', 'sentences'],
-          },
-        },
-      }),
-    );
+          }),
+          PER_MODEL_TIMEOUT_MS,
+          modelName,
+        );
 
-    const rawText = (response.text ?? '').trim();
+        responseText = (response.text ?? '').trim();
+        selectedModel = modelName;
+        if (workingModelCache.get(keyId) !== modelName) {
+          workingModelCache.set(keyId, modelName);
+          console.log(`[Gemini Dictionary] Active model selected: ${modelName}`);
+        }
+        lastLookupError = null;
+        break;
+      } catch (err) {
+        lastLookupError = err;
+        if (isRetryableModelFallbackError(err)) {
+          console.warn(
+            `[Gemini Dictionary] Model "${modelName}" failed (${err instanceof Error ? err.message.slice(0, 90) : String(err)}), trying fallback...`,
+          );
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    if (lastLookupError) {
+      throw lastLookupError;
+    }
+
+    if (selectedModel) {
+      res.setHeader('x-gemini-model', selectedModel);
+      res.setHeader('x-gemini-latency-ms', String(Date.now() - startedAt));
+    }
+
+    const rawText = responseText;
     if (!rawText) {
-      res.status(502).json({ error: 'AI không trả về dữ liệu. Vui lòng thử lại.' });
+      res.status(502).json({
+        code: 'NETWORK_ERROR',
+        error: 'AI không trả về dữ liệu tra từ. Vui lòng thử lại.',
+      });
       return;
     }
 
-    let parsed: RawLessonPayload;
+    let parsed: RawDictionaryPayload;
     try {
-      parsed = JSON.parse(rawText) as RawLessonPayload;
+      parsed = JSON.parse(rawText) as RawDictionaryPayload;
     } catch {
-      res.status(502).json({ error: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.' });
-      return;
-    }
-
-    const rawSentences = Array.isArray(parsed.sentences) ? parsed.sentences : [];
-    if (rawSentences.length === 0) {
-      res.status(422).json({
-        error: 'Không tách được câu nào từ transcript. Hãy kiểm tra lại định dạng mốc thời gian hoặc SRT.',
+      res.status(502).json({
+        code: 'NETWORK_ERROR',
+        error: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.',
       });
       return;
     }
 
-    const sanitizedSentences = rawSentences
-      .filter((s) => typeof s.text === 'string' && s.text.trim().length > 0)
-      .slice(0, 40)
-      .map((s, idx) => {
-        const sentenceText = (s.text ?? '').trim();
-        const startNum =
-          typeof s.startTime === 'number' && Number.isFinite(s.startTime) && s.startTime >= 0
-            ? Number(s.startTime.toFixed(2))
-            : idx * 6;
-        const rawEnd =
-          typeof s.endTime === 'number' && Number.isFinite(s.endTime)
-            ? Number(s.endTime.toFixed(2))
-            : startNum + 5;
-        const endNum = rawEnd > startNum + 0.4 ? rawEnd : Number((startNum + 4).toFixed(2));
+    const isMedicalTerm = parsed.isMedicalTerm === true;
+    const rawMedical = parsed.medicalBreakdown;
+    const medicalBreakdown =
+      isMedicalTerm && rawMedical && typeof rawMedical === 'object'
+        ? {
+            prefix:
+              typeof rawMedical.prefix === 'string' && rawMedical.prefix.trim()
+                ? rawMedical.prefix.trim()
+                : undefined,
+            root:
+              typeof rawMedical.root === 'string' && rawMedical.root.trim()
+                ? rawMedical.root.trim()
+                : undefined,
+            suffix:
+              typeof rawMedical.suffix === 'string' && rawMedical.suffix.trim()
+                ? rawMedical.suffix.trim()
+                : undefined,
+            explanation:
+              typeof rawMedical.explanation === 'string' && rawMedical.explanation.trim()
+                ? rawMedical.explanation.trim()
+                : 'Thuật ngữ chuyên ngành y khoa.',
+          }
+        : undefined;
 
-        const rawWords = Array.isArray(s.words) && s.words.length > 0 ? s.words : [];
-        const words =
-          rawWords.length > 0
-            ? rawWords
-                .filter((w) => typeof w.text === 'string' && w.text.trim().length > 0)
-                .map((w, wIdx) => {
-                  const text = (w.text ?? '').trim();
-                  const clean =
-                    typeof w.cleanWord === 'string' && w.cleanWord.trim()
-                      ? w.cleanWord.trim().toLowerCase()
-                      : cleanWordToken(text);
-                  const ipa =
-                    typeof w.ipa === 'string' && w.ipa.trim() ? w.ipa.trim() : `/${clean}/`;
-                  return {
-                    id: `s${idx + 1}-w${wIdx + 1}`,
-                    text,
-                    cleanWord: clean,
-                    ipa,
-                  };
-                })
-            : sentenceText.split(/\s+/).map((token, wIdx) => ({
-                id: `s${idx + 1}-w${wIdx + 1}`,
-                text: token,
-                cleanWord: cleanWordToken(token),
-                ipa: `/${cleanWordToken(token)}/`,
-              }));
-
-        return {
-          id: `s-${idx + 1}`,
-          index: idx + 1,
-          label:
-            typeof s.label === 'string' && s.label.trim()
-              ? s.label.trim().slice(0, 40)
-              : `Segment ${idx + 1}`,
-          startTime: startNum,
-          endTime: endNum,
-          timestampLabel: formatMMSS(startNum),
-          durationSeconds: Math.max(1, Math.round(endNum - startNum)),
-          text: sentenceText,
-          translationVi:
-            typeof s.translation === 'string' && s.translation.trim()
-              ? s.translation.trim()
-              : 'Đang cập nhật bản dịch tiếng Việt.',
-          words,
-          status: 'upcoming' as const,
-        };
-      });
-
-    if (sanitizedSentences.length === 0) {
-      res.status(422).json({
-        error: 'Không có câu tiếng Anh hợp lệ trong transcript đã dán.',
-      });
-      return;
-    }
-
-    const resolvedCefr =
-      typeof parsed.cefrLevel === 'string' && VALID_CEFR_LEVELS.has(parsed.cefrLevel)
-        ? parsed.cefrLevel
-        : requestedCefr;
-
-    const lesson = {
-      id: `yt-${videoId}-${Date.now()}`,
-      youtubeVideoId: videoId,
-      title:
-        requestedTitle ||
-        (typeof parsed.title === 'string' && parsed.title.trim()
-          ? parsed.title.trim().slice(0, 120)
-          : `YouTube Shadowing · ${videoId}`),
-      topic:
-        typeof parsed.topic === 'string' && parsed.topic.trim()
-          ? parsed.topic.trim().slice(0, 100)
-          : 'YouTube Shadowing Practice',
-      cefrLevel: resolvedCefr,
-      accentLabel: 'YouTube Native Audio',
-      createdAt: new Date().toISOString(),
-      sentences: sanitizedSentences,
-    };
-
-    res.json({ lesson });
+    res.json({
+      word: typeof parsed.word === 'string' && parsed.word.trim() ? parsed.word.trim() : word,
+      ipa: typeof parsed.ipa === 'string' ? parsed.ipa.trim() : '',
+      partOfSpeech:
+        typeof parsed.partOfSpeech === 'string' && parsed.partOfSpeech.trim()
+          ? parsed.partOfSpeech.trim()
+          : 'word',
+      contextualMeaning:
+        typeof parsed.contextualMeaning === 'string' && parsed.contextualMeaning.trim()
+          ? parsed.contextualMeaning.trim()
+          : 'Không tìm thấy nghĩa phù hợp trong ngữ cảnh.',
+      example: typeof parsed.example === 'string' ? parsed.example.trim() : '',
+      isMedicalTerm,
+      medicalBreakdown,
+    });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (message === 'MISSING_API_KEY' || message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
-      res.status(500).json({
-        error: 'Chưa cấu hình hoặc API key Gemini không hợp lệ. Vui lòng kiểm tra trong Settings > Secrets.',
-      });
-      return;
-    }
-    if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
-      res.status(429).json({
-        error: 'Gemini API đang vượt quá giới hạn lượt gọi. Vui lòng thử lại sau ít phút.',
-      });
-      return;
-    }
-    console.error('[POST /api/lessons/process] Error:', message);
-    res.status(500).json({
-      error: 'Không thể xử lý bài học bằng AI lúc này. Vui lòng thử lại.',
+    const classified = classifyGeminiError(err);
+    const reason = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
+    console.error('[POST /api/dictionary/lookup] Error:', classified.code, reason);
+    res.status(classified.status).json({
+      code: classified.code,
+      error: classified.error,
     });
   }
 });

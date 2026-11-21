@@ -1,3 +1,6 @@
 - **2026-11-21:** Tái cấu trúc Task 2 sang kiến trúc nạp bài học độc lập từ `public/lessons/` + mở file từ bộ nhớ máy (`URL.createObjectURL`), trình phát HTML5 Audio/Video với karaoke highlight `requestAnimationFrame` (`syncEngine.ts` 2 tầng) và tinh chỉnh cục bộ `Start/End ±0.2s` lưu qua `storageService.ts`.
 - **2026-11-21:** Lưu bền vững bài học `[Từ máy]` vào IndexedDB (`localLessonStorage.ts`), tách `allLessons`/`currentLessonId` giữ nguyên danh sách & `objectUrl` khi chuyển bài, tự ghi đè bài trùng và thêm nút xóa bài từ máy trên thanh tiêu đề.
 - **2026-11-21:** Gỡ bỏ cụm chỉnh `Start/End/Reset`, thu gọn nút "Mở từ máy" thành icon trên Mobile và triển khai bố cục Mobile (`< 768px`) dùng `100dvh` với `StickyMediaBar`, `MobileTabSwitcher`, `ActivePracticePanel` cùng tự cuộn `scrollIntoView` ở tab danh sách.
+- **2026-11-21:** Tái cấu trúc gọn mã nguồn: xóa tàn dư YouTube (`youtube.ts`, route cũ trong `server.ts`) và ảnh rác, tách `useLessonLibrary`/`useMediaSync`, gộp lõi trình phát HTML5 vào `MediaPlayerCore.tsx` và rút gọn `src/App.tsx` dưới 250 dòng.
+- **2026-11-21:** Hoàn thiện Task 3: Popover/Bottom Sheet tra từ theo ngữ cảnh (`gemini-2.5-flash` + bóc tách thuật ngữ Y khoa), phát âm giọng người thật US/UK kèm fallback TTS, Caching 2 tầng RAM + IndexedDB, lưu từ `saved_vocab` và modal cài đặt Gemini API Key cá nhân.
+

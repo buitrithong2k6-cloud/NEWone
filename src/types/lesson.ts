@@ -82,10 +82,21 @@ export interface PronunciationFeedback {
 
 export type SegmentFeedbackMap = Record<string, PronunciationFeedback>;
 
+export interface AnchorRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  width: number;
+  height: number;
+}
+
 export interface SelectedWordInfo {
   segmentId: string;
   wordIndex: number;
   text: string;
   cleanWord: string;
   ipa?: string;
+  contextSentence: string;
+  anchorRect?: AnchorRect;
 }

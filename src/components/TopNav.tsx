@@ -1,4 +1,4 @@
-import { AudioLines, ChevronDown, FolderOpen, Trash2 } from 'lucide-react';
+import { AudioLines, ChevronDown, FolderOpen, Settings, Trash2 } from 'lucide-react';
 import { LessonListEntry } from '../types/lesson';
 
 interface TopNavProps {
@@ -6,9 +6,11 @@ interface TopNavProps {
   currentLessonId: string;
   activeLessonLevel?: string;
   isLoadingLesson: boolean;
+  hasCustomApiKey: boolean;
   onSelectLesson: (lessonId: string) => void;
   onDeleteCurrentLocalLesson: () => void;
   onOpenLocalModal: () => void;
+  onOpenApiKeyModal: () => void;
 }
 
 export function TopNav({
@@ -16,16 +18,18 @@ export function TopNav({
   currentLessonId,
   activeLessonLevel,
   isLoadingLesson,
+  hasCustomApiKey,
   onSelectLesson,
   onDeleteCurrentLocalLesson,
   onOpenLocalModal,
+  onOpenApiKeyModal,
 }: TopNavProps) {
   const currentEntry = allLessons.find((item) => item.id === currentLessonId) ?? null;
   const isLocalSelected = currentEntry?.source === 'local';
 
   return (
-    <header className="h-14 md:h-16 shrink-0 border-b border-[#262A34] bg-[#0F1115] px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2.5 md:gap-4">
-      {/* Zone 1: Brand mark (compact icon on narrow mobile to maximize dropdown width) */}
+    <header className="h-14 md:h-16 shrink-0 border-b border-[#262A34] bg-[#0F1115] px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 md:gap-4">
+      {/* Zone 1: Brand mark */}
       <div className="flex items-center gap-2.5 shrink-0">
         <div
           className="w-9 h-9 rounded-xl bg-[#181B22] border border-[#262A34] flex items-center justify-center shrink-0 text-[#6366F1]"
@@ -39,7 +43,7 @@ export function TopNav({
       </div>
 
       {/* Zone 2: Unified lesson selector + optional delete button for local lessons */}
-      <div className="flex items-center gap-2 min-w-0 flex-1 justify-center md:max-w-lg">
+      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 justify-center md:max-w-lg">
         <div className="relative flex-1 min-w-0">
           <label htmlFor="lesson-selector" className="sr-only">
             Chọn bài học
@@ -90,13 +94,28 @@ export function TopNav({
         )}
       </div>
 
-      {/* Zone 3: Open local lesson (compact icon-only on Mobile < 768px, labeled button on Desktop >= 768px) */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Zone 3: Settings (API Key) + Open local lesson */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {activeLessonLevel && (
           <span className="hidden md:inline-block lg:hidden font-mono text-xs text-[#818CF8] whitespace-nowrap shrink-0">
             {activeLessonLevel}
           </span>
         )}
+
+        <button
+          type="button"
+          onClick={onOpenApiKeyModal}
+          aria-label="Cài đặt Gemini API Key"
+          title="Cài đặt Gemini API Key"
+          className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1] ${
+            hasCustomApiKey
+              ? 'bg-[#6366F1]/15 border-[#6366F1]/50 text-[#A5B4FC] hover:bg-[#6366F1]/25'
+              : 'bg-[#181B22] border-[#262A34] text-[#94A3B8] hover:text-white hover:border-[#363C4B]'
+          }`}
+        >
+          <Settings className="w-4 h-4" />
+        </button>
+
         <button
           type="button"
           onClick={onOpenLocalModal}
