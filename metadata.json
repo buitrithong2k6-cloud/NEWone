@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
-  "requestFramePermissions": [],
+  "name": "English Studio",
+  "description": "Ứng dụng luyện tập Shadowing tiếng Anh (Nghe - Nói - Đọc hiểu theo chuẩn CEFR A2–C1) tối ưu cho iPad Landscape.",
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

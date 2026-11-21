@@ -1,0 +1,2 @@
+- **2026-11-21:** Tái cấu trúc Task 2 sang kiến trúc nạp bài học độc lập từ `public/lessons/` + mở file từ bộ nhớ máy (`URL.createObjectURL`), trình phát HTML5 Audio/Video với karaoke highlight `requestAnimationFrame` (`syncEngine.ts` 2 tầng) và tinh chỉnh cục bộ `Start/End ±0.2s` lưu qua `storageService.ts`.
+- **2026-11-21:** Lưu bền vững bài học `[Từ máy]` vào IndexedDB (`localLessonStorage.ts`), tách `allLessons`/`currentLessonId` giữ nguyên danh sách & `objectUrl` khi chuyển bài, tự ghi đè bài trùng và thêm nút xóa bài từ máy trên thanh tiêu đề.

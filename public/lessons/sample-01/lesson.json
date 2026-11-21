@@ -1,0 +1,114 @@
+{
+  "id": "sample-01",
+  "title": "Unit 01 · Daily Routines",
+  "level": "B1",
+  "mediaType": "audio",
+  "mediaFile": "audio.mp3",
+  "segments": [
+    {
+      "id": "seg-1",
+      "startTime": 0.0,
+      "endTime": 4.8,
+      "text": "Hello, welcome back to our daily English conversation practice.",
+      "translation": "Xin chào, chào mừng bạn quay trở lại với buổi luyện hội thoại tiếng Anh hàng ngày của chúng ta.",
+      "words": [
+        { "text": "Hello,", "start": 0.0, "end": 0.55, "ipa": "/həˈləʊ/" },
+        { "text": "welcome", "start": 0.6, "end": 1.1, "ipa": "/ˈwelkəm/" },
+        { "text": "back", "start": 1.15, "end": 1.5, "ipa": "/bæk/" },
+        { "text": "to", "start": 1.52, "end": 1.72, "ipa": "/tuː/" },
+        { "text": "our", "start": 1.75, "end": 2.02, "ipa": "/ˈaʊər/" },
+        { "text": "daily", "start": 2.08, "end": 2.55, "ipa": "/ˈdeɪli/" },
+        { "text": "English", "start": 2.6, "end": 3.12, "ipa": "/ˈɪŋɡlɪʃ/" },
+        { "text": "conversation", "start": 3.18, "end": 4.08, "ipa": "/ˌkɒnvəˈseɪʃən/" },
+        { "text": "practice.", "start": 4.12, "end": 4.8, "ipa": "/ˈpræktɪs/" }
+      ]
+    },
+    {
+      "id": "seg-2",
+      "startTime": 5.2,
+      "endTime": 10.4,
+      "text": "Today we are asking everyday people about their morning habits.",
+      "translation": "Hôm nay chúng ta sẽ hỏi những người bình thường về thói quen buổi sáng của họ.",
+      "words": [
+        { "text": "Today", "start": 5.2, "end": 5.7, "ipa": "/təˈdeɪ/" },
+        { "text": "we", "start": 5.75, "end": 5.95, "ipa": "/wiː/" },
+        { "text": "are", "start": 5.98, "end": 6.2, "ipa": "/ɑːr/" },
+        { "text": "asking", "start": 6.25, "end": 6.8, "ipa": "/ˈɑːskɪŋ/" },
+        { "text": "everyday", "start": 6.85, "end": 7.55, "ipa": "/ˈevrideɪ/" },
+        { "text": "people", "start": 7.6, "end": 8.15, "ipa": "/ˈpiːpəl/" },
+        { "text": "about", "start": 8.2, "end": 8.65, "ipa": "/əˈbaʊt/" },
+        { "text": "their", "start": 8.7, "end": 9.0, "ipa": "/ðeər/" },
+        { "text": "morning", "start": 9.05, "end": 9.68, "ipa": "/ˈmɔːrnɪŋ/" },
+        { "text": "habits.", "start": 9.72, "end": 10.4, "ipa": "/ˈhæbɪts/" }
+      ]
+    },
+    {
+      "id": "seg-3",
+      "startTime": 10.9,
+      "endTime": 17.5,
+      "text": "Easy English conversations. How often do you go swimming? What is your daily routine?",
+      "translation": "Những đoạn hội thoại tiếng Anh dễ hiểu. Bạn có thường đi bơi không? Thói quen hàng ngày của bạn là gì?",
+      "words": [
+        { "text": "Easy", "start": 10.9, "end": 11.35, "ipa": "/ˈiːzi/" },
+        { "text": "English", "start": 11.4, "end": 11.9, "ipa": "/ˈɪŋɡlɪʃ/" },
+        { "text": "conversations.", "start": 11.95, "end": 12.95, "ipa": "/ˌkɒnvəˈseɪʃənz/" },
+        { "text": "How", "start": 13.15, "end": 13.45, "ipa": "/haʊ/" },
+        { "text": "often", "start": 13.48, "end": 13.9, "ipa": "/ˈɒfən/" },
+        { "text": "do", "start": 13.92, "end": 14.12, "ipa": "/duː/" },
+        { "text": "you", "start": 14.15, "end": 14.35, "ipa": "/juː/" },
+        { "text": "go", "start": 14.38, "end": 14.65, "ipa": "/ɡəʊ/" },
+        { "text": "swimming?", "start": 14.7, "end": 15.38, "ipa": "/ˈswɪmɪŋ/" },
+        { "text": "What", "start": 15.6, "end": 15.88, "ipa": "/wɒt/" },
+        { "text": "is", "start": 15.9, "end": 16.08, "ipa": "/ɪz/" },
+        { "text": "your", "start": 16.12, "end": 16.38, "ipa": "/jɔːr/" },
+        { "text": "daily", "start": 16.42, "end": 16.85, "ipa": "/ˈdeɪli/" },
+        { "text": "routine?", "start": 16.9, "end": 17.5, "ipa": "/ruːˈtiːn/" }
+      ]
+    },
+    {
+      "id": "seg-4",
+      "startTime": 18.0,
+      "endTime": 23.6,
+      "text": "Well, I always get up at seven and brew a fresh cup of coffee.",
+      "translation": "Chà, tôi luôn thức dậy lúc bảy giờ và pha một tách cà phê mới.",
+      "words": [
+        { "text": "Well,", "start": 18.0, "end": 18.4, "ipa": "/wel/" },
+        { "text": "I", "start": 18.48, "end": 18.65, "ipa": "/aɪ/" },
+        { "text": "always", "start": 18.68, "end": 19.22, "ipa": "/ˈɔːlweɪz/" },
+        { "text": "get", "start": 19.26, "end": 19.52, "ipa": "/ɡet/" },
+        { "text": "up", "start": 19.55, "end": 19.8, "ipa": "/ʌp/" },
+        { "text": "at", "start": 19.84, "end": 20.02, "ipa": "/æt/" },
+        { "text": "seven", "start": 20.06, "end": 20.58, "ipa": "/ˈsevən/" },
+        { "text": "and", "start": 20.62, "end": 20.85, "ipa": "/ænd/" },
+        { "text": "brew", "start": 20.9, "end": 21.3, "ipa": "/bruː/" },
+        { "text": "a", "start": 21.34, "end": 21.5, "ipa": "/ə/" },
+        { "text": "fresh", "start": 21.54, "end": 22.02, "ipa": "/freʃ/" },
+        { "text": "cup", "start": 22.06, "end": 22.42, "ipa": "/kʌp/" },
+        { "text": "of", "start": 22.46, "end": 22.68, "ipa": "/əv/" },
+        { "text": "coffee.", "start": 22.74, "end": 23.6, "ipa": "/ˈkɒfi/" }
+      ]
+    },
+    {
+      "id": "seg-5",
+      "startTime": 24.2,
+      "endTime": 30.0,
+      "text": "Do you ever exercise before work, or do you prefer an evening walk?",
+      "translation": "Bạn có bao giờ tập thể dục trước giờ làm việc, hay bạn thích đi bộ buổi tối hơn?",
+      "words": [
+        { "text": "Do", "start": 24.2, "end": 24.42, "ipa": "/duː/" },
+        { "text": "you", "start": 24.45, "end": 24.66, "ipa": "/juː/" },
+        { "text": "ever", "start": 24.7, "end": 25.05, "ipa": "/ˈevər/" },
+        { "text": "exercise", "start": 25.1, "end": 25.95, "ipa": "/ˈeksəsaɪz/" },
+        { "text": "before", "start": 26.0, "end": 26.5, "ipa": "/bɪˈfɔːr/" },
+        { "text": "work,", "start": 26.55, "end": 27.05, "ipa": "/wɜːrk/" },
+        { "text": "or", "start": 27.2, "end": 27.42, "ipa": "/ɔːr/" },
+        { "text": "do", "start": 27.46, "end": 27.66, "ipa": "/duː/" },
+        { "text": "you", "start": 27.7, "end": 27.92, "ipa": "/juː/" },
+        { "text": "prefer", "start": 27.98, "end": 28.55, "ipa": "/prɪˈfɜːr/" },
+        { "text": "an", "start": 28.6, "end": 28.82, "ipa": "/æn/" },
+        { "text": "evening", "start": 28.88, "end": 29.42, "ipa": "/ˈiːvnɪŋ/" },
+        { "text": "walk?", "start": 29.46, "end": 30.0, "ipa": "/wɔːk/" }
+      ]
+    }
+  ]
+}
