@@ -32,13 +32,6 @@ export interface LessonManifestItem {
   folder: string;
 }
 
-export interface SegmentAdjustment {
-  startDelta: number;
-  endDelta: number;
-}
-
-export type LessonAdjustmentsMap = Record<string, SegmentAdjustment>;
-
 export interface LoadedLesson {
   data: LessonData;
   mediaUrl: string;
@@ -66,6 +59,8 @@ export interface LessonListEntry {
 export type PlaybackSpeed = 0.5 | 0.75 | 1 | 1.25 | 1.5;
 
 export type PlaybackMode = 'stop_at_end' | 'continuous';
+
+export type MobilePracticeTab = 'practice' | 'list';
 
 export type SegmentPracticeStatus = 'passed' | 'needs_work' | 'upcoming';
 

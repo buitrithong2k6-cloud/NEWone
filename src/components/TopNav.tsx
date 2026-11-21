@@ -24,22 +24,22 @@ export function TopNav({
   const isLocalSelected = currentEntry?.source === 'local';
 
   return (
-    <header className="h-16 shrink-0 border-b border-[#262A34] bg-[#0F1115] px-4 lg:px-6 flex items-center justify-between gap-4">
-      {/* Zone 1: Brand mark */}
-      <div className="flex items-center gap-3 shrink-0">
+    <header className="h-14 md:h-16 shrink-0 border-b border-[#262A34] bg-[#0F1115] px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2.5 md:gap-4">
+      {/* Zone 1: Brand mark (compact icon on narrow mobile to maximize dropdown width) */}
+      <div className="flex items-center gap-2.5 shrink-0">
         <div
           className="w-9 h-9 rounded-xl bg-[#181B22] border border-[#262A34] flex items-center justify-center shrink-0 text-[#6366F1]"
           aria-hidden="true"
         >
           <AudioLines className="w-5 h-5" />
         </div>
-        <span className="text-[17px] font-bold tracking-tight text-white whitespace-nowrap shrink-0">
+        <span className="hidden sm:inline text-[16px] md:text-[17px] font-bold tracking-tight text-white whitespace-nowrap shrink-0">
           English Studio
         </span>
       </div>
 
-      {/* Zone 2: Unified lesson selector (IndexedDB local + public/lessons manifest) + optional delete button */}
-      <div className="flex items-center gap-2 min-w-0 flex-1 justify-center max-w-lg">
+      {/* Zone 2: Unified lesson selector + optional delete button for local lessons */}
+      <div className="flex items-center gap-2 min-w-0 flex-1 justify-center md:max-w-lg">
         <div className="relative flex-1 min-w-0">
           <label htmlFor="lesson-selector" className="sr-only">
             Chọn bài học
@@ -53,7 +53,7 @@ export function TopNav({
                 onSelectLesson(e.target.value);
               }
             }}
-            className="w-full min-h-[40px] appearance-none rounded-xl bg-[#181B22] border border-[#262A34] hover:border-[#363C4B] pl-3.5 pr-9 py-2 text-xs sm:text-sm font-medium text-[#E2E8F0] truncate cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1] disabled:opacity-60"
+            className="w-full min-h-[40px] appearance-none rounded-xl bg-[#181B22] border border-[#262A34] hover:border-[#363C4B] pl-3 pr-8 sm:pl-3.5 sm:pr-9 py-2 text-[13px] sm:text-sm font-medium text-[#E2E8F0] truncate cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1] disabled:opacity-60"
           >
             {allLessons.length === 0 && (
               <option value="">Chưa có bài học nào</option>
@@ -66,7 +66,7 @@ export function TopNav({
             ))}
           </select>
           <ChevronDown
-            className="w-4 h-4 text-[#94A3B8] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+            className="w-4 h-4 text-[#94A3B8] pointer-events-none absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2"
             aria-hidden="true"
           />
         </div>
@@ -90,20 +90,22 @@ export function TopNav({
         )}
       </div>
 
-      {/* Zone 3: Open local lesson from device */}
-      <div className="flex items-center gap-2.5 shrink-0">
+      {/* Zone 3: Open local lesson (compact icon-only on Mobile < 768px, labeled button on Desktop >= 768px) */}
+      <div className="flex items-center gap-2 shrink-0">
         {activeLessonLevel && (
-          <span className="lg:hidden font-mono text-xs text-[#818CF8] whitespace-nowrap shrink-0">
+          <span className="hidden md:inline-block lg:hidden font-mono text-xs text-[#818CF8] whitespace-nowrap shrink-0">
             {activeLessonLevel}
           </span>
         )}
         <button
           type="button"
           onClick={onOpenLocalModal}
-          className="min-h-[40px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#6366F1] hover:bg-[#5457E5] active:scale-[0.98] text-white text-xs sm:text-sm font-semibold transition-all duration-150 flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1]"
+          aria-label="Mở bài học từ máy"
+          title="Mở bài học từ máy"
+          className="w-10 h-10 md:w-auto md:min-h-[40px] md:px-4 md:py-2 rounded-xl bg-[#6366F1] hover:bg-[#5457E5] active:scale-[0.98] text-white text-sm font-semibold transition-all duration-150 flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1]"
         >
           <FolderOpen className="w-4 h-4" />
-          <span>Mở từ máy</span>
+          <span className="hidden md:inline">Mở từ máy</span>
         </button>
       </div>
     </header>

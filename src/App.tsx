@@ -2,11 +2,13 @@ import { FolderOpen, Loader2, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LocalLessonModal } from './components/LocalLessonModal';
 import { MediaPlayerCard } from './components/MediaPlayerCard';
+import { MobileWorkspace } from './components/MobileWorkspace';
 import { SentenceList } from './components/SentenceList';
 import { SentenceStage } from './components/SentenceStage';
 import { SpeakingStudio } from './components/SpeakingStudio';
 import { Toolbar } from './components/Toolbar';
 import { TopNav } from './components/TopNav';
+import { useIsMobile } from './hooks/useIsMobile';
 import {
   deleteLocalLessonEntry,
   loadAllLessonEntries,
@@ -15,22 +17,19 @@ import {
 } from './services/lessonLoader';
 import { storageService } from './services/storageService';
 import {
-  LessonAdjustmentsMap,
   LessonListEntry,
   LoadedLesson,
+  MobilePracticeTab,
   PlaybackMode,
   PlaybackSpeed,
   SegmentFeedbackMap,
   SelectedWordInfo,
 } from './types/lesson';
-import {
-  findSegmentIndexAtTime,
-  getActiveWordIndex,
-  getEffectiveBounds,
-  roundSeconds,
-} from './utils/syncEngine';
+import { findSegmentIndexAtTime, getActiveWordIndex } from './utils/syncEngine';
 
 export default function App() {
+  const isMobile = useIsMobile();
+
   // Strictly separated: unified lesson list vs currently selected lesson ID
   const [allLessons, setAllLessons] = useState<LessonListEntry[]>([]);
   const [currentLessonId, setCurrentLessonId] = useState<string>('');
@@ -39,9 +38,9 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLocalModalOpen, setIsLocalModalOpen] = useState<boolean>(false);
 
-  // Active segment & per-lesson persisted adjustments
+  // Active segment & mobile tab
   const [activeSegmentId, setActiveSegmentId] = useState<string>('');
-  const [adjustments, setAdjustments] = useState<LessonAdjustmentsMap>({});
+  const [mobileTab, setMobileTab] = useState<MobilePracticeTab>('practice');
   const [feedbackMap, setFeedbackMap] = useState<SegmentFeedbackMap>({});
 
   // Toolbar controls
@@ -67,7 +66,6 @@ export default function App() {
   const [recordingSeconds, setRecordingSeconds] = useState<number>(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Keep ref synced solely so unmount cleanup can revoke active objectUrls
   useEffect(() => {
     allLessonsRef.current = allLessons;
   }, [allLessons]);
@@ -95,12 +93,11 @@ export default function App() {
 
   const applyActiveLesson = useCallback((entryId: string, nextLesson: LoadedLesson) => {
     const firstSegment = nextLesson.data.segments[0];
-    const savedAdjustments = storageService.getLessonAdjustments(nextLesson.data.id);
 
     setCurrentLessonId(entryId);
     setLoadedLesson(nextLesson);
     setActiveSegmentId(firstSegment?.id ?? '');
-    setAdjustments(savedAdjustments);
+    setMobileTab('practice');
     setFeedbackMap({});
     setSelectedWord(null);
     setIsPlaying(false);
@@ -122,7 +119,6 @@ export default function App() {
     setIsLoadingLesson(true);
     setLoadError(null);
     try {
-      // Revoke any previous startup objectUrls before replacing list
       for (const prev of allLessonsRef.current) {
         const oldUrl = prev.localLoaded?.objectUrlToRevoke;
         if (oldUrl) {
@@ -170,7 +166,6 @@ export default function App() {
       setIsLoadingLesson(true);
       setLoadError(null);
       try {
-        // Switching NEVER removes local lessons or revokes their objectUrls
         const resolved = await resolveLessonEntry(targetEntry);
         applyActiveLesson(targetEntry.id, resolved);
       } catch (err: unknown) {
@@ -210,7 +205,6 @@ export default function App() {
         setCurrentLessonId('');
         setLoadedLesson(null);
         setActiveSegmentId('');
-        setAdjustments({});
         setIsPlaying(false);
         setActiveWordIndex(-1);
         showToast(`Đã xóa bài học "${targetEntry.title}" khỏi bộ nhớ máy.`);
@@ -239,17 +233,16 @@ export default function App() {
   }, [segments, activeSegmentId]);
 
   const activeSegment = activeSegmentIndex >= 0 ? segments[activeSegmentIndex] : null;
-  const activeAdjustment = activeSegment ? adjustments[activeSegment.id] : undefined;
 
-  // Sync HTML5 playbackRate whenever speed changes
+  // Sync HTML5 playbackRate when speed, lesson, or layout viewport changes
   useEffect(() => {
     const media = mediaRef.current;
     if (media) {
       media.playbackRate = playbackSpeed;
     }
-  }, [playbackSpeed, loadedLesson]);
+  }, [playbackSpeed, loadedLesson, isMobile]);
 
-  // Smooth 60fps requestAnimationFrame loop for Safari iPadOS karaoke highlight & segment boundary handling
+  // Smooth 60fps requestAnimationFrame loop for karaoke highlight & segment boundaries
   useEffect(() => {
     if (!isPlaying || !activeSegment) {
       return;
@@ -266,14 +259,12 @@ export default function App() {
       }
 
       const now = media.currentTime;
-      const { effectiveStart, effectiveEnd } = getEffectiveBounds(activeSegment, activeAdjustment);
 
-      // Check end-of-segment boundary
-      if (now >= effectiveEnd - 0.025) {
+      if (now >= activeSegment.endTime - 0.025) {
         if (isRepeat) {
-          media.currentTime = effectiveStart;
-          setCurrentTime(effectiveStart);
-          const resetWord = getActiveWordIndex(activeSegment, effectiveStart, activeAdjustment);
+          media.currentTime = activeSegment.startTime;
+          setCurrentTime(activeSegment.startTime);
+          const resetWord = getActiveWordIndex(activeSegment, activeSegment.startTime);
           lastWordIdx = resetWord;
           setActiveWordIndex(resetWord);
           rafId = window.requestAnimationFrame(tick);
@@ -282,29 +273,27 @@ export default function App() {
 
         if (playbackMode === 'stop_at_end') {
           media.pause();
-          media.currentTime = effectiveEnd;
-          setCurrentTime(effectiveEnd);
+          media.currentTime = activeSegment.endTime;
+          setCurrentTime(activeSegment.endTime);
           setIsPlaying(false);
           setActiveWordIndex(-1);
           return;
         }
 
-        // Continuous mode: seamlessly switch to next segment when crossing effectiveEnd
-        const matchedIdx = findSegmentIndexAtTime(segments, now, adjustments);
+        const matchedIdx = findSegmentIndexAtTime(segments, now);
         if (matchedIdx >= 0 && segments[matchedIdx].id !== activeSegment.id) {
           setActiveSegmentId(segments[matchedIdx].id);
           setSelectedWord(null);
         } else if (activeSegmentIndex + 1 < segments.length) {
           const nextSeg = segments[activeSegmentIndex + 1];
-          const nextBounds = getEffectiveBounds(nextSeg, adjustments[nextSeg.id]);
-          if (now >= nextBounds.effectiveStart - 0.05) {
+          if (now >= nextSeg.startTime - 0.05) {
             setActiveSegmentId(nextSeg.id);
             setSelectedWord(null);
           }
         }
       }
 
-      const nextWordIdx = getActiveWordIndex(activeSegment, now, activeAdjustment);
+      const nextWordIdx = getActiveWordIndex(activeSegment, now);
       if (nextWordIdx !== lastWordIdx) {
         lastWordIdx = nextWordIdx;
         setActiveWordIndex(nextWordIdx);
@@ -322,16 +311,7 @@ export default function App() {
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [
-    isPlaying,
-    activeSegment,
-    activeAdjustment,
-    activeSegmentIndex,
-    segments,
-    adjustments,
-    isRepeat,
-    playbackMode,
-  ]);
+  }, [isPlaying, activeSegment, activeSegmentIndex, segments, isRepeat, playbackMode]);
 
   // Recording timer cap (30s per SPEC)
   useEffect(() => {
@@ -386,12 +366,12 @@ export default function App() {
       return;
     }
 
-    const { effectiveStart, effectiveEnd } = getEffectiveBounds(activeSegment, activeAdjustment);
     const shouldRestartSegment =
-      media.currentTime < effectiveStart - 0.05 || media.currentTime >= effectiveEnd - 0.08;
+      media.currentTime < activeSegment.startTime - 0.05 ||
+      media.currentTime >= activeSegment.endTime - 0.08;
 
-    playFromTime(shouldRestartSegment ? effectiveStart : media.currentTime);
-  }, [activeSegment, activeAdjustment, isPlaying, mediaError, playFromTime, showToast]);
+    playFromTime(shouldRestartSegment ? activeSegment.startTime : media.currentTime);
+  }, [activeSegment, isPlaying, mediaError, playFromTime, showToast]);
 
   const handleSelectSegment = useCallback(
     (segmentId: string) => {
@@ -403,15 +383,13 @@ export default function App() {
       setIsRecording(false);
       setRecordingSeconds(0);
       setActiveWordIndex(-1);
-
-      const { effectiveStart } = getEffectiveBounds(target, adjustments[target.id]);
-      setCurrentTime(effectiveStart);
+      setCurrentTime(target.startTime);
 
       if (mediaRef.current && !mediaError) {
-        playFromTime(effectiveStart);
+        playFromTime(target.startTime);
       }
     },
-    [segments, adjustments, mediaError, playFromTime],
+    [segments, mediaError, playFromTime],
   );
 
   const handleReplaySegment = useCallback(
@@ -419,11 +397,16 @@ export default function App() {
       const target = segments.find((s) => s.id === segmentId);
       if (!target) return;
       setActiveSegmentId(segmentId);
-      const { effectiveStart } = getEffectiveBounds(target, adjustments[target.id]);
-      playFromTime(effectiveStart);
+      playFromTime(target.startTime);
     },
-    [segments, adjustments, playFromTime],
+    [segments, playFromTime],
   );
+
+  const handlePrevSegment = useCallback(() => {
+    if (segments.length <= 1 || activeSegmentIndex < 0) return;
+    const prevSeg = segments[(activeSegmentIndex - 1 + segments.length) % segments.length];
+    handleSelectSegment(prevSeg.id);
+  }, [segments, activeSegmentIndex, handleSelectSegment]);
 
   const handleNextSegment = useCallback(() => {
     if (segments.length <= 1 || activeSegmentIndex < 0) return;
@@ -439,66 +422,20 @@ export default function App() {
       }
       setCurrentTime(seconds);
 
-      const matchedIdx = findSegmentIndexAtTime(segments, seconds, adjustments);
+      const matchedIdx = findSegmentIndexAtTime(segments, seconds);
       if (matchedIdx >= 0) {
         const matchedSeg = segments[matchedIdx];
         if (matchedSeg.id !== activeSegmentId) {
           setActiveSegmentId(matchedSeg.id);
           setSelectedWord(null);
         }
-        setActiveWordIndex(
-          getActiveWordIndex(matchedSeg, seconds, adjustments[matchedSeg.id]),
-        );
+        setActiveWordIndex(getActiveWordIndex(matchedSeg, seconds));
       } else if (activeSegment) {
-        setActiveWordIndex(getActiveWordIndex(activeSegment, seconds, activeAdjustment));
+        setActiveWordIndex(getActiveWordIndex(activeSegment, seconds));
       }
     },
-    [mediaError, segments, adjustments, activeSegmentId, activeSegment, activeAdjustment],
+    [mediaError, segments, activeSegmentId, activeSegment],
   );
-
-  const handleAdjustSegmentTiming = useCallback(
-    (field: 'startDelta' | 'endDelta', step: number) => {
-      if (!loadedLesson || !activeSegment) return;
-      const current = adjustments[activeSegment.id] ?? { startDelta: 0, endDelta: 0 };
-      const next = {
-        ...current,
-        [field]: roundSeconds(current[field] + step),
-      };
-
-      const nextBounds = getEffectiveBounds(activeSegment, next);
-      if (nextBounds.effectiveEnd - nextBounds.effectiveStart < 0.2) {
-        return;
-      }
-
-      const updatedMap = storageService.saveSegmentAdjustment(
-        loadedLesson.data.id,
-        activeSegment.id,
-        next,
-      );
-      setAdjustments(updatedMap);
-
-      if (field === 'startDelta' && mediaRef.current && !mediaError && !isPlaying) {
-        mediaRef.current.currentTime = nextBounds.effectiveStart;
-        setCurrentTime(nextBounds.effectiveStart);
-      }
-    },
-    [loadedLesson, activeSegment, adjustments, mediaError, isPlaying],
-  );
-
-  const handleResetSegmentAdjustment = useCallback(() => {
-    if (!loadedLesson || !activeSegment) return;
-    const updatedMap = storageService.resetSegmentAdjustment(
-      loadedLesson.data.id,
-      activeSegment.id,
-    );
-    setAdjustments(updatedMap);
-
-    if (mediaRef.current && !mediaError && !isPlaying) {
-      mediaRef.current.currentTime = activeSegment.startTime;
-      setCurrentTime(activeSegment.startTime);
-    }
-    showToast(`Đã đặt lại mốc thời gian gốc cho câu #${activeSegmentIndex + 1}.`);
-  }, [loadedLesson, activeSegment, activeSegmentIndex, mediaError, isPlaying, showToast]);
 
   const handleToggleRecord = useCallback(() => {
     if (mediaRef.current && isPlaying) {
@@ -516,6 +453,35 @@ export default function App() {
     });
   }, [isPlaying, showToast]);
 
+  const handleMediaLoadedMetadata = useCallback(
+    (dur: number) => {
+      setDuration(dur);
+      setMediaError(false);
+      if (mediaRef.current) {
+        mediaRef.current.playbackRate = playbackSpeed;
+      }
+    },
+    [playbackSpeed],
+  );
+
+  const handleMediaPlayStateChange = useCallback((playing: boolean) => {
+    setIsPlaying(playing);
+    if (!playing) {
+      setActiveWordIndex(-1);
+    }
+  }, []);
+
+  const handleMediaEnded = useCallback(() => {
+    setIsPlaying(false);
+    setActiveWordIndex(-1);
+  }, []);
+
+  const handleMediaError = useCallback(() => {
+    setMediaError(true);
+    setIsPlaying(false);
+    setActiveWordIndex(-1);
+  }, []);
+
   const stats = useMemo(() => {
     const practicedValues = Object.values(feedbackMap);
     const completedCount = practicedValues.length;
@@ -529,7 +495,7 @@ export default function App() {
   }, [feedbackMap]);
 
   return (
-    <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col bg-[#0F1115] text-[#F1F5F9]">
+    <div className="h-[100dvh] overflow-hidden flex flex-col bg-[#0F1115] text-[#F1F5F9]">
       <TopNav
         allLessons={allLessons}
         currentLessonId={currentLessonId}
@@ -579,111 +545,138 @@ export default function App() {
           </div>
         </main>
       ) : loadedLesson && activeSegment ? (
-        <main className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto px-4 lg:px-6 py-4 flex flex-col md:flex-row gap-4 lg:gap-5">
-          {/* Left Column (35%, fixed h-full on iPad Landscape: pinned player + scrollable Segment List) */}
-          <aside className="w-full md:w-[35%] md:min-w-[310px] md:max-w-[440px] md:h-full min-h-0 flex flex-col gap-3.5">
-            <MediaPlayerCard
-              mediaRef={mediaRef}
-              mediaType={loadedLesson.data.mediaType}
-              mediaUrl={loadedLesson.mediaUrl}
-              mediaFileName={loadedLesson.data.mediaFile}
-              folderName={loadedLesson.folder}
-              isLocalSource={loadedLesson.source === 'local'}
-              activeSegmentIndex={activeSegmentIndex + 1}
-              totalSegments={segments.length}
-              completedCount={stats.completedCount}
-              averageAccuracy={stats.averageAccuracy}
-              isPlaying={isPlaying}
-              isMuted={isMuted}
-              mediaError={mediaError}
-              currentTime={currentTime}
-              duration={duration}
-              playbackSpeed={playbackSpeed}
-              onTogglePlay={handleTogglePlay}
-              onToggleMute={() => setIsMuted((prev) => !prev)}
-              onSeekToTime={handleSeekToTime}
-              onMediaLoadedMetadata={(dur) => {
-                setDuration(dur);
-                setMediaError(false);
-                if (mediaRef.current) {
-                  mediaRef.current.playbackRate = playbackSpeed;
+        isMobile ? (
+          <MobileWorkspace
+            loadedLesson={loadedLesson}
+            segments={segments}
+            activeSegment={activeSegment}
+            activeSegmentIndex={activeSegmentIndex}
+            activeTab={mobileTab}
+            mediaRef={mediaRef}
+            feedbackMap={feedbackMap}
+            showIPA={showIPA}
+            showTranslation={showTranslation}
+            isRepeat={isRepeat}
+            playbackMode={playbackMode}
+            playbackSpeed={playbackSpeed}
+            isPlaying={isPlaying}
+            isMuted={isMuted}
+            mediaError={mediaError}
+            currentTime={currentTime}
+            duration={duration}
+            activeWordIndex={activeWordIndex}
+            selectedWord={selectedWord}
+            isRecording={isRecording}
+            recordingSeconds={recordingSeconds}
+            onChangeTab={setMobileTab}
+            onToggleIPA={() => setShowIPA((prev) => !prev)}
+            onToggleTranslation={() => setShowTranslation((prev) => !prev)}
+            onToggleRepeat={() => setIsRepeat((prev) => !prev)}
+            onChangePlaybackMode={setPlaybackMode}
+            onChangeSpeed={setPlaybackSpeed}
+            onSelectWord={setSelectedWord}
+            onTogglePlay={handleTogglePlay}
+            onToggleMute={() => setIsMuted((prev) => !prev)}
+            onSeekToTime={handleSeekToTime}
+            onMediaLoadedMetadata={handleMediaLoadedMetadata}
+            onMediaPlayStateChange={handleMediaPlayStateChange}
+            onMediaEnded={handleMediaEnded}
+            onMediaError={handleMediaError}
+            onSelectSegmentFromList={handleSelectSegment}
+            onReplaySegment={handleReplaySegment}
+            onPrevSegment={handlePrevSegment}
+            onNextSegment={handleNextSegment}
+            onToggleRecord={handleToggleRecord}
+            onRequestCoachFeedback={() =>
+              showToast('Bảng nhận xét 5 mục từ Gemini Audio sẽ được kích hoạt ở Task 4.')
+            }
+            onOpenLocalModal={() => setIsLocalModalOpen(true)}
+          />
+        ) : (
+          /* Desktop & iPad Landscape (>= 768px): Fixed 2-column layout */
+          <main className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto px-4 lg:px-6 py-4 flex flex-row gap-4 lg:gap-5">
+            {/* Left Column (35%) */}
+            <aside className="w-[35%] min-w-[310px] max-w-[440px] h-full min-h-0 flex flex-col gap-3.5">
+              <MediaPlayerCard
+                mediaRef={mediaRef}
+                mediaType={loadedLesson.data.mediaType}
+                mediaUrl={loadedLesson.mediaUrl}
+                mediaFileName={loadedLesson.data.mediaFile}
+                folderName={loadedLesson.folder}
+                isLocalSource={loadedLesson.source === 'local'}
+                activeSegmentIndex={activeSegmentIndex + 1}
+                totalSegments={segments.length}
+                completedCount={stats.completedCount}
+                averageAccuracy={stats.averageAccuracy}
+                isPlaying={isPlaying}
+                isMuted={isMuted}
+                mediaError={mediaError}
+                currentTime={currentTime}
+                duration={duration}
+                playbackSpeed={playbackSpeed}
+                onTogglePlay={handleTogglePlay}
+                onToggleMute={() => setIsMuted((prev) => !prev)}
+                onSeekToTime={handleSeekToTime}
+                onMediaLoadedMetadata={handleMediaLoadedMetadata}
+                onMediaPlayStateChange={handleMediaPlayStateChange}
+                onMediaEnded={handleMediaEnded}
+                onMediaError={handleMediaError}
+                onOpenLocalModal={() => setIsLocalModalOpen(true)}
+              />
+
+              <SentenceList
+                segments={segments}
+                activeSegmentId={activeSegment.id}
+                feedbackMap={feedbackMap}
+                onSelectSegment={handleSelectSegment}
+                onReplaySegment={handleReplaySegment}
+                onNextSegment={handleNextSegment}
+              />
+            </aside>
+
+            {/* Right Column (65%) */}
+            <section className="w-[65%] h-full min-h-0 flex flex-col gap-4 overflow-y-auto studio-scroll pr-0.5">
+              <Toolbar
+                showIPA={showIPA}
+                showTranslation={showTranslation}
+                isRepeat={isRepeat}
+                playbackMode={playbackMode}
+                playbackSpeed={playbackSpeed}
+                onToggleIPA={() => setShowIPA((prev) => !prev)}
+                onToggleTranslation={() => setShowTranslation((prev) => !prev)}
+                onToggleRepeat={() => setIsRepeat((prev) => !prev)}
+                onChangePlaybackMode={setPlaybackMode}
+                onChangeSpeed={setPlaybackSpeed}
+              />
+
+              <SentenceStage
+                segment={activeSegment}
+                segmentIndex={activeSegmentIndex}
+                cefrLevel={loadedLesson.data.level}
+                feedback={feedbackMap[activeSegment.id]}
+                showIPA={showIPA}
+                showTranslation={showTranslation}
+                isPlaying={isPlaying}
+                activeWordIndex={activeWordIndex}
+                selectedWord={selectedWord}
+                onSelectWord={setSelectedWord}
+                onTogglePlay={handleTogglePlay}
+              />
+
+              <SpeakingStudio
+                segment={activeSegment}
+                segmentIndex={activeSegmentIndex}
+                feedback={feedbackMap[activeSegment.id]}
+                isRecording={isRecording}
+                recordingSeconds={recordingSeconds}
+                onToggleRecord={handleToggleRecord}
+                onRequestCoachFeedback={() =>
+                  showToast('Bảng nhận xét 5 mục từ Gemini Audio sẽ được kích hoạt ở Task 4.')
                 }
-              }}
-              onMediaPlayStateChange={(playing) => {
-                setIsPlaying(playing);
-                if (!playing) {
-                  setActiveWordIndex(-1);
-                }
-              }}
-              onMediaEnded={() => {
-                setIsPlaying(false);
-                setActiveWordIndex(-1);
-              }}
-              onMediaError={() => {
-                setMediaError(true);
-                setIsPlaying(false);
-                setActiveWordIndex(-1);
-              }}
-              onOpenLocalModal={() => setIsLocalModalOpen(true)}
-            />
-
-            <SentenceList
-              segments={segments}
-              activeSegmentId={activeSegment.id}
-              adjustments={adjustments}
-              feedbackMap={feedbackMap}
-              onSelectSegment={handleSelectSegment}
-              onReplaySegment={handleReplaySegment}
-              onNextSegment={handleNextSegment}
-            />
-          </aside>
-
-          {/* Right Column (65%, independently scrollable) */}
-          <section className="w-full md:w-[65%] md:h-full min-h-0 flex flex-col gap-4 overflow-y-auto studio-scroll pr-0.5">
-            <Toolbar
-              showIPA={showIPA}
-              showTranslation={showTranslation}
-              isRepeat={isRepeat}
-              playbackMode={playbackMode}
-              playbackSpeed={playbackSpeed}
-              onToggleIPA={() => setShowIPA((prev) => !prev)}
-              onToggleTranslation={() => setShowTranslation((prev) => !prev)}
-              onToggleRepeat={() => setIsRepeat((prev) => !prev)}
-              onChangePlaybackMode={setPlaybackMode}
-              onChangeSpeed={setPlaybackSpeed}
-            />
-
-            <SentenceStage
-              segment={activeSegment}
-              segmentIndex={activeSegmentIndex}
-              cefrLevel={loadedLesson.data.level}
-              adjustment={activeAdjustment}
-              feedback={feedbackMap[activeSegment.id]}
-              showIPA={showIPA}
-              showTranslation={showTranslation}
-              isPlaying={isPlaying}
-              activeWordIndex={activeWordIndex}
-              selectedWord={selectedWord}
-              onSelectWord={setSelectedWord}
-              onTogglePlay={handleTogglePlay}
-              onAdjustStart={(step) => handleAdjustSegmentTiming('startDelta', step)}
-              onAdjustEnd={(step) => handleAdjustSegmentTiming('endDelta', step)}
-              onResetAdjustment={handleResetSegmentAdjustment}
-            />
-
-            <SpeakingStudio
-              segment={activeSegment}
-              segmentIndex={activeSegmentIndex}
-              feedback={feedbackMap[activeSegment.id]}
-              isRecording={isRecording}
-              recordingSeconds={recordingSeconds}
-              onToggleRecord={handleToggleRecord}
-              onRequestCoachFeedback={() =>
-                showToast('Bảng nhận xét 5 mục từ Gemini Audio sẽ được kích hoạt ở Task 4.')
-              }
-            />
-          </section>
-        </main>
+              />
+            </section>
+          </main>
+        )
       ) : (
         <main className="flex-1 flex items-center justify-center p-6">
           <div className="max-w-md w-full bg-[#181B22] border border-[#262A34] rounded-2xl p-6 text-center space-y-4">
@@ -715,7 +708,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl bg-[#181B22] border border-[#6366F1]/50 px-4 py-3 text-xs font-medium text-[#E2E8F0] shadow-lg"
+          className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-4 z-50 max-w-sm rounded-xl bg-[#181B22] border border-[#6366F1]/50 px-4 py-3 text-xs font-medium text-[#E2E8F0] shadow-lg"
         >
           {toastMessage}
         </div>

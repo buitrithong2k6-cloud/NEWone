@@ -1,17 +1,19 @@
 import { AlertCircle, ArrowRight, Check, RotateCcw } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import {
-  LessonAdjustmentsMap,
   Segment,
   SegmentFeedbackMap,
   SegmentPracticeStatus,
 } from '../types/lesson';
-import { formatClock, getEffectiveBounds } from '../utils/syncEngine';
+import { formatClock } from '../utils/syncEngine';
 
 interface SentenceListProps {
   segments: Segment[];
   activeSegmentId: string;
-  adjustments: LessonAdjustmentsMap;
   feedbackMap: SegmentFeedbackMap;
+  autoScrollOnMount?: boolean;
+  hideHeader?: boolean;
+  hideNextButton?: boolean;
   onSelectSegment: (segmentId: string) => void;
   onReplaySegment: (segmentId: string) => void;
   onNextSegment: () => void;
@@ -25,46 +27,60 @@ function getSegmentStatus(feedbackAccuracy?: number): SegmentPracticeStatus {
 export function SentenceList({
   segments,
   activeSegmentId,
-  adjustments,
   feedbackMap,
+  autoScrollOnMount = false,
+  hideHeader = false,
+  hideNextButton = false,
   onSelectSegment,
   onReplaySegment,
   onNextSegment,
 }: SentenceListProps) {
+  const activeItemRef = useRef<HTMLDivElement | null>(null);
   const activeIdx = segments.findIndex((s) => s.id === activeSegmentId);
   const nextIdx = segments.length > 0 ? (activeIdx + 1) % segments.length : -1;
+
+  // Smoothly scroll to the currently active sentence when requested (e.g. switching to Mobile Danh sách tab)
+  useEffect(() => {
+    if (!autoScrollOnMount) return;
+    const rafId = window.requestAnimationFrame(() => {
+      activeItemRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [autoScrollOnMount, activeSegmentId]);
 
   return (
     <section
       aria-label="Danh sách câu luyện tập"
       className="flex-1 min-h-0 flex flex-col gap-2.5"
     >
-      {/* Header row */}
-      <div className="flex items-center justify-between gap-2 px-0.5 shrink-0">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-semibold text-white">Segment List</h2>
-          <span className="text-xs text-[#94A3B8] font-mono tabular-nums">
-            {segments.length} câu
-          </span>
+      {!hideHeader && (
+        <div className="flex items-center justify-between gap-2 px-0.5 shrink-0">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-sm font-semibold text-white">Segment List</h2>
+            <span className="text-xs text-[#94A3B8] font-mono tabular-nums">
+              {segments.length} câu
+            </span>
+          </div>
+          <span className="text-[11px] text-[#64748B]">Chạm câu để phát</span>
         </div>
-        <span className="text-[11px] text-[#64748B]">Chạm câu để phát</span>
-      </div>
+      )}
 
-      {/* Scrollable segment items (fits 4-5 items clearly on iPad Landscape) */}
-      <div className="flex-1 min-h-0 overflow-y-auto studio-scroll space-y-2 pr-1">
+      {/* Scrollable segment items */}
+      <div className="flex-1 min-h-0 overflow-y-auto studio-scroll space-y-2 pr-0.5">
         {segments.map((segment, idx) => {
           const isActive = segment.id === activeSegmentId;
           const feedback = feedbackMap[segment.id];
           const status = getSegmentStatus(feedback?.accuracy);
           const isPassed = status === 'passed';
           const needsWork = status === 'needs_work';
-          const adj = adjustments[segment.id];
-          const hasLocalAdjustment = Boolean(adj && (adj.startDelta !== 0 || adj.endDelta !== 0));
-          const { effectiveStart, effectiveEnd } = getEffectiveBounds(segment, adj);
 
           return (
             <div
               key={segment.id}
+              ref={isActive ? activeItemRef : null}
               onClick={() => onSelectSegment(segment.id)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -122,11 +138,8 @@ export function SentenceList({
                         ·
                       </span>
                       <span className="font-mono text-[#64748B] tabular-nums whitespace-nowrap">
-                        {formatClock(effectiveStart)}–{formatClock(effectiveEnd)}
+                        {formatClock(segment.startTime)}–{formatClock(segment.endTime)}
                       </span>
-                      {hasLocalAdjustment && (
-                        <span className="font-mono text-[10px] text-[#818CF8]">· đã chỉnh</span>
-                      )}
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -180,8 +193,8 @@ export function SentenceList({
         })}
       </div>
 
-      {/* Next segment button */}
-      {nextIdx >= 0 && segments.length > 1 && (
+      {/* Next segment button (used on Desktop left column) */}
+      {!hideNextButton && nextIdx >= 0 && segments.length > 1 && (
         <button
           type="button"
           onClick={onNextSegment}
