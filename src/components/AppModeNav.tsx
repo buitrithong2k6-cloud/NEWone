@@ -1,4 +1,4 @@
-import { AudioLines, BookOpen, Cloud, Headphones, Settings } from 'lucide-react';
+import { BookOpen, Cloud, Headphones, Settings } from 'lucide-react';
 import { AppMode } from '../types/vocab';
 
 interface AppModeNavProps {
@@ -23,12 +23,11 @@ export function AppModeNav({
       <div className="min-h-14 md:min-h-16 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 md:gap-4">
         {/* Left: Brand Logo + Title (hides text on very narrow <380px screens to prevent crowding) */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <div
-            className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#7C83FF] to-[#5B5FEF] shadow-[0_0_20px_rgba(124,131,255,0.28)] flex items-center justify-center shrink-0 text-white"
-            aria-hidden="true"
-          >
-            <AudioLines className="w-5 h-5" />
-          </div>
+          <img
+            src="/icons/icon-192.png"
+            alt="English Studio"
+            className="w-9 h-9 rounded-xl object-cover border border-[#2DD4BF]/40 shrink-0"
+          />
           <div className="hidden min-[380px]:flex flex-col leading-tight">
             <span className="text-[14px] sm:text-[16px] md:text-[17px] font-bold tracking-tight text-white whitespace-nowrap">
               English Studio
