@@ -42,6 +42,7 @@ export interface PronunciationPracticeController {
   submitEvaluation: () => Promise<void>;
   discardTake: () => void;
   abortAndCleanup: () => void;
+  reload: () => Promise<void>;
 }
 
 interface UsePronunciationPracticeOptions {
@@ -114,6 +115,17 @@ export function usePronunciationPractice({
     setEvalError(null);
     setPhase('idle');
   }, [abortInFlightEvaluation, revokeRecordedUrl]);
+
+  const reload = useCallback(async () => {
+    if (!lessonId) {
+      setPracticeMap({});
+      return;
+    }
+    const loaded = await getLessonPracticeRecords(lessonId);
+    if (activeContextRef.current.lessonId === lessonId) {
+      setPracticeMap(loaded);
+    }
+  }, [lessonId]);
 
   // Hydrate persisted practice records from IndexedDB when switching lessons
   useEffect(() => {
@@ -410,5 +422,6 @@ export function usePronunciationPractice({
     submitEvaluation,
     discardTake,
     abortAndCleanup,
+    reload,
   };
 }

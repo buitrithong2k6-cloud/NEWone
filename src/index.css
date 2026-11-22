@@ -24,6 +24,20 @@
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
   }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  header,
+  nav,
+  button,
+  [role="button"] {
+    user-select: none;
+    -webkit-user-select: none;
+  }
 }
 
 /* Custom thin matte scrollbar for iPad & desktop panels */

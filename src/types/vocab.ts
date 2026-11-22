@@ -32,6 +32,8 @@ export interface VocabCard {
   intervalDays: number;
   nextReviewAt: number;
   createdAt: number;
+  updatedAt?: number;
+  lastReviewedAt?: number;
 }
 
 export interface VocabCardInput {

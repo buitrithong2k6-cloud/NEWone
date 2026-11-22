@@ -71,11 +71,7 @@ export function sanitizeEvaluationApiKey(rawKey: unknown): {
       ? rawKey.trim().replace(/[^\x21-\x7E]/g, '')
       : '';
 
-  if (
-    cleanedUserKey.length > 0 &&
-    cleanedUserKey !== 'MY_GEMINI_API_KEY' &&
-    cleanedUserKey.startsWith('AIza')
-  ) {
+  if (cleanedUserKey.length > 0 && cleanedUserKey !== 'MY_GEMINI_API_KEY') {
     return { key: cleanedUserKey, source: 'user' };
   }
 

@@ -2,11 +2,12 @@ export const MAX_RECORDING_SECONDS = 30;
 export const MIN_RECORDING_MS = 1000;
 export const SILENCE_PEAK_RMS_THRESHOLD = 0.012;
 
-const MIME_CANDIDATES: readonly string[] = [
+const SAFARI_MIME_CANDIDATES: readonly string[] = ['audio/mp4', 'audio/aac'];
+
+const STANDARD_MIME_CANDIDATES: readonly string[] = [
   'audio/webm;codecs=opus',
   'audio/webm',
   'audio/mp4',
-  'audio/aac',
 ];
 
 export type AudioRecorderErrorCode =
@@ -54,7 +55,22 @@ function getAudioContextConstructor(): typeof AudioContext | null {
   return typeof webkitCtor === 'function' ? webkitCtor : null;
 }
 
-export function detectSupportedRecorderMimeType(): string {
+export function isAppleWebKitSafari(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isIosDevice = /iPad|iPhone|iPod/i.test(ua);
+  const isIpadDesktopMode =
+    navigator.platform === 'MacIntel' &&
+    typeof navigator.maxTouchPoints === 'number' &&
+    navigator.maxTouchPoints > 1;
+  const isSafari =
+    /Safari/i.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android/i.test(ua);
+  return isIosDevice || isIpadDesktopMode || isSafari;
+}
+
+export function detectSupportedRecorderMimeType(
+  isSafariPlatform: boolean = isAppleWebKitSafari(),
+): string {
   if (typeof window === 'undefined' || typeof window.MediaRecorder === 'undefined') {
     return '';
   }
@@ -62,7 +78,8 @@ export function detectSupportedRecorderMimeType(): string {
     return '';
   }
 
-  for (const candidate of MIME_CANDIDATES) {
+  const candidates = isSafariPlatform ? SAFARI_MIME_CANDIDATES : STANDARD_MIME_CANDIDATES;
+  for (const candidate of candidates) {
     try {
       if (window.MediaRecorder.isTypeSupported(candidate)) {
         return candidate;
@@ -183,22 +200,31 @@ export class AudioRecorderController {
     this.stream = stream;
 
     try {
-      const preferredMime = detectSupportedRecorderMimeType();
-      const options: MediaRecorderOptions = {
-        audioBitsPerSecond: 32_000,
-        ...(preferredMime ? { mimeType: preferredMime } : {}),
-      };
+      const isSafari = isAppleWebKitSafari();
+      const preferredMime = detectSupportedRecorderMimeType(isSafari);
+      const options: MediaRecorderOptions = isSafari
+        ? {
+            ...(preferredMime ? { mimeType: preferredMime } : {}),
+          }
+        : {
+            audioBitsPerSecond: 32_000,
+            ...(preferredMime ? { mimeType: preferredMime } : {}),
+          };
 
       let recorder: MediaRecorder;
       try {
-        recorder = new MediaRecorder(stream, options);
+        recorder =
+          Object.keys(options).length > 0
+            ? new MediaRecorder(stream, options)
+            : new MediaRecorder(stream);
       } catch {
-        // Fallback without mimeType option for strict Safari iPadOS builds
+        // Fallback without options for strict Safari iPadOS builds
         recorder = new MediaRecorder(stream);
       }
 
       this.recorder = recorder;
-      this.selectedMimeType = recorder.mimeType || preferredMime || 'audio/mp4';
+      this.selectedMimeType =
+        recorder.mimeType || preferredMime || (isSafari ? 'audio/mp4' : 'audio/webm');
 
       recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data && event.data.size > 0) {
@@ -206,11 +232,14 @@ export class AudioRecorderController {
         }
       };
 
-      this.setupAnalyser(stream);
+      // Skip AudioContext on Apple WebKit / Safari so WebKit never mutes MediaRecorder's audio stream
+      if (!isSafari) {
+        this.setupAnalyser(stream);
+      }
 
       this.startedAt = performance.now();
-      // Pass a small timeslice so Safari iPadOS flushes chunks reliably before stop()
-      recorder.start(250);
+      // Start without timeslice so Safari iPadOS packs one intact MP4/AAC container on stop()
+      recorder.start();
 
       this.callbacks.onRemainingSeconds?.(MAX_RECORDING_SECONDS);
       this.startTimers();
@@ -381,7 +410,7 @@ export class AudioRecorderController {
 
     this.stopPromise = new Promise<RecordedAudioOutput>((resolve, reject) => {
       const finalize = () => {
-        const mimeType = recorder.mimeType || fallbackMime;
+        const mimeType = recorder.mimeType || this.chunks[0]?.type || fallbackMime;
         const blob = new Blob(this.chunks, { type: mimeType });
         this.chunks = [];
         this.releaseHardware();

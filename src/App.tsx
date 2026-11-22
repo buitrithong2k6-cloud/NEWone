@@ -7,24 +7,29 @@ import { LocalLessonModal } from './components/LocalLessonModal';
 import { SharedMediaPlayerProps } from './components/MediaPlayerCore';
 import { MobileWorkspace } from './components/MobileWorkspace';
 import { ShadowingLessonBar } from './components/ShadowingLessonBar';
+import { SyncBackupModal } from './components/SyncBackupModal';
 import { VocabWorkspace } from './components/vocab/VocabWorkspace';
 import { WordLookupPopover } from './components/WordLookupPopover';
 import { useIsMobile } from './hooks/useIsMobile';
 import { useLessonLibrary } from './hooks/useLessonLibrary';
 import { useMediaSync } from './hooks/useMediaSync';
 import { usePronunciationPractice } from './hooks/usePronunciationPractice';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import { useVocabVault } from './hooks/useVocabVault';
 import { useWordLookup } from './hooks/useWordLookup';
 import { hasCustomGeminiApiKey } from './services/geminiDictionary';
+import type { SyncMergeSummary } from './services/syncService';
 import { LoadedLesson, MobilePracticeTab } from './types/lesson';
 import { AppMode } from './types/vocab';
 
 export default function App() {
   const isMobile = useIsMobile();
+  const pwa = usePwaInstall();
 
   const [appMode, setAppMode] = useState<AppMode>('shadowing');
   const [isLocalModalOpen, setIsLocalModalOpen] = useState<boolean>(false);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
+  const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
   const [hasCustomApiKey, setHasCustomApiKey] = useState<boolean>(() => hasCustomGeminiApiKey());
   const [mobileTab, setMobileTab] = useState<MobilePracticeTab>('practice');
   const [showIPA, setShowIPA] = useState<boolean>(true);
@@ -109,6 +114,16 @@ export default function App() {
     [appMode, wordLookup.closeLookup, practice.abortAndCleanup],
   );
 
+  const handleSyncDataMerged = useCallback(
+    async (summary: SyncMergeSummary, sourceLabel: string) => {
+      await Promise.all([vocabVault.reload(), practice.reload()]);
+      showToast(
+        `Đã gộp từ ${sourceLabel}: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu luyện nói.`,
+      );
+    },
+    [vocabVault.reload, practice.reload, showToast],
+  );
+
   const mediaPlayerProps: SharedMediaPlayerProps | null =
     library.loadedLesson && media.activeSegment
       ? {
@@ -172,6 +187,7 @@ export default function App() {
         dueCount={vocabVault.dueCount}
         hasCustomApiKey={hasCustomApiKey}
         onChangeMode={handleChangeAppMode}
+        onOpenSyncModal={() => setIsSyncModalOpen(true)}
         onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
       />
 
@@ -228,7 +244,9 @@ export default function App() {
       {appMode === 'vocab' && (
         <VocabWorkspace
           isMobile={isMobile}
-          isActive={appMode === 'vocab' && !isApiKeyModalOpen && !isLocalModalOpen}
+          isActive={
+            appMode === 'vocab' && !isApiKeyModalOpen && !isLocalModalOpen && !isSyncModalOpen
+          }
           vault={vocabVault}
           onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
         />
@@ -256,6 +274,14 @@ export default function App() {
           setHasCustomApiKey(hasKey);
           showToast(hasKey ? 'Đã lưu Gemini API Key cá nhân.' : 'Đã xóa API Key cá nhân.');
         }}
+      />
+
+      <SyncBackupModal
+        isOpen={isSyncModalOpen}
+        pwa={pwa}
+        onClose={() => setIsSyncModalOpen(false)}
+        onDataMerged={handleSyncDataMerged}
+        onNotify={showToast}
       />
 
       <LocalLessonModal

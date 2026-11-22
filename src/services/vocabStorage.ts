@@ -115,6 +115,8 @@ export function applySrsRating(card: VocabCard, rating: SrsRating, now = Date.no
       repetitions: 0,
       intervalDays: 0,
       nextReviewAt: now,
+      updatedAt: now,
+      lastReviewedAt: now,
     };
   }
 
@@ -124,6 +126,8 @@ export function applySrsRating(card: VocabCard, rating: SrsRating, now = Date.no
       repetitions: Math.max(1, card.repetitions),
       intervalDays: 1,
       nextReviewAt: now + DAY_MS,
+      updatedAt: now,
+      lastReviewedAt: now,
     };
   }
 
@@ -133,6 +137,8 @@ export function applySrsRating(card: VocabCard, rating: SrsRating, now = Date.no
     repetitions: card.repetitions + 1,
     intervalDays: nextInterval,
     nextReviewAt: now + nextInterval * DAY_MS,
+    updatedAt: now,
+    lastReviewedAt: now,
   };
 }
 
@@ -230,6 +236,8 @@ export async function upsertVocabCard(input: VocabCardInput): Promise<VocabCard>
     intervalDays: existing?.intervalDays ?? 0,
     nextReviewAt: existing?.nextReviewAt ?? now,
     createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    lastReviewedAt: existing?.lastReviewedAt,
   };
 
   await putVocabCard(card);
@@ -304,4 +312,197 @@ export async function getAllVocabCards(): Promise<VocabCard[]> {
   } catch {
     return [];
   }
+}
+
+function getCardRecency(card: VocabCard): number {
+  return Math.max(
+    card.updatedAt ?? 0,
+    card.lastReviewedAt ?? 0,
+    card.createdAt ?? 0,
+  );
+}
+
+function isBetterSrsProgress(incoming: VocabCard, local: VocabCard): boolean {
+  const incomingReviewed = incoming.lastReviewedAt ?? 0;
+  const localReviewed = local.lastReviewedAt ?? 0;
+  if (incomingReviewed > localReviewed) return true;
+  if (localReviewed > incomingReviewed) return false;
+  if (incoming.repetitions !== local.repetitions) {
+    return incoming.repetitions > local.repetitions;
+  }
+  if (incoming.intervalDays !== local.intervalDays) {
+    return incoming.intervalDays > local.intervalDays;
+  }
+  return incoming.nextReviewAt > local.nextReviewAt;
+}
+
+/**
+ * Smart Merge incoming vocab cards into local IndexedDB without overwriting stronger SRS progress.
+ * Matches cards deterministically by id (normalizedTerm + contextHash).
+ */
+export async function mergeVocabCardsFromSync(
+  incoming: VocabCard[],
+): Promise<{ added: number; updated: number }> {
+  await migrateLegacySavedVocabIfNeeded();
+  if (!Array.isArray(incoming) || incoming.length === 0) {
+    return { added: 0, updated: 0 };
+  }
+
+  const existingList = await getAllVocabCards();
+  const existingById = new Map<string, VocabCard>();
+  for (const card of existingList) {
+    existingById.set(card.id, card);
+  }
+
+  const toWrite: VocabCard[] = [];
+  let added = 0;
+  let updated = 0;
+
+  for (const rawCard of incoming) {
+    if (!rawCard || typeof rawCard.term !== 'string' || !rawCard.term.trim()) continue;
+    const contextSentence = typeof rawCard.contextSentence === 'string' ? rawCard.contextSentence.trim() : '';
+    const canonicalId =
+      typeof rawCard.id === 'string' && rawCard.id.trim()
+        ? rawCard.id.trim()
+        : buildVocabCardId(rawCard.term, contextSentence);
+
+    const category = inferVocabCategory(
+      rawCard.term,
+      rawCard.category === 'medical' || Boolean(rawCard.medicalBreakdown),
+      rawCard.category,
+    );
+    const createdAt =
+      typeof rawCard.createdAt === 'number' && Number.isFinite(rawCard.createdAt) && rawCard.createdAt > 0
+        ? rawCard.createdAt
+        : Date.now();
+
+    const normalizedIncoming: VocabCard = {
+      id: canonicalId,
+      term: rawCard.term.trim(),
+      ipa: typeof rawCard.ipa === 'string' ? rawCard.ipa.trim() : '',
+      partOfSpeech:
+        typeof rawCard.partOfSpeech === 'string' && rawCard.partOfSpeech.trim()
+          ? rawCard.partOfSpeech.trim()
+          : 'word',
+      cefrLevel:
+        typeof rawCard.cefrLevel === 'string' && rawCard.cefrLevel.trim()
+          ? rawCard.cefrLevel.trim().toUpperCase()
+          : undefined,
+      contextualMeaning:
+        typeof rawCard.contextualMeaning === 'string' && rawCard.contextualMeaning.trim()
+          ? rawCard.contextualMeaning.trim()
+          : 'Chưa có định nghĩa.',
+      nuance:
+        typeof rawCard.nuance === 'string' && rawCard.nuance.trim()
+          ? rawCard.nuance.trim()
+          : undefined,
+      contextSentence,
+      example: typeof rawCard.example === 'string' ? rawCard.example.trim() : '',
+      collocations: Array.isArray(rawCard.collocations)
+        ? rawCard.collocations
+            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+            .map((item) => item.trim())
+            .slice(0, 3)
+        : undefined,
+      category,
+      domainLabel:
+        typeof rawCard.domainLabel === 'string' && rawCard.domainLabel.trim()
+          ? rawCard.domainLabel.trim()
+          : getDefaultDomainLabel(category),
+      medicalBreakdown: category === 'medical' ? rawCard.medicalBreakdown : undefined,
+      repetitions:
+        typeof rawCard.repetitions === 'number' && Number.isFinite(rawCard.repetitions)
+          ? Math.max(0, Math.floor(rawCard.repetitions))
+          : 0,
+      intervalDays:
+        typeof rawCard.intervalDays === 'number' && Number.isFinite(rawCard.intervalDays)
+          ? Math.max(0, Math.floor(rawCard.intervalDays))
+          : 0,
+      nextReviewAt:
+        typeof rawCard.nextReviewAt === 'number' && Number.isFinite(rawCard.nextReviewAt)
+          ? rawCard.nextReviewAt
+          : createdAt,
+      createdAt,
+      updatedAt:
+        typeof rawCard.updatedAt === 'number' && Number.isFinite(rawCard.updatedAt)
+          ? rawCard.updatedAt
+          : createdAt,
+      lastReviewedAt:
+        typeof rawCard.lastReviewedAt === 'number' && Number.isFinite(rawCard.lastReviewedAt)
+          ? rawCard.lastReviewedAt
+          : undefined,
+    };
+
+    const local = existingById.get(canonicalId);
+    if (!local) {
+      existingById.set(canonicalId, normalizedIncoming);
+      toWrite.push(normalizedIncoming);
+      added += 1;
+      continue;
+    }
+
+    const incomingIsNewer = getCardRecency(normalizedIncoming) > getCardRecency(local);
+    const useIncomingSrs = isBetterSrsProgress(normalizedIncoming, local);
+
+    const primaryContent = incomingIsNewer ? normalizedIncoming : local;
+    const secondaryContent = incomingIsNewer ? local : normalizedIncoming;
+    const srsSource = useIncomingSrs ? normalizedIncoming : local;
+
+    const merged: VocabCard = {
+      ...primaryContent,
+      ipa: primaryContent.ipa || secondaryContent.ipa,
+      cefrLevel: primaryContent.cefrLevel ?? secondaryContent.cefrLevel,
+      nuance: primaryContent.nuance ?? secondaryContent.nuance,
+      example: primaryContent.example || secondaryContent.example,
+      collocations:
+        primaryContent.collocations && primaryContent.collocations.length > 0
+          ? primaryContent.collocations
+          : secondaryContent.collocations,
+      medicalBreakdown:
+        primaryContent.category === 'medical'
+          ? (primaryContent.medicalBreakdown ?? secondaryContent.medicalBreakdown)
+          : undefined,
+      repetitions: srsSource.repetitions,
+      intervalDays: srsSource.intervalDays,
+      nextReviewAt: srsSource.nextReviewAt,
+      createdAt: Math.min(local.createdAt, normalizedIncoming.createdAt),
+      updatedAt: Math.max(getCardRecency(local), getCardRecency(normalizedIncoming)),
+      lastReviewedAt:
+        local.lastReviewedAt || normalizedIncoming.lastReviewedAt
+          ? Math.max(local.lastReviewedAt ?? 0, normalizedIncoming.lastReviewedAt ?? 0)
+          : undefined,
+    };
+
+    const changed =
+      merged.contextualMeaning !== local.contextualMeaning ||
+      merged.example !== local.example ||
+      merged.ipa !== local.ipa ||
+      merged.nuance !== local.nuance ||
+      merged.cefrLevel !== local.cefrLevel ||
+      merged.repetitions !== local.repetitions ||
+      merged.intervalDays !== local.intervalDays ||
+      merged.nextReviewAt !== local.nextReviewAt ||
+      (merged.lastReviewedAt ?? 0) !== (local.lastReviewedAt ?? 0);
+
+    if (changed) {
+      existingById.set(canonicalId, merged);
+      toWrite.push(merged);
+      updated += 1;
+    }
+  }
+
+  if (toWrite.length > 0) {
+    const db = await openVocabDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      for (const card of toWrite) {
+        store.put(card);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Không thể gộp dữ liệu từ vựng vào IndexedDB.'));
+    });
+  }
+
+  return { added, updated };
 }

@@ -63,6 +63,7 @@ export interface UseVocabVaultReturn {
     sentence: string,
     rate?: SentencePlaybackRate,
   ) => Promise<void>;
+  reload: () => Promise<void>;
 }
 
 function matchesFilter(card: VocabCard, filter: VocabFilterKey, now: number): boolean {
@@ -101,6 +102,19 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
       .sort((a, b) => a.nextReviewAt - b.nextReviewAt)
       .map((card) => card.id);
   }, []);
+
+  const reload = useCallback(async () => {
+    const loaded = await getAllVocabCards();
+    setCards(loaded);
+    const dueIds = buildDueQueueIds(loaded, srsFilter);
+    setQueueIds(dueIds);
+    setCurrentIndex(0);
+    setSessionTotal(dueIds.length);
+    setSessionCompleted(0);
+    setIsFlipped(false);
+    setShowContextSentence(false);
+    setIsLoaded(true);
+  }, [buildDueQueueIds, srsFilter]);
 
   // Load & migrate IndexedDB vocab cards on mount + subscribe to audio engine state
   useEffect(() => {
@@ -412,5 +426,6 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
     removeCard,
     playCardUsAudio,
     playExampleUsAudio,
+    reload,
   };
 }

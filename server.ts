@@ -9,6 +9,12 @@ import {
   classifyPronunciationEvalError,
   evaluatePronunciationAudio,
 } from './server/pronunciationEvaluator.ts';
+import {
+  checkSyncRateLimit,
+  pullSyncSlot,
+  pushSyncSlot,
+  SyncStoreError,
+} from './server/syncStore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1143,6 +1149,77 @@ app.post('/api/pronunciation/evaluate', async (req: Request, res: Response) => {
     res.status(classified.status).json({
       code: classified.code,
       error: classified.error,
+    });
+  }
+});
+
+// ==================== PIN SYNC RELAY (IN-MEMORY LRU + TTL) ====================
+
+function resolveClientIp(req: Request): string {
+  const forwarded = req.header('x-forwarded-for');
+  if (forwarded) {
+    const first = forwarded.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+app.post('/api/sync/push', (req: Request, res: Response) => {
+  const rate = checkSyncRateLimit(resolveClientIp(req));
+  if (!rate.allowed) {
+    res.setHeader('Retry-After', String(rate.retryAfterSec));
+    res.status(429).json({
+      code: 'RATE_LIMIT',
+      error: `Bạn thao tác đồng bộ quá nhanh. Vui lòng thử lại sau ${rate.retryAfterSec} giây.`,
+    });
+    return;
+  }
+
+  try {
+    const body = req.body as { pin?: unknown; payload?: unknown };
+    const result = pushSyncSlot(body?.pin, body?.payload);
+    res.json(result);
+  } catch (err) {
+    if (err instanceof SyncStoreError) {
+      res.status(err.status).json({
+        code: err.code,
+        error: err.message,
+      });
+      return;
+    }
+    res.status(500).json({
+      code: 'SYNC_ERROR',
+      error: 'Không thể lưu gói đồng bộ lúc này. Vui lòng thử lại.',
+    });
+  }
+});
+
+app.post('/api/sync/pull', (req: Request, res: Response) => {
+  const rate = checkSyncRateLimit(resolveClientIp(req));
+  if (!rate.allowed) {
+    res.setHeader('Retry-After', String(rate.retryAfterSec));
+    res.status(429).json({
+      code: 'RATE_LIMIT',
+      error: `Bạn thao tác đồng bộ quá nhanh. Vui lòng thử lại sau ${rate.retryAfterSec} giây.`,
+    });
+    return;
+  }
+
+  try {
+    const body = req.body as { pin?: unknown };
+    const result = pullSyncSlot(body?.pin);
+    res.json(result);
+  } catch (err) {
+    if (err instanceof SyncStoreError) {
+      res.status(err.status).json({
+        code: err.code,
+        error: err.message,
+      });
+      return;
+    }
+    res.status(500).json({
+      code: 'SYNC_ERROR',
+      error: 'Không thể tải gói đồng bộ lúc này. Vui lòng thử lại.',
     });
   }
 });

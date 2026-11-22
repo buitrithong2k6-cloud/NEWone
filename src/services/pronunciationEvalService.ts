@@ -123,6 +123,128 @@ export async function savePracticeEvaluation(
   return nextRecord;
 }
 
+export async function getAllPracticeRecords(): Promise<SentencePracticeRecord[]> {
+  try {
+    const db = await openPracticeDb();
+    const records = await new Promise<SentencePracticeRecord[]>((resolve, reject) => {
+      const tx = db.transaction(PRACTICE_STORE_NAME, 'readonly');
+      const req = tx.objectStore(PRACTICE_STORE_NAME).getAll();
+      req.onsuccess = () => resolve((req.result as SentencePracticeRecord[]) ?? []);
+      req.onerror = () => reject(req.error);
+    });
+    return records.sort((a, b) => b.updatedAt - a.updatedAt);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Smart Merge incoming practice records into IndexedDB by key (`${lessonId}::${sentenceId}`):
+ * - Preserves bestScore = Math.max(local.bestScore, remote.bestScore)
+ * - Recomputes completed = bestScore >= PASS_SCORE_THRESHOLD (75)
+ * - Uses lastResult from whichever copy has the newer updatedAt
+ */
+export async function mergePracticeRecordsFromSync(
+  incoming: SentencePracticeRecord[],
+): Promise<{ added: number; updated: number }> {
+  if (!Array.isArray(incoming) || incoming.length === 0) {
+    return { added: 0, updated: 0 };
+  }
+
+  const existingList = await getAllPracticeRecords();
+  const existingByKey = new Map<string, SentencePracticeRecord>();
+  for (const rec of existingList) {
+    existingByKey.set(rec.key, rec);
+  }
+
+  const toWrite: SentencePracticeRecord[] = [];
+  let added = 0;
+  let updated = 0;
+
+  for (const raw of incoming) {
+    if (
+      !raw ||
+      typeof raw.lessonId !== 'string' ||
+      !raw.lessonId.trim() ||
+      (typeof raw.sentenceId !== 'string' && typeof raw.sentenceId !== 'number') ||
+      !raw.lastResult ||
+      typeof raw.lastResult !== 'object'
+    ) {
+      continue;
+    }
+
+    const key =
+      typeof raw.key === 'string' && raw.key.trim()
+        ? raw.key.trim()
+        : buildPracticeRecordKey(raw.lessonId.trim(), raw.sentenceId);
+    const remoteBest =
+      typeof raw.bestScore === 'number' && Number.isFinite(raw.bestScore)
+        ? Math.max(0, Math.min(100, Math.round(raw.bestScore)))
+        : 0;
+    const remoteUpdatedAt =
+      typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) && raw.updatedAt > 0
+        ? raw.updatedAt
+        : Date.now();
+
+    const normalizedRemote: SentencePracticeRecord = {
+      key,
+      lessonId: raw.lessonId.trim(),
+      sentenceId: raw.sentenceId,
+      bestScore: remoteBest,
+      completed: remoteBest >= PASS_SCORE_THRESHOLD,
+      lastResult: raw.lastResult,
+      updatedAt: remoteUpdatedAt,
+    };
+
+    const local = existingByKey.get(key);
+    if (!local) {
+      existingByKey.set(key, normalizedRemote);
+      toWrite.push(normalizedRemote);
+      added += 1;
+      continue;
+    }
+
+    const bestScore = Math.max(local.bestScore, normalizedRemote.bestScore);
+    const completed = bestScore >= PASS_SCORE_THRESHOLD;
+    const remoteIsNewer = normalizedRemote.updatedAt > local.updatedAt;
+    const merged: SentencePracticeRecord = {
+      key,
+      lessonId: local.lessonId,
+      sentenceId: local.sentenceId,
+      bestScore,
+      completed,
+      lastResult: remoteIsNewer ? normalizedRemote.lastResult : local.lastResult,
+      updatedAt: Math.max(local.updatedAt, normalizedRemote.updatedAt),
+    };
+
+    const changed =
+      merged.bestScore !== local.bestScore ||
+      merged.completed !== local.completed ||
+      remoteIsNewer;
+
+    if (changed) {
+      existingByKey.set(key, merged);
+      toWrite.push(merged);
+      updated += 1;
+    }
+  }
+
+  if (toWrite.length > 0) {
+    const db = await openPracticeDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PRACTICE_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(PRACTICE_STORE_NAME);
+      for (const rec of toWrite) {
+        store.put(rec);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Không thể gộp dữ liệu luyện nói vào IndexedDB.'));
+    });
+  }
+
+  return { added, updated };
+}
+
 interface ErrorResponsePayload {
   code?: unknown;
   error?: unknown;
