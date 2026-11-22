@@ -1,3 +1,5 @@
+import type { VocabCategory } from './vocab';
+
 export interface MedicalBreakdown {
   prefix?: string;
   root?: string;
@@ -17,6 +19,8 @@ export interface WordLookupResult {
   contextualMeaning: string;
   example: string;
   isMedicalTerm: boolean;
+  category?: VocabCategory;
+  domainLabel?: string;
   medicalBreakdown?: MedicalBreakdown;
   audioUrls?: DictionaryAudioUrls;
   cachedAt?: number;

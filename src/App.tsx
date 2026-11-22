@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiKeyModal } from './components/ApiKeyModal';
+import { AppModeNav } from './components/AppModeNav';
 import { DesktopWorkspace } from './components/DesktopWorkspace';
 import { LessonStatusFallback } from './components/LessonStatusFallback';
 import { LocalLessonModal } from './components/LocalLessonModal';
 import { SharedMediaPlayerProps } from './components/MediaPlayerCore';
 import { MobileWorkspace } from './components/MobileWorkspace';
-import { TopNav } from './components/TopNav';
+import { ShadowingLessonBar } from './components/ShadowingLessonBar';
+import { VocabWorkspace } from './components/vocab/VocabWorkspace';
 import { WordLookupPopover } from './components/WordLookupPopover';
 import { useIsMobile } from './hooks/useIsMobile';
 import { useLessonLibrary } from './hooks/useLessonLibrary';
 import { useMediaSync } from './hooks/useMediaSync';
+import { useVocabVault } from './hooks/useVocabVault';
 import { useWordLookup } from './hooks/useWordLookup';
 import { hasCustomGeminiApiKey } from './services/geminiDictionary';
 import { LoadedLesson, MobilePracticeTab, SegmentFeedbackMap } from './types/lesson';
+import { AppMode } from './types/vocab';
 
 export default function App() {
   const isMobile = useIsMobile();
 
+  const [appMode, setAppMode] = useState<AppMode>('shadowing');
   const [isLocalModalOpen, setIsLocalModalOpen] = useState<boolean>(false);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
   const [hasCustomApiKey, setHasCustomApiKey] = useState<boolean>(() => hasCustomGeminiApiKey());
@@ -36,6 +41,8 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
+  const vocabVault = useVocabVault({ onNotify: showToast });
+
   const mediaControlsRef = useRef<{
     pauseMedia: () => void;
     resetForLesson: (lesson: LoadedLesson | null) => void;
@@ -44,6 +51,8 @@ export default function App() {
   const wordLookup = useWordLookup({
     onBeforeOpen: () => mediaControlsRef.current.pauseMedia(),
     onNotify: showToast,
+    isTermInContextSaved: vocabVault.isTermInContextSaved,
+    onToggleVocabCard: vocabVault.toggleSaveFromLookup,
   });
 
   const resetPracticeUi = useCallback(
@@ -73,12 +82,26 @@ export default function App() {
 
   const media = useMediaSync({
     loadedLesson: library.loadedLesson,
+    lessonId: library.currentLessonId,
     isMobile,
     onSegmentChanged: handleSegmentChanged,
     onNotify: showToast,
   });
 
   mediaControlsRef.current = { pauseMedia: media.pauseMedia, resetForLesson: media.resetForLesson };
+
+  const handleChangeAppMode = useCallback(
+    (nextMode: AppMode) => {
+      if (nextMode === appMode) return;
+      if (nextMode === 'vocab') {
+        // Pause active media & close lookup popover without unmounting Shadowing
+        mediaControlsRef.current.pauseMedia();
+        wordLookup.closeLookup();
+      }
+      setAppMode(nextMode);
+    },
+    [appMode, wordLookup.closeLookup],
+  );
 
   useEffect(() => {
     if (!isRecording) return;
@@ -100,7 +123,7 @@ export default function App() {
     setIsRecording((prev) => {
       setRecordingSeconds(0);
       if (prev) {
-        showToast('Đã dừng thu âm mẫu (Gemini Audio chấm phát âm sẽ tích hợp ở Task 4).');
+        showToast('Đã dừng thu âm mẫu (Gemini Audio chấm phát âm sẽ tích hợp ở Task 5).');
         return false;
       }
       return true;
@@ -173,59 +196,78 @@ export default function App() {
           onNextSegment: media.nextSegment,
           onToggleRecord: handleToggleRecord,
           onRequestCoachFeedback: () =>
-            showToast('Bảng nhận xét 5 mục từ Gemini Audio sẽ được kích hoạt ở Task 4.'),
+            showToast('Bảng nhận xét 5 mục từ Gemini Audio sẽ được kích hoạt ở Task 5.'),
         }
       : null;
 
   return (
-    <div className="h-[100dvh] overflow-hidden flex flex-col bg-[#0F1115] text-[#F1F5F9]">
-      <TopNav
-        allLessons={library.allLessons}
-        currentLessonId={library.currentLessonId}
-        activeLessonLevel={library.loadedLesson?.data.level}
-        isLoadingLesson={library.isLoadingLesson}
+    <div className="h-[100dvh] overflow-hidden flex flex-col bg-[#0B0E14] text-[#F1F5F9]">
+      <AppModeNav
+        activeMode={appMode}
+        dueCount={vocabVault.dueCount}
         hasCustomApiKey={hasCustomApiKey}
-        onSelectLesson={(id) => void library.selectLessonById(id)}
-        onDeleteCurrentLocalLesson={() => void library.deleteCurrentLocalLesson()}
-        onOpenLocalModal={() => setIsLocalModalOpen(true)}
+        onChangeMode={handleChangeAppMode}
         onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
       />
 
-      {library.isLoadingLesson ? (
-        <LessonStatusFallback
-          mode="loading"
-          onRetry={() => void library.reloadLibrary()}
+      {/* Shadowing Workspace: kept mounted via CSS hidden to preserve media & sentence state */}
+      <div className={appMode === 'shadowing' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}>
+        <ShadowingLessonBar
+          allLessons={library.allLessons}
+          currentLessonId={library.currentLessonId}
+          activeLessonLevel={library.loadedLesson?.data.level}
+          isLoadingLesson={library.isLoadingLesson}
+          onSelectLesson={(id) => void library.selectLessonById(id)}
+          onDeleteCurrentLocalLesson={() => void library.deleteCurrentLocalLesson()}
           onOpenLocalModal={() => setIsLocalModalOpen(true)}
         />
-      ) : library.loadError ? (
-        <LessonStatusFallback
-          mode="error"
-          errorMessage={library.loadError}
-          onRetry={() => void library.reloadLibrary()}
-          onOpenLocalModal={() => setIsLocalModalOpen(true)}
-        />
-      ) : sharedPracticeProps ? (
-        isMobile ? (
-          <MobileWorkspace
-            {...sharedPracticeProps}
-            activeTab={mobileTab}
-            onChangeTab={setMobileTab}
-            onSelectSegmentFromList={media.selectSegment}
-            onPrevSegment={media.prevSegment}
+
+        {library.isLoadingLesson ? (
+          <LessonStatusFallback
+            mode="loading"
+            onRetry={() => void library.reloadLibrary()}
+            onOpenLocalModal={() => setIsLocalModalOpen(true)}
           />
+        ) : library.loadError ? (
+          <LessonStatusFallback
+            mode="error"
+            errorMessage={library.loadError}
+            onRetry={() => void library.reloadLibrary()}
+            onOpenLocalModal={() => setIsLocalModalOpen(true)}
+          />
+        ) : sharedPracticeProps ? (
+          isMobile ? (
+            <MobileWorkspace
+              {...sharedPracticeProps}
+              activeTab={mobileTab}
+              onChangeTab={setMobileTab}
+              onSelectSegmentFromList={media.selectSegment}
+              onPrevSegment={media.prevSegment}
+            />
+          ) : (
+            <DesktopWorkspace
+              {...sharedPracticeProps}
+              completedCount={stats.completedCount}
+              averageAccuracy={stats.averageAccuracy}
+              onSelectSegment={media.selectSegment}
+            />
+          )
         ) : (
-          <DesktopWorkspace
-            {...sharedPracticeProps}
-            completedCount={stats.completedCount}
-            averageAccuracy={stats.averageAccuracy}
-            onSelectSegment={media.selectSegment}
+          <LessonStatusFallback
+            mode="empty"
+            onRetry={() => void library.reloadLibrary()}
+            onOpenLocalModal={() => setIsLocalModalOpen(true)}
           />
-        )
-      ) : (
-        <LessonStatusFallback
-          mode="empty"
-          onRetry={() => void library.reloadLibrary()}
-          onOpenLocalModal={() => setIsLocalModalOpen(true)}
+        )}
+      </div>
+
+      {/* Vocabulary & SRS Flashcard Workspace */}
+      {appMode === 'vocab' && (
+        <VocabWorkspace
+          isMobile={isMobile}
+          isActive={appMode === 'vocab' && !isApiKeyModalOpen && !isLocalModalOpen}
+          vault={vocabVault}
+          onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
         />
       )}
 
@@ -235,12 +277,12 @@ export default function App() {
         result={wordLookup.result}
         isLoading={wordLookup.isLoading}
         error={wordLookup.error}
-        playingAccent={wordLookup.playingAccent}
+        audioStatus={wordLookup.audioStatus}
         isSaved={wordLookup.isSaved}
         onClose={wordLookup.closeLookup}
         onRetry={wordLookup.retryLookup}
         onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
-        onPlayAccent={(accent) => void wordLookup.playAccent(accent)}
+        onPlayUs={() => void wordLookup.playUs()}
         onToggleSave={wordLookup.toggleSaveWord}
       />
 
@@ -263,7 +305,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-4 z-50 max-w-sm rounded-xl bg-[#181B22] border border-[#6366F1]/50 px-4 py-3 text-xs font-medium text-[#E2E8F0] shadow-lg"
+          className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-4 z-50 max-w-sm rounded-xl bg-[#161A23] border border-[#7C83FF]/50 px-4 py-3 text-xs font-medium text-[#E2E8F0] shadow-lg"
         >
           {toastMessage}
         </div>

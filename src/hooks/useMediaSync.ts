@@ -1,9 +1,11 @@
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { storageService } from '../services/storageService';
 import { LoadedLesson, PlaybackMode, PlaybackSpeed, Segment } from '../types/lesson';
 import { findSegmentIndexAtTime, getActiveWordIndex } from '../utils/syncEngine';
 
 interface UseMediaSyncOptions {
   loadedLesson: LoadedLesson | null;
+  lessonId?: string;
   isMobile: boolean;
   onSegmentChanged?: () => void;
   onNotify: (message: string) => void;
@@ -43,11 +45,16 @@ export interface UseMediaSyncReturn {
 
 export function useMediaSync({
   loadedLesson,
+  lessonId,
   isMobile,
   onSegmentChanged,
   onNotify,
 }: UseMediaSyncOptions): UseMediaSyncReturn {
+  const activeLessonKey = lessonId || loadedLesson?.data.id || '';
   const mediaRef = useRef<HTMLMediaElement | null>(null);
+  const pendingRestoreTimeRef = useRef<number | null>(null);
+  const lastPersistMsRef = useRef<number>(0);
+  const currentTimeRef = useRef<number>(0);
   const [activeSegmentId, setActiveSegmentId] = useState<string>('');
   const [activeWordIndex, setActiveWordIndex] = useState<number>(-1);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -58,6 +65,27 @@ export function useMediaSync({
   const [isRepeat, setIsRepeat] = useState<boolean>(false);
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode>('stop_at_end');
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
+
+  currentTimeRef.current = currentTime;
+
+  const persistCurrentPosition = useCallback(
+    (timeSeconds: number) => {
+      if (!activeLessonKey) return;
+      storageService.saveLastPlaybackPosition(activeLessonKey, timeSeconds);
+    },
+    [activeLessonKey],
+  );
+
+  // Save current playback position when leaving/refreshing browser tab
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (!activeLessonKey) return;
+      const liveTime = mediaRef.current?.currentTime ?? currentTimeRef.current;
+      storageService.saveLastPlaybackPosition(activeLessonKey, liveTime);
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [activeLessonKey]);
 
   const segments = loadedLesson?.data.segments ?? [];
 
@@ -135,6 +163,11 @@ export function useMediaSync({
         setCurrentTime(now);
       }
 
+      if (timestampMs - lastPersistMsRef.current >= 1500) {
+        lastPersistMsRef.current = timestampMs;
+        persistCurrentPosition(now);
+      }
+
       rafId = window.requestAnimationFrame(tick);
     };
 
@@ -150,24 +183,49 @@ export function useMediaSync({
     isRepeat,
     playbackMode,
     onSegmentChanged,
+    persistCurrentPosition,
   ]);
 
   const pauseMedia = useCallback(() => {
     const media = mediaRef.current;
-    if (media && !media.paused) {
-      media.pause();
+    if (media) {
+      if (!media.paused) {
+        media.pause();
+      }
+      persistCurrentPosition(media.currentTime);
     }
     setIsPlaying(false);
     setActiveWordIndex(-1);
-  }, []);
+  }, [persistCurrentPosition]);
 
   const resetForLesson = useCallback((lesson: LoadedLesson | null) => {
-    const firstSeg = lesson?.data.segments[0];
-    const lastSeg = lesson?.data.segments[lesson.data.segments.length - 1];
-    setActiveSegmentId(firstSeg?.id ?? '');
+    const segs = lesson?.data.segments ?? [];
+    const firstSeg = segs[0];
+    const lastSeg = segs[segs.length - 1];
+
+    const saved = lesson ? storageService.getLastPlaybackPosition() : null;
+    const lessonKey = lesson?.data.id ?? '';
+    const shouldRestore = Boolean(
+      lesson &&
+        saved &&
+        (saved.lessonId === lessonKey || saved.lessonId === `local:${lessonKey}`) &&
+        saved.currentTime > 0.2,
+    );
+
+    if (shouldRestore && saved) {
+      const matchedIdx = findSegmentIndexAtTime(segs, saved.currentTime);
+      const restoredSeg = matchedIdx >= 0 ? segs[matchedIdx] : firstSeg;
+      pendingRestoreTimeRef.current = saved.currentTime;
+      setActiveSegmentId(restoredSeg?.id ?? '');
+      setCurrentTime(saved.currentTime);
+    } else {
+      pendingRestoreTimeRef.current = null;
+      setActiveSegmentId(firstSeg?.id ?? '');
+      setCurrentTime(firstSeg?.startTime ?? 0);
+    }
+
     setIsPlaying(false);
     setMediaError(false);
-    setCurrentTime(firstSeg?.startTime ?? 0);
     setDuration(lastSeg?.endTime ?? 0);
     setActiveWordIndex(-1);
   }, []);
@@ -224,13 +282,14 @@ export function useMediaSync({
       setActiveSegmentId(segmentId);
       setActiveWordIndex(-1);
       setCurrentTime(target.startTime);
+      persistCurrentPosition(target.startTime);
       onSegmentChanged?.();
 
       if (mediaRef.current && !mediaError) {
         playFromTime(target.startTime);
       }
     },
-    [segments, mediaError, playFromTime, onSegmentChanged],
+    [segments, mediaError, playFromTime, onSegmentChanged, persistCurrentPosition],
   );
 
   const replaySegment = useCallback(
@@ -238,9 +297,10 @@ export function useMediaSync({
       const target = segments.find((s) => s.id === segmentId);
       if (!target) return;
       setActiveSegmentId(segmentId);
+      persistCurrentPosition(target.startTime);
       playFromTime(target.startTime);
     },
-    [segments, playFromTime],
+    [segments, playFromTime, persistCurrentPosition],
   );
 
   const prevSegment = useCallback(() => {
@@ -262,6 +322,7 @@ export function useMediaSync({
         media.currentTime = seconds;
       }
       setCurrentTime(seconds);
+      persistCurrentPosition(seconds);
 
       const matchedIdx = findSegmentIndexAtTime(segments, seconds);
       if (matchedIdx >= 0) {
@@ -275,15 +336,22 @@ export function useMediaSync({
         setActiveWordIndex(getActiveWordIndex(activeSegment, seconds));
       }
     },
-    [mediaError, segments, activeSegmentId, activeSegment, onSegmentChanged],
+    [mediaError, segments, activeSegmentId, activeSegment, onSegmentChanged, persistCurrentPosition],
   );
 
   const handleMediaLoadedMetadata = useCallback(
     (dur: number) => {
       setDuration(dur);
       setMediaError(false);
-      if (mediaRef.current) {
-        mediaRef.current.playbackRate = playbackSpeed;
+      const media = mediaRef.current;
+      if (media) {
+        media.playbackRate = playbackSpeed;
+        if (pendingRestoreTimeRef.current !== null && dur > 0) {
+          const clamped = Math.min(pendingRestoreTimeRef.current, Math.max(0, dur - 0.1));
+          media.currentTime = clamped;
+          setCurrentTime(clamped);
+          pendingRestoreTimeRef.current = null;
+        }
       }
     },
     [playbackSpeed],

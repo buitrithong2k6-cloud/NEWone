@@ -1,7 +1,13 @@
 import { SavedVocabItem } from '../types/dictionary';
 
 const LAST_LESSON_STORAGE_KEY = 'english_studio_last_lesson_id_v1';
+const LAST_PLAYBACK_STORAGE_KEY = 'english_studio_last_playback_v1';
 const SAVED_VOCAB_STORAGE_KEY = 'saved_vocab';
+
+export interface SavedPlaybackPosition {
+  lessonId: string;
+  currentTime: number;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -30,6 +36,45 @@ export const storageService = {
       window.localStorage.setItem(LAST_LESSON_STORAGE_KEY, lessonId);
     } catch {
       // Ignore storage quota / private browsing errors gracefully on Safari iPadOS/iOS
+    }
+  },
+
+  getLastPlaybackPosition(): SavedPlaybackPosition | null {
+    try {
+      const raw = window.localStorage.getItem(LAST_PLAYBACK_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed: unknown = JSON.parse(raw);
+      if (
+        isRecord(parsed) &&
+        typeof parsed.lessonId === 'string' &&
+        typeof parsed.currentTime === 'number' &&
+        Number.isFinite(parsed.currentTime) &&
+        parsed.currentTime >= 0
+      ) {
+        return {
+          lessonId: parsed.lessonId,
+          currentTime: parsed.currentTime,
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
+  saveLastPlaybackPosition(lessonId: string, currentTime: number): void {
+    if (!lessonId || !Number.isFinite(currentTime) || currentTime < 0) return;
+    try {
+      window.localStorage.setItem(LAST_LESSON_STORAGE_KEY, lessonId);
+      window.localStorage.setItem(
+        LAST_PLAYBACK_STORAGE_KEY,
+        JSON.stringify({
+          lessonId,
+          currentTime: Math.round(currentTime * 100) / 100,
+        }),
+      );
+    } catch {
+      // Ignore storage errors gracefully
     }
   },
 

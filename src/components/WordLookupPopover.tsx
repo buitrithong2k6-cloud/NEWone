@@ -15,6 +15,7 @@ import {
   DictionaryLookupError,
   WordLookupResult,
 } from '../types/dictionary';
+import { AudioPlaybackPhase } from '../services/pronunciationService';
 import { SelectedWordInfo } from '../types/lesson';
 
 interface WordLookupPopoverProps {
@@ -23,12 +24,12 @@ interface WordLookupPopoverProps {
   result: WordLookupResult | null;
   isLoading: boolean;
   error: DictionaryLookupError | null;
-  playingAccent: 'us' | 'uk' | null;
+  audioStatus: AudioPlaybackPhase;
   isSaved: boolean;
   onClose: () => void;
   onRetry: () => void;
   onOpenApiKeyModal: () => void;
-  onPlayAccent: (accent: 'us' | 'uk') => void;
+  onPlayUs: () => void;
   onToggleSave: () => void;
 }
 
@@ -49,12 +50,12 @@ export function WordLookupPopover({
   result,
   isLoading,
   error,
-  playingAccent,
+  audioStatus,
   isSaved,
   onClose,
   onRetry,
   onOpenApiKeyModal,
-  onPlayAccent,
+  onPlayUs,
   onToggleSave,
 }: WordLookupPopoverProps) {
   useEffect(() => {
@@ -166,37 +167,30 @@ export function WordLookupPopover({
         </div>
       </div>
 
-      {/* Real Human Pronunciation Controls (US / UK) */}
+      {/* US-only Pronunciation Control */}
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={() => onPlayAccent('us')}
-          className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
-            playingAccent === 'us'
-              ? 'bg-[#6366F1] border-[#6366F1] text-white'
-              : 'bg-[#12151B] border-[#262A34] text-[#E2E8F0] hover:border-[#6366F1]/60'
+          onClick={onPlayUs}
+          disabled={audioStatus === 'loading'}
+          aria-label={`Nghe phát âm chuẩn Mỹ của ${displayWord}`}
+          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:cursor-wait ${
+            audioStatus === 'playing'
+              ? 'bg-[#6366F1] border-[#7C83FF] text-white'
+              : audioStatus === 'loading'
+                ? 'bg-[#1D2230] border-[#6366F1]/60 text-[#CBD5E1]'
+                : 'bg-[#12151B] border-[#262A34] text-[#E2E8F0] hover:border-[#6366F1]/60'
           }`}
         >
-          <Volume2 className="w-3.5 h-3.5" />
+          {audioStatus === 'loading' ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#7C83FF]" />
+          ) : (
+            <Volume2 className="w-3.5 h-3.5 text-[#7C83FF]" />
+          )}
           <span>US</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onPlayAccent('uk')}
-          className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
-            playingAccent === 'uk'
-              ? 'bg-[#6366F1] border-[#6366F1] text-white'
-              : 'bg-[#12151B] border-[#262A34] text-[#E2E8F0] hover:border-[#6366F1]/60'
-          }`}
-        >
-          <Volume2 className="w-3.5 h-3.5" />
-          <span>UK</span>
-        </button>
-
-        {result?.audioUrls && (result.audioUrls.us || result.audioUrls.uk) && (
-          <span className="text-[11px] text-[#64748B] ml-1">Giọng bản xứ</span>
-        )}
+        <span className="text-[11px] text-[#64748B]">Giọng Mỹ chuẩn</span>
       </div>
 
       {/* Body: Loading / Error / Dictionary Result */}

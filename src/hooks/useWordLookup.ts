@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { dictionaryCache } from '../services/dictionaryCache';
 import { lookupWordInContext } from '../services/geminiDictionary';
 import {
-  playWordPronunciation,
+  AudioPlaybackPhase,
+  playUsWord,
   stopWordPronunciation,
+  subscribeAudioPlayback,
 } from '../services/pronunciationService';
 import { storageService } from '../services/storageService';
 import {
@@ -15,6 +17,12 @@ import { SelectedWordInfo } from '../types/lesson';
 interface UseWordLookupOptions {
   onBeforeOpen?: () => void;
   onNotify: (message: string) => void;
+  isTermInContextSaved?: (term: string, contextSentence: string) => boolean;
+  onToggleVocabCard?: (
+    result: WordLookupResult,
+    contextSentence: string,
+    fallbackIpa?: string,
+  ) => Promise<boolean>;
 }
 
 export interface UseWordLookupReturn {
@@ -22,30 +30,48 @@ export interface UseWordLookupReturn {
   result: WordLookupResult | null;
   isLoading: boolean;
   error: DictionaryLookupError | null;
-  playingAccent: 'us' | 'uk' | null;
+  audioStatus: AudioPlaybackPhase;
   isSaved: boolean;
   selectWord: (word: SelectedWordInfo | null) => void;
   closeLookup: () => void;
   retryLookup: () => void;
-  playAccent: (accent: 'us' | 'uk') => Promise<void>;
+  playUs: () => Promise<void>;
   toggleSaveWord: () => void;
 }
+
+const LOOKUP_AUDIO_KEY = 'word-lookup:us';
 
 export function useWordLookup({
   onBeforeOpen,
   onNotify,
+  isTermInContextSaved,
+  onToggleVocabCard,
 }: UseWordLookupOptions): UseWordLookupReturn {
   const [selectedWord, setSelectedWord] = useState<SelectedWordInfo | null>(null);
   const [result, setResult] = useState<WordLookupResult | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<DictionaryLookupError | null>(null);
-  const [playingAccent, setPlayingAccent] = useState<'us' | 'uk' | null>(null);
+  const [audioStatus, setAudioStatus] = useState<AudioPlaybackPhase>('idle');
   const [isSaved, setIsSaved] = useState<boolean>(false);
 
   const requestSeqRef = useRef<number>(0);
 
+  const checkSaved = useCallback(
+    (term: string, contextSentence: string): boolean => {
+      if (isTermInContextSaved) {
+        return isTermInContextSaved(term, contextSentence);
+      }
+      return storageService.isVocabSaved(term);
+    },
+    [isTermInContextSaved],
+  );
+
   useEffect(() => {
+    const unsubscribe = subscribeAudioPlayback((state) => {
+      setAudioStatus(state.key === LOOKUP_AUDIO_KEY ? state.phase : 'idle');
+    });
     return () => {
+      unsubscribe();
       stopWordPronunciation();
     };
   }, []);
@@ -63,7 +89,7 @@ export function useWordLookup({
         if (ramHit) {
           setResult(ramHit);
           setIsLoading(false);
-          setIsSaved(storageService.isVocabSaved(ramHit.word));
+          setIsSaved(checkSaved(ramHit.word, wordInfo.contextSentence));
           return;
         }
       }
@@ -77,7 +103,7 @@ export function useWordLookup({
         });
         if (requestSeqRef.current !== seq) return;
         setResult(data);
-        setIsSaved(storageService.isVocabSaved(data.word));
+        setIsSaved(checkSaved(data.word, wordInfo.contextSentence));
       } catch (err: unknown) {
         if (requestSeqRef.current !== seq) return;
         if (err instanceof DictionaryLookupError) {
@@ -96,7 +122,7 @@ export function useWordLookup({
         }
       }
     },
-    [],
+    [checkSaved],
   );
 
   const closeLookup = useCallback(() => {
@@ -106,7 +132,6 @@ export function useWordLookup({
     setResult(null);
     setError(null);
     setIsLoading(false);
-    setPlayingAccent(null);
   }, []);
 
   const selectWord = useCallback(
@@ -119,12 +144,11 @@ export function useWordLookup({
       // Auto-pause media playback immediately when tapping any word
       onBeforeOpen?.();
       stopWordPronunciation();
-      setPlayingAccent(null);
       setSelectedWord(word);
-      setIsSaved(storageService.isVocabSaved(word.cleanWord));
+      setIsSaved(checkSaved(word.cleanWord, word.contextSentence));
       void executeLookup(word, false);
     },
-    [closeLookup, executeLookup, onBeforeOpen],
+    [closeLookup, executeLookup, onBeforeOpen, checkSaved],
   );
 
   const retryLookup = useCallback(() => {
@@ -132,22 +156,24 @@ export function useWordLookup({
     void executeLookup(selectedWord, true);
   }, [selectedWord, executeLookup]);
 
-  const playAccent = useCallback(
-    async (accent: 'us' | 'uk') => {
-      if (!selectedWord) return;
-      const spokenWord = result?.word || selectedWord.cleanWord;
-      setPlayingAccent(accent);
-      try {
-        await playWordPronunciation(spokenWord, accent, result?.audioUrls);
-      } finally {
-        setPlayingAccent((current) => (current === accent ? null : current));
-      }
-    },
-    [selectedWord, result],
-  );
+  const playUs = useCallback(async () => {
+    if (!selectedWord) return;
+    const spokenWord = result?.word || selectedWord.cleanWord;
+    await playUsWord(spokenWord, LOOKUP_AUDIO_KEY);
+  }, [selectedWord, result]);
 
   const toggleSaveWord = useCallback(() => {
     if (!selectedWord || !result) return;
+
+    if (onToggleVocabCard) {
+      void onToggleVocabCard(result, selectedWord.contextSentence, selectedWord.ipa || '').then(
+        (nowSaved) => {
+          setIsSaved(nowSaved);
+        },
+      );
+      return;
+    }
+
     const nowSaved = storageService.toggleSavedVocab({
       word: result.word,
       ipa: result.ipa || selectedWord.ipa || '',
@@ -165,19 +191,19 @@ export function useWordLookup({
         ? `Đã lưu từ "${result.word}" vào danh sách ôn tập.`
         : `Đã bỏ lưu từ "${result.word}".`,
     );
-  }, [selectedWord, result, onNotify]);
+  }, [selectedWord, result, onToggleVocabCard, onNotify]);
 
   return {
     selectedWord,
     result,
     isLoading,
     error,
-    playingAccent,
+    audioStatus,
     isSaved,
     selectWord,
     closeLookup,
     retryLookup,
-    playAccent,
+    playUs,
     toggleSaveWord,
   };
 }

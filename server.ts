@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,9 +13,6 @@ const PORT = Number(process.env.PORT) || 3000;
 const DICTIONARY_MODEL_CANDIDATES: readonly string[] = [
   'gemini-3.1-flash-lite',
   'gemini-3.8-flash',
-  'gemini-flash-latest',
-  'gemini-4-hydrogen',
-  'gemini-2.5-flash',
 ];
 
 // Cache the first working model per API key fingerprint so subsequent lookups hit it immediately
@@ -34,6 +32,8 @@ interface RawDictionaryPayload {
   contextualMeaning?: unknown;
   example?: unknown;
   isMedicalTerm?: unknown;
+  category?: unknown;
+  domainLabel?: unknown;
   medicalBreakdown?: RawMedicalBreakdown;
 }
 
@@ -46,7 +46,7 @@ function getApiKeyFingerprint(apiKey: string): string {
   return `k_${(hash >>> 0).toString(16)}`;
 }
 
-const PER_MODEL_TIMEOUT_MS = 4_500;
+const PER_MODEL_TIMEOUT_MS = 15_000;
 
 function isRetryableModelFallbackError(err: unknown): boolean {
   const rawMessage = err instanceof Error ? err.message : String(err);
@@ -59,6 +59,15 @@ function isRetryableModelFallbackError(err: unknown): boolean {
     lower.includes('invalid model') ||
     lower.includes('model_not_found') ||
     lower.includes('model_timeout')
+  );
+}
+
+function isThinkingConfigParamError(err: unknown): boolean {
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  const lower = rawMessage.toLowerCase();
+  return (
+    (lower.includes('400') || lower.includes('invalid_argument')) &&
+    (lower.includes('thinking') || lower.includes('budget') || lower.includes('level'))
   );
 }
 
@@ -83,7 +92,7 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
 
 function getOrderedModelsForKey(keyId: string): string[] {
   const cached = workingModelCache.get(keyId);
-  if (!cached) {
+  if (!cached || !DICTIONARY_MODEL_CANDIDATES.includes(cached)) {
     return [...DICTIONARY_MODEL_CANDIDATES];
   }
   return Array.from(new Set([cached, ...DICTIONARY_MODEL_CANDIDATES]));
@@ -113,6 +122,14 @@ function classifyGeminiError(err: unknown): { status: number; code: string; erro
       status: 429,
       code: 'RATE_LIMIT',
       error: 'Gemini API đang vượt quá giới hạn lượt gọi (429). Vui lòng thử lại sau ít phút.',
+    };
+  }
+
+  if (lower.includes('model_timeout') || lower.includes('timeout')) {
+    return {
+      status: 504,
+      code: 'TIMEOUT',
+      error: 'AI phản hồi quá lâu (hết thời gian chờ). Vui lòng thử lại hoặc rút gọn nội dung.',
     };
   }
 
@@ -181,21 +198,72 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
     });
 
     const systemInstruction = [
-      'You are an expert English-Vietnamese dictionary and medical etymology tutor for Vietnamese learners.',
-      'Given an English word and its exact context sentence, return a concise, accurate JSON object:',
-      '- word: clean base/display English word',
-      '- ipa: accurate IPA enclosed in slashes, e.g. "/ruːˈtiːn/"',
-      '- partOfSpeech: concise English + Vietnamese part of speech, e.g. "noun (danh từ)" or "verb (động từ)"',
-      '- contextualMeaning: accurate, natural Vietnamese meaning specifically matching how the word is used in the given context sentence (1-2 concise sentences).',
-      '- example: 1 short natural English example sentence followed by its Vietnamese translation in parentheses.',
-      '- isMedicalTerm: true ONLY if the word is genuinely a medical, anatomical, clinical, or biomedical term (e.g. "bradycardia", "hepatitis", "subcutaneous", "arteriosclerosis", "pathology"). For everyday words (e.g. "routine", "coffee", "swimming", "daily"), MUST be false.',
-      '- medicalBreakdown: ONLY populate when isMedicalTerm is true. Break down prefix (Tiền tố + nghĩa Việt), root (Gốc từ + nghĩa Việt), suffix (Hậu tố + nghĩa Việt), and a concise Vietnamese explanation of how those morphemes form the medical meaning. Omit or leave empty when isMedicalTerm is false.',
-    ].join('\n');
+      'English-Vietnamese dictionary & medical etymology tutor. Input may be a single word, phrasal verb/prepositional phrase, or specialized term. Return concise JSON:',
+      'word: clean base word or phrase; ipa: "/.../"; partOfSpeech: e.g. "noun (danh từ)", "phrasal verb (cụm động từ)";',
+      'contextualMeaning: 1 concise Vietnamese meaning matching the context sentence (or primary meaning if no context);',
+      'example: 1 short natural English sentence using the exact word/phrase + (Vietnamese translation);',
+      'isMedicalTerm: true ONLY for clinical/anatomical/biomedical terms, false otherwise;',
+      'category: one of "medical" (if isMedicalTerm=true), "phrase" (phrasal verbs, idioms, multi-word expressions with prepositions like "look into", "go through"), "specialty" (non-medical technical/finance/IT/legal/academic terms), or "general";',
+      'domainLabel: short Vietnamese label matching category (e.g. "Y khoa", "Cụm từ & Giới từ", "Công nghệ", "Tài chính", "Học thuật", "Thông dụng");',
+      'medicalBreakdown: ONLY when isMedicalTerm=true: prefix, root, suffix (each with Vietnamese meaning), and 1 short Vietnamese explanation.',
+    ].join(' ');
 
-    const prompt = [
-      `Target word: "${word}"`,
-      contextSentence ? `Context sentence: "${contextSentence}"` : 'Context sentence: (none provided)',
-    ].join('\n');
+    const prompt = contextSentence
+      ? `Term: "${word}" | Context: "${contextSentence}"`
+      : `Term: "${word}"`;
+
+    const responseSchema = {
+      type: Type.OBJECT,
+      properties: {
+        word: { type: Type.STRING },
+        ipa: { type: Type.STRING },
+        partOfSpeech: { type: Type.STRING },
+        contextualMeaning: { type: Type.STRING },
+        example: { type: Type.STRING },
+        isMedicalTerm: { type: Type.BOOLEAN },
+        category: { type: Type.STRING },
+        domainLabel: { type: Type.STRING },
+        medicalBreakdown: {
+          type: Type.OBJECT,
+          properties: {
+            prefix: { type: Type.STRING },
+            root: { type: Type.STRING },
+            suffix: { type: Type.STRING },
+            explanation: { type: Type.STRING },
+          },
+          required: ['explanation'],
+        },
+      },
+      required: [
+        'word',
+        'ipa',
+        'partOfSpeech',
+        'contextualMeaning',
+        'example',
+        'isMedicalTerm',
+        'category',
+        'domainLabel',
+      ],
+    };
+
+    const callModel = async (modelName: string, disableThinking: boolean) =>
+      withTimeout(
+        ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            maxOutputTokens: 480,
+            ...(disableThinking
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+              : {}),
+            responseMimeType: 'application/json',
+            responseSchema,
+          },
+        }),
+        PER_MODEL_TIMEOUT_MS,
+        modelName,
+      );
 
     const keyId = getApiKeyFingerprint(apiKey);
     const candidateModels = getOrderedModelsForKey(keyId);
@@ -205,50 +273,16 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
 
     for (const modelName of candidateModels) {
       try {
-        const response = await withTimeout(
-          ai.models.generateContent({
-            model: modelName,
-            contents: prompt,
-            config: {
-              systemInstruction,
-              ...(modelName === 'gemini-4-hydrogen'
-                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-                : {}),
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                  word: { type: Type.STRING },
-                  ipa: { type: Type.STRING },
-                  partOfSpeech: { type: Type.STRING },
-                  contextualMeaning: { type: Type.STRING },
-                  example: { type: Type.STRING },
-                  isMedicalTerm: { type: Type.BOOLEAN },
-                  medicalBreakdown: {
-                    type: Type.OBJECT,
-                    properties: {
-                      prefix: { type: Type.STRING },
-                      root: { type: Type.STRING },
-                      suffix: { type: Type.STRING },
-                      explanation: { type: Type.STRING },
-                    },
-                    required: ['explanation'],
-                  },
-                },
-                required: [
-                  'word',
-                  'ipa',
-                  'partOfSpeech',
-                  'contextualMeaning',
-                  'example',
-                  'isMedicalTerm',
-                ],
-              },
-            },
-          }),
-          PER_MODEL_TIMEOUT_MS,
-          modelName,
-        );
+        let response;
+        try {
+          response = await callModel(modelName, true);
+        } catch (thinkingErr) {
+          if (isThinkingConfigParamError(thinkingErr)) {
+            response = await callModel(modelName, false);
+          } else {
+            throw thinkingErr;
+          }
+        }
 
         responseText = (response.text ?? '').trim();
         selectedModel = modelName;
@@ -323,8 +357,36 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
           }
         : undefined;
 
+    const resolvedWord =
+      typeof parsed.word === 'string' && parsed.word.trim() ? parsed.word.trim() : word;
+    const rawCategory = typeof parsed.category === 'string' ? parsed.category.trim().toLowerCase() : '';
+    const category = isMedicalTerm
+      ? 'medical'
+      : rawCategory === 'phrase' ||
+          rawCategory === 'specialty' ||
+          rawCategory === 'general' ||
+          rawCategory === 'medical'
+        ? rawCategory
+        : resolvedWord.includes(' ')
+          ? 'phrase'
+          : 'general';
+
+    const defaultDomainLabel =
+      category === 'medical'
+        ? 'Y khoa'
+        : category === 'phrase'
+          ? 'Cụm từ & Giới từ'
+          : category === 'specialty'
+            ? 'Chuyên ngành'
+            : 'Thông dụng';
+
+    const domainLabel =
+      typeof parsed.domainLabel === 'string' && parsed.domainLabel.trim()
+        ? parsed.domainLabel.trim()
+        : defaultDomainLabel;
+
     res.json({
-      word: typeof parsed.word === 'string' && parsed.word.trim() ? parsed.word.trim() : word,
+      word: resolvedWord,
       ipa: typeof parsed.ipa === 'string' ? parsed.ipa.trim() : '',
       partOfSpeech:
         typeof parsed.partOfSpeech === 'string' && parsed.partOfSpeech.trim()
@@ -336,6 +398,8 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
           : 'Không tìm thấy nghĩa phù hợp trong ngữ cảnh.',
       example: typeof parsed.example === 'string' ? parsed.example.trim() : '',
       isMedicalTerm,
+      category,
+      domainLabel,
       medicalBreakdown,
     });
   } catch (err) {
@@ -345,6 +409,693 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
     res.status(classified.status).json({
       code: classified.code,
       error: classified.error,
+    });
+  }
+});
+
+const VOCAB_GENERATE_TIMEOUT_MS = 25_000;
+const VOCAB_GENERATE_MAX_ITEMS = 8;
+const VALID_CEFR_LEVELS = new Set(['A2', 'B1', 'B2', 'C1', 'C2']);
+
+interface RawGeneratedVocabItem {
+  term?: unknown;
+  ipa?: unknown;
+  partOfSpeech?: unknown;
+  cefrLevel?: unknown;
+  category?: unknown;
+  domainLabel?: unknown;
+  contextualMeaning?: unknown;
+  nuance?: unknown;
+  contextSentence?: unknown;
+  example?: unknown;
+  collocations?: unknown;
+  isMedicalTerm?: unknown;
+  medicalBreakdown?: RawMedicalBreakdown;
+}
+
+interface RawVocabGeneratePayload {
+  items?: unknown;
+}
+
+app.post('/api/vocab/generate', async (req: Request, res: Response) => {
+  try {
+    const startedAt = Date.now();
+    const body = req.body as { rawInput?: unknown; exampleLevel?: unknown; apiKey?: unknown };
+    const rawInput =
+      typeof body.rawInput === 'string' ? body.rawInput.trim().slice(0, 4500) : '';
+    const exampleLevel =
+      body.exampleLevel === 'basic' || body.exampleLevel === 'advanced'
+        ? body.exampleLevel
+        : 'auto';
+
+    if (!rawInput) {
+      res.status(400).json({
+        code: 'NETWORK_ERROR',
+        error: 'Vui lòng nhập ít nhất 1 từ, danh sách từ hoặc đoạn văn bản tiếng Anh.',
+      });
+      return;
+    }
+
+    const apiKey = resolveApiKey(req, body.apiKey);
+    if (!apiKey) {
+      res.status(401).json({
+        code: 'MISSING_KEY',
+        error:
+          'Chưa có Gemini API Key. Hãy nhập API Key cá nhân trong phần Cài đặt (biểu tượng bánh răng).',
+      });
+      return;
+    }
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+
+    const exampleLevelInstruction =
+      exampleLevel === 'basic'
+        ? 'exampleLevel="basic": Write clear, everyday B1 English example sentences that are easy to shadow, followed by (Vietnamese translation).'
+        : exampleLevel === 'advanced'
+          ? 'exampleLevel="advanced": Write natural C1–C2 professional/academic/clinical English example sentences, followed by (Vietnamese translation).'
+          : 'exampleLevel="auto": Match the example sentence sophistication naturally to each term CEFR level and domain, followed by (Vietnamese translation).';
+
+    const systemInstruction = [
+      'You are an English-Vietnamese vocabulary & medical terminology flashcard generator for English Studio.',
+      'Handle 3 input shapes intelligently and return STRICT JSON { "items": [...] } with at most 8 items total:',
+      '1) Single word or phrase -> analyze that 1 item accurately.',
+      '2) Comma-separated or newline-separated list of terms -> analyze each item cleanly (cap at 8 items, deduplicated).',
+      '3) Full English passage/paragraph -> extract at most 8 highest-value terms prioritized strictly in this order: (a) Medical / Specialized clinical or technical terms, (b) Phrasal verbs & prepositional collocations, (c) B2–C2 academic/advanced vocabulary. For every term extracted from a passage, set contextSentence to the EXACT original sentence from the passage containing that term. If input is just standalone word(s)/list with no passage context, set contextSentence to "".',
+      exampleLevelInstruction,
+      'Field rules for every item:',
+      '- term: clean English word or phrase (canonical/base form unless phrase needs exact preposition).',
+      '- ipa: accurate IPA string like "/ˌper.ɪ.kɑːrˈdaɪ.tɪs/".',
+      '- partOfSpeech: e.g. "noun (danh từ)", "phrasal verb (cụm động từ)", "adjective (tính từ)".',
+      '- cefrLevel: strictly one of "A2", "B1", "B2", "C1", "C2".',
+      '- isMedicalTerm: true ONLY for clinical, anatomical, pathological, or biomedical terms; false otherwise.',
+      '- category: strictly one of "medical" (when isMedicalTerm=true), "phrase" (phrasal verbs, idioms, multi-word prepositional expressions like "look into"), "specialty" (non-medical technical/finance/IT/legal/academic terms), or "general".',
+      '- domainLabel: concise Vietnamese domain tag matching category (e.g. "Y khoa", "Cụm từ & Giới từ", "Kinh tế", "Công nghệ", "Học thuật", "Thông dụng").',
+      '- contextualMeaning: concise Vietnamese meaning (accurate to contextSentence if provided).',
+      '- nuance: 1 concise Vietnamese sentence explaining tone, register, or usage nuance.',
+      '- example: 1 natural English sentence using the exact term + " (Vietnamese translation)".',
+      '- collocations: array of 2 to 3 natural English collocations/phrases using the term.',
+      '- medicalBreakdown: ONLY include when isMedicalTerm=true; provide prefix, root, suffix (each formatted like "peri- (xung quanh)" when applicable) and 1 short Vietnamese explanation.',
+    ].join(' ');
+
+    const responseSchema = {
+      type: Type.OBJECT,
+      properties: {
+        items: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              term: { type: Type.STRING },
+              ipa: { type: Type.STRING },
+              partOfSpeech: { type: Type.STRING },
+              cefrLevel: { type: Type.STRING },
+              category: { type: Type.STRING },
+              domainLabel: { type: Type.STRING },
+              contextualMeaning: { type: Type.STRING },
+              nuance: { type: Type.STRING },
+              contextSentence: { type: Type.STRING },
+              example: { type: Type.STRING },
+              collocations: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              isMedicalTerm: { type: Type.BOOLEAN },
+              medicalBreakdown: {
+                type: Type.OBJECT,
+                properties: {
+                  prefix: { type: Type.STRING },
+                  root: { type: Type.STRING },
+                  suffix: { type: Type.STRING },
+                  explanation: { type: Type.STRING },
+                },
+                required: ['explanation'],
+              },
+            },
+            required: [
+              'term',
+              'ipa',
+              'partOfSpeech',
+              'cefrLevel',
+              'category',
+              'domainLabel',
+              'contextualMeaning',
+              'nuance',
+              'contextSentence',
+              'example',
+              'collocations',
+              'isMedicalTerm',
+            ],
+          },
+        },
+      },
+      required: ['items'],
+    };
+
+    const callModel = async (modelName: string, disableThinking: boolean) =>
+      withTimeout(
+        ai.models.generateContent({
+          model: modelName,
+          contents: `Input (${exampleLevel}):\n${rawInput}`,
+          config: {
+            systemInstruction,
+            maxOutputTokens: 2500,
+            ...(disableThinking
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+              : {}),
+            responseMimeType: 'application/json',
+            responseSchema,
+          },
+        }),
+        VOCAB_GENERATE_TIMEOUT_MS,
+        modelName,
+      );
+
+    const keyId = getApiKeyFingerprint(apiKey);
+    const candidateModels = getOrderedModelsForKey(keyId);
+    let responseText = '';
+    let selectedModel = '';
+    let lastError: unknown = null;
+
+    for (const modelName of candidateModels) {
+      try {
+        let response;
+        try {
+          response = await callModel(modelName, true);
+        } catch (thinkingErr) {
+          if (isThinkingConfigParamError(thinkingErr)) {
+            response = await callModel(modelName, false);
+          } else {
+            throw thinkingErr;
+          }
+        }
+
+        responseText = (response.text ?? '').trim();
+        selectedModel = modelName;
+        if (workingModelCache.get(keyId) !== modelName) {
+          workingModelCache.set(keyId, modelName);
+          console.log(`[Gemini Vocab Generator] Active model selected: ${modelName}`);
+        }
+        lastError = null;
+        break;
+      } catch (err) {
+        lastError = err;
+        if (isRetryableModelFallbackError(err)) {
+          console.warn(
+            `[Gemini Vocab Generator] Model "${modelName}" failed (${err instanceof Error ? err.message.slice(0, 90) : String(err)}), trying fallback...`,
+          );
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    if (lastError) {
+      throw lastError;
+    }
+
+    if (selectedModel) {
+      res.setHeader('x-gemini-model', selectedModel);
+      res.setHeader('x-gemini-latency-ms', String(Date.now() - startedAt));
+    }
+
+    if (!responseText) {
+      res.status(502).json({
+        code: 'NETWORK_ERROR',
+        error: 'AI không trả về danh sách từ vựng. Vui lòng thử lại.',
+      });
+      return;
+    }
+
+    let parsed: RawVocabGeneratePayload;
+    try {
+      parsed = JSON.parse(responseText) as RawVocabGeneratePayload;
+    } catch {
+      res.status(502).json({
+        code: 'NETWORK_ERROR',
+        error: 'Dữ liệu JSON từ AI bị cắt hoặc không hợp lệ. Hãy rút gọn văn bản và thử lại.',
+      });
+      return;
+    }
+
+    const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
+    const sanitizedItems = rawItems
+      .slice(0, VOCAB_GENERATE_MAX_ITEMS)
+      .map((entry) => {
+        if (!entry || typeof entry !== 'object') return null;
+        const raw = entry as RawGeneratedVocabItem;
+        const term = typeof raw.term === 'string' ? raw.term.trim() : '';
+        if (!term) return null;
+
+        const isMedicalTerm = raw.isMedicalTerm === true;
+        const rawCategory =
+          typeof raw.category === 'string' ? raw.category.trim().toLowerCase() : '';
+        const category = isMedicalTerm
+          ? 'medical'
+          : rawCategory === 'phrase' ||
+              rawCategory === 'specialty' ||
+              rawCategory === 'general' ||
+              rawCategory === 'medical'
+            ? rawCategory
+            : term.includes(' ')
+              ? 'phrase'
+              : 'general';
+
+        const defaultDomainLabel =
+          category === 'medical'
+            ? 'Y khoa'
+            : category === 'phrase'
+              ? 'Cụm từ & Giới từ'
+              : category === 'specialty'
+                ? 'Chuyên ngành khác'
+                : 'Thông dụng';
+
+        const domainLabel =
+          typeof raw.domainLabel === 'string' && raw.domainLabel.trim()
+            ? raw.domainLabel.trim()
+            : defaultDomainLabel;
+
+        const rawCefr =
+          typeof raw.cefrLevel === 'string' ? raw.cefrLevel.trim().toUpperCase() : '';
+        const cefrLevel = VALID_CEFR_LEVELS.has(rawCefr) ? rawCefr : 'B2';
+
+        const collocations = Array.isArray(raw.collocations)
+          ? raw.collocations
+              .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+              .map((c) => c.trim())
+              .slice(0, 3)
+          : [];
+
+        const rawMedical = raw.medicalBreakdown;
+        const medicalBreakdown =
+          isMedicalTerm && rawMedical && typeof rawMedical === 'object'
+            ? {
+                prefix:
+                  typeof rawMedical.prefix === 'string' && rawMedical.prefix.trim()
+                    ? rawMedical.prefix.trim()
+                    : undefined,
+                root:
+                  typeof rawMedical.root === 'string' && rawMedical.root.trim()
+                    ? rawMedical.root.trim()
+                    : undefined,
+                suffix:
+                  typeof rawMedical.suffix === 'string' && rawMedical.suffix.trim()
+                    ? rawMedical.suffix.trim()
+                    : undefined,
+                explanation:
+                  typeof rawMedical.explanation === 'string' && rawMedical.explanation.trim()
+                    ? rawMedical.explanation.trim()
+                    : 'Thuật ngữ chuyên ngành y khoa.',
+              }
+            : undefined;
+
+        return {
+          term,
+          ipa: typeof raw.ipa === 'string' ? raw.ipa.trim() : '',
+          partOfSpeech:
+            typeof raw.partOfSpeech === 'string' && raw.partOfSpeech.trim()
+              ? raw.partOfSpeech.trim()
+              : 'word',
+          cefrLevel,
+          category,
+          domainLabel,
+          contextualMeaning:
+            typeof raw.contextualMeaning === 'string' && raw.contextualMeaning.trim()
+              ? raw.contextualMeaning.trim()
+              : 'Chưa có định nghĩa.',
+          nuance: typeof raw.nuance === 'string' ? raw.nuance.trim() : '',
+          contextSentence:
+            typeof raw.contextSentence === 'string' ? raw.contextSentence.trim() : '',
+          example: typeof raw.example === 'string' ? raw.example.trim() : '',
+          collocations,
+          isMedicalTerm,
+          medicalBreakdown,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    res.json({ items: sanitizedItems });
+  } catch (err) {
+    const classified = classifyGeminiError(err);
+    const reason = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
+    console.error('[POST /api/vocab/generate] Error:', classified.code, reason);
+    res.status(classified.status).json({
+      code: classified.code,
+      error: classified.error,
+    });
+  }
+});
+
+// ==================== US AUDIO PROXY & EDGE NEURAL TTS ====================
+
+const EDGE_TTS_VOICES: readonly string[] = ['en-US-AndrewNeural', 'en-US-AvaNeural'];
+const EDGE_TTS_TIMEOUT_MS = 8_000;
+const DICT_AUDIO_FETCH_TIMEOUT_MS = 5_000;
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+function escapeXmlForSsml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<globalThis.Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isSafeHttpsAudioUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return parsed.pathname.toLowerCase().endsWith('.mp3');
+  } catch {
+    return false;
+  }
+}
+
+async function synthesizeEdgeTtsWithVoice(text: string, voice: string): Promise<Buffer> {
+  const tts = new MsEdgeTTS({
+    connectionTimeoutMs: EDGE_TTS_TIMEOUT_MS,
+    synthesisTimeoutMs: EDGE_TTS_TIMEOUT_MS,
+  });
+
+  try {
+    const safeText = escapeXmlForSsml(text);
+    const audioBuffer = await withTimeout(
+      (async () => {
+        await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+        const { audioStream } = tts.toStream(safeText);
+        const chunks: Buffer[] = [];
+        return await new Promise<Buffer>((resolve, reject) => {
+          audioStream.on('data', (chunk: Buffer | Uint8Array) => {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          });
+          audioStream.on('end', () => {
+            const combined = Buffer.concat(chunks);
+            if (combined.length < 256) {
+              reject(new Error('Edge TTS returned empty audio stream'));
+              return;
+            }
+            resolve(combined);
+          });
+          audioStream.on('error', (err: Error) => reject(err));
+        });
+      })(),
+      EDGE_TTS_TIMEOUT_MS,
+      `edge-tts:${voice}`,
+    );
+    return audioBuffer;
+  } finally {
+    try {
+      tts.close();
+    } catch {
+      // Ignore close cleanup errors
+    }
+  }
+}
+
+async function synthesizeEdgeTts(text: string): Promise<Buffer> {
+  let lastErr: unknown = null;
+  for (const voice of EDGE_TTS_VOICES) {
+    try {
+      return await synthesizeEdgeTtsWithVoice(text, voice);
+    } catch (err) {
+      lastErr = err;
+      const reason = err instanceof Error ? err.message.slice(0, 120) : String(err).slice(0, 120);
+      console.warn(`[Edge TTS] Voice "${voice}" failed (${reason}), trying fallback...`);
+    }
+  }
+  throw lastErr ?? new Error('Edge TTS synthesis failed');
+}
+
+async function fetchCambridgeUsAudio(term: string): Promise<Buffer | null> {
+  const cleaned = term
+    .trim()
+    .toLowerCase()
+    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '')
+    .replace(/\s+/g, '-');
+  if (!cleaned || cleaned.length > 80 || /[^a-z0-9'-]/.test(cleaned)) {
+    return null;
+  }
+
+  try {
+    const pageUrl = `https://dictionary.cambridge.org/dictionary/english/${encodeURIComponent(cleaned)}`;
+    const pageRes = await fetchWithTimeout(
+      pageUrl,
+      {
+        headers: {
+          'User-Agent': BROWSER_USER_AGENT,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+        redirect: 'follow',
+      },
+      DICT_AUDIO_FETCH_TIMEOUT_MS,
+    );
+    if (!pageRes.ok) return null;
+
+    const html = await pageRes.text();
+    // Strictly match US pronunciation MP3 path inside Cambridge Dictionary page
+    const usBlockMatch = html.match(
+      /class="[^"]*\bus\b[^"]*dpron-i[^"]*"[\s\S]{0,1800}?(\/media\/english\/us_pron\/[^"'\s<>]+\.mp3)/i,
+    );
+    const directUsMatch =
+      usBlockMatch?.[1] ??
+      html.match(/(?:https:\/\/dictionary\.cambridge\.org)?(\/media\/english\/us_pron\/[^"'\s<>]+\.mp3)/i)?.[1];
+
+    if (!directUsMatch) return null;
+
+    const audioUrl = directUsMatch.startsWith('http')
+      ? directUsMatch
+      : `https://dictionary.cambridge.org${directUsMatch}`;
+
+    const parsedUrl = new URL(audioUrl);
+    if (parsedUrl.hostname !== 'dictionary.cambridge.org') return null;
+
+    const audioRes = await fetchWithTimeout(
+      audioUrl,
+      {
+        headers: {
+          'User-Agent': BROWSER_USER_AGENT,
+          Accept: 'audio/mpeg,audio/*;q=0.9,*/*;q=0.8',
+          Referer: 'https://dictionary.cambridge.org/',
+        },
+      },
+      DICT_AUDIO_FETCH_TIMEOUT_MS,
+    );
+    if (!audioRes.ok) return null;
+
+    const contentType = audioRes.headers.get('content-type')?.toLowerCase() ?? '';
+    if (contentType.includes('text/html')) return null;
+
+    const arrayBuf = await audioRes.arrayBuffer();
+    const buf = Buffer.from(arrayBuf);
+    return buf.length >= 512 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchFreeDictionaryUsAudio(term: string): Promise<Buffer | null> {
+  const normalized = term
+    .trim()
+    .toLowerCase()
+    .replace(/^[^a-z0-9'-]+|[^a-z0-9'-]+$/g, '');
+  if (!normalized || normalized.includes(' ') || normalized.length > 64) {
+    return null;
+  }
+
+  try {
+    const apiRes = await fetchWithTimeout(
+      `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(normalized)}`,
+      {
+        headers: {
+          'User-Agent': BROWSER_USER_AGENT,
+          Accept: 'application/json',
+        },
+      },
+      DICT_AUDIO_FETCH_TIMEOUT_MS,
+    );
+    if (!apiRes.ok) return null;
+
+    const payload: unknown = await apiRes.json();
+    if (!Array.isArray(payload)) return null;
+
+    let usAudioUrl: string | null = null;
+    for (const rawEntry of payload) {
+      if (!rawEntry || typeof rawEntry !== 'object') continue;
+      const phonetics = (rawEntry as { phonetics?: unknown }).phonetics;
+      if (!Array.isArray(phonetics)) continue;
+
+      for (const rawPhonetic of phonetics) {
+        if (!rawPhonetic || typeof rawPhonetic !== 'object') continue;
+        const audio = (rawPhonetic as { audio?: unknown }).audio;
+        if (typeof audio !== 'string') continue;
+
+        const trimmed = audio.trim();
+        if (!trimmed) continue;
+        const fullUrl = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed;
+        const lower = fullUrl.toLowerCase();
+
+        // Strictly reject UK / AU audio files and require explicit US marker
+        if (
+          lower.includes('-uk.mp3') ||
+          lower.includes('_uk.mp3') ||
+          lower.includes('/uk/') ||
+          lower.includes('-au.mp3') ||
+          lower.includes('_au.mp3') ||
+          lower.includes('/au/')
+        ) {
+          continue;
+        }
+
+        if (
+          (lower.includes('-us.mp3') || lower.includes('_us.mp3') || lower.includes('/us/')) &&
+          isSafeHttpsAudioUrl(fullUrl)
+        ) {
+          usAudioUrl = fullUrl;
+          break;
+        }
+      }
+      if (usAudioUrl) break;
+    }
+
+    if (!usAudioUrl) return null;
+
+    const audioRes = await fetchWithTimeout(
+      usAudioUrl,
+      {
+        headers: {
+          'User-Agent': BROWSER_USER_AGENT,
+          Accept: 'audio/mpeg,audio/*;q=0.9,*/*;q=0.8',
+        },
+      },
+      DICT_AUDIO_FETCH_TIMEOUT_MS,
+    );
+    if (!audioRes.ok) return null;
+
+    const contentType = audioRes.headers.get('content-type')?.toLowerCase() ?? '';
+    if (contentType.includes('text/html')) return null;
+
+    const buf = Buffer.from(await audioRes.arrayBuffer());
+    return buf.length >= 512 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/audio/us-word', async (req: Request, res: Response) => {
+  const rawTerm = typeof req.query.term === 'string' ? req.query.term.trim().slice(0, 120) : '';
+  if (!rawTerm) {
+    res.status(400).json({
+      code: 'INVALID_TERM',
+      error: 'Thiếu từ hoặc cụm từ cần phát âm.',
+    });
+    return;
+  }
+
+  try {
+    // Priority 1: Cambridge Dictionary US (real human voice)
+    const cambridgeBuf = await fetchCambridgeUsAudio(rawTerm);
+    if (cambridgeBuf) {
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Audio-Source', 'cambridge-us');
+      res.send(cambridgeBuf);
+      return;
+    }
+
+    // Priority 2: Free Dictionary API US (strictly -us.mp3 only)
+    const freeDictBuf = await fetchFreeDictionaryUsAudio(rawTerm);
+    if (freeDictBuf) {
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Audio-Source', 'dictionaryapi-us');
+      res.send(freeDictBuf);
+      return;
+    }
+
+    // Priority 3: Microsoft Edge Neural TTS US (en-US-AndrewNeural / en-US-AvaNeural)
+    const edgeBuf = await synthesizeEdgeTts(rawTerm);
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('X-Audio-Source', 'edge-tts-us');
+    res.send(edgeBuf);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message.slice(0, 140) : String(err).slice(0, 140);
+    console.error('[GET /api/audio/us-word] Audio unavailable:', reason);
+    res.status(503).json({
+      code: 'AUDIO_UNAVAILABLE',
+      error: 'Không thể tải phát âm US lúc này.',
+    });
+  }
+});
+
+app.post('/api/audio/tts', async (req: Request, res: Response) => {
+  const body = req.body as { text?: unknown };
+  const rawText =
+    typeof body?.text === 'string'
+      ? body.text
+          .trim()
+          .replace(/^[“"']|[”"']$/g, '')
+          .slice(0, 500)
+      : '';
+
+  if (!rawText) {
+    res.status(400).json({
+      code: 'INVALID_TEXT',
+      error: 'Thiếu nội dung câu tiếng Anh cần đọc.',
+    });
+    return;
+  }
+
+  try {
+    const audioBuf = await synthesizeEdgeTts(rawText);
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('X-Audio-Source', 'edge-tts-us');
+    res.send(audioBuf);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message.slice(0, 140) : String(err).slice(0, 140);
+    console.error('[POST /api/audio/tts] Edge TTS error:', reason);
+    res.status(503).json({
+      code: 'TTS_UNAVAILABLE',
+      error: 'Edge Neural TTS tạm thời không khả dụng.',
     });
   }
 });

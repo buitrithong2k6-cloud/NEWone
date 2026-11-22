@@ -9,7 +9,6 @@ import {
   dictionaryCache,
   normalizeLookupWord,
 } from './dictionaryCache';
-import { fetchPronunciationAudioUrls } from './pronunciationService';
 
 export const GEMINI_API_KEY_STORAGE_KEY = 'english_studio_gemini_key';
 
@@ -103,8 +102,34 @@ function parseApiResult(raw: unknown, fallbackWord: string): WordLookupResult {
     };
   }
 
+  const resolvedWord =
+    typeof raw.word === 'string' && raw.word.trim() ? raw.word.trim() : fallbackWord;
+  const rawCategory =
+    typeof raw.category === 'string' ? raw.category.trim().toLowerCase() : '';
+  const category = isMedicalTerm
+    ? 'medical'
+    : rawCategory === 'phrase' ||
+        rawCategory === 'specialty' ||
+        rawCategory === 'general' ||
+        rawCategory === 'medical'
+      ? rawCategory
+      : resolvedWord.includes(' ')
+        ? 'phrase'
+        : 'general';
+
+  const domainLabel =
+    typeof raw.domainLabel === 'string' && raw.domainLabel.trim()
+      ? raw.domainLabel.trim()
+      : category === 'medical'
+        ? 'Y khoa'
+        : category === 'phrase'
+          ? 'Cụm từ & Giới từ'
+          : category === 'specialty'
+            ? 'Chuyên ngành'
+            : 'Thông dụng';
+
   return {
-    word: typeof raw.word === 'string' && raw.word.trim() ? raw.word.trim() : fallbackWord,
+    word: resolvedWord,
     ipa: typeof raw.ipa === 'string' ? raw.ipa.trim() : '',
     partOfSpeech:
       typeof raw.partOfSpeech === 'string' && raw.partOfSpeech.trim()
@@ -116,12 +141,14 @@ function parseApiResult(raw: unknown, fallbackWord: string): WordLookupResult {
         : 'Không tìm thấy nghĩa phù hợp trong ngữ cảnh.',
     example: typeof raw.example === 'string' ? raw.example.trim() : '',
     isMedicalTerm,
+    category,
+    domainLabel,
     medicalBreakdown,
   };
 }
 
 /**
- * Looks up a word in context using 2-tier cache (RAM -> IndexedDB),
+ * Looks up a word or phrase in context using 2-tier cache (RAM -> IndexedDB),
  * in-flight Promise deduplication, Gemini structured JSON, and real US/UK audio URLs.
  */
 export async function lookupWordInContext(
@@ -129,7 +156,13 @@ export async function lookupWordInContext(
   contextSentence: string,
   options?: { bypassCache?: boolean },
 ): Promise<WordLookupResult> {
-  const normalizedWord = normalizeLookupWord(word) || word.trim();
+  const cleanedPhrase = word
+    .trim()
+    .replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, '')
+    .replace(/\s+/g, ' ');
+  const normalizedWord = cleanedPhrase.includes(' ')
+    ? cleanedPhrase.toLowerCase()
+    : normalizeLookupWord(word) || cleanedPhrase.toLowerCase();
   const cacheKey = buildDictionaryCacheKey(normalizedWord, contextSentence);
 
   if (!options?.bypassCache) {
@@ -154,12 +187,9 @@ export async function lookupWordInContext(
       headers['x-gemini-api-key'] = clientKey;
     }
 
-    // Fetch Gemini lookup and DictionaryAPI real US/UK audio in parallel
-    const audioPromise = fetchPronunciationAudioUrls(normalizedWord);
-
     let response: Response;
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 10_000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 20_000);
 
     try {
       response = await fetch('/api/dictionary/lookup', {
@@ -175,7 +205,7 @@ export async function lookupWordInContext(
       if (err instanceof DOMException && err.name === 'AbortError') {
         throw new DictionaryLookupError(
           'NETWORK_ERROR',
-          'Yêu cầu tra từ quá thời gian chờ (10 giây). Vui lòng thử lại.',
+          'Yêu cầu tra từ quá thời gian chờ (20 giây). Vui lòng thử lại.',
         );
       }
       throw new DictionaryLookupError(
@@ -212,11 +242,9 @@ export async function lookupWordInContext(
     }
 
     const parsedResult = parseApiResult(payload, normalizedWord);
-    const audioUrls = await audioPromise;
 
     const fullResult: WordLookupResult = {
       ...parsedResult,
-      audioUrls,
       cachedAt: Date.now(),
     };
 
