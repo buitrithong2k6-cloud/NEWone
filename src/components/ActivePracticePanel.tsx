@@ -1,11 +1,12 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
+import type { PronunciationPracticeController } from '../hooks/usePronunciationPractice';
 import {
   PlaybackMode,
   PlaybackSpeed,
-  PronunciationFeedback,
   Segment,
   SelectedWordInfo,
 } from '../types/lesson';
+import type { SentencePracticeRecord } from '../types/pronunciation';
 import { SentenceStage } from './SentenceStage';
 import { SpeakingStudio } from './SpeakingStudio';
 import { Toolbar } from './Toolbar';
@@ -14,8 +15,11 @@ interface ActivePracticePanelProps {
   segment: Segment;
   segmentIndex: number;
   totalSegments: number;
+  completedCount: number;
+  averageAccuracy: number | null;
   cefrLevel?: string;
-  feedback?: PronunciationFeedback;
+  practiceRecord?: SentencePracticeRecord;
+  practice: PronunciationPracticeController;
   showIPA: boolean;
   showTranslation: boolean;
   isRepeat: boolean;
@@ -24,8 +28,6 @@ interface ActivePracticePanelProps {
   isPlaying: boolean;
   activeWordIndex: number;
   selectedWord: SelectedWordInfo | null;
-  isRecording: boolean;
-  recordingSeconds: number;
   onToggleIPA: () => void;
   onToggleTranslation: () => void;
   onToggleRepeat: () => void;
@@ -35,16 +37,18 @@ interface ActivePracticePanelProps {
   onTogglePlay: () => void;
   onPrevSegment: () => void;
   onNextSegment: () => void;
-  onToggleRecord: () => void;
-  onRequestCoachFeedback: () => void;
+  onOpenApiKeyModal: () => void;
 }
 
 export function ActivePracticePanel({
   segment,
   segmentIndex,
   totalSegments,
+  completedCount,
+  averageAccuracy,
   cefrLevel,
-  feedback,
+  practiceRecord,
+  practice,
   showIPA,
   showTranslation,
   isRepeat,
@@ -53,8 +57,6 @@ export function ActivePracticePanel({
   isPlaying,
   activeWordIndex,
   selectedWord,
-  isRecording,
-  recordingSeconds,
   onToggleIPA,
   onToggleTranslation,
   onToggleRepeat,
@@ -64,11 +66,45 @@ export function ActivePracticePanel({
   onTogglePlay,
   onPrevSegment,
   onNextSegment,
-  onToggleRecord,
-  onRequestCoachFeedback,
+  onOpenApiKeyModal,
 }: ActivePracticePanelProps) {
+  const progressPct = totalSegments > 0 ? Math.round((completedCount / totalSegments) * 100) : 0;
+
   return (
     <div className="space-y-3.5">
+      {/* Compact lesson progress bar synced with IndexedDB Best Score (>=75%) */}
+      <div className="rounded-xl bg-[#181B22] border border-[#262A34] px-3.5 py-2.5 space-y-2">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5 text-[#94A3B8]">
+            <span className="font-mono font-semibold text-white tabular-nums">
+              {completedCount}/{totalSegments}
+            </span>
+            <span>câu đã làm</span>
+          </div>
+
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <CheckCircle2
+              className={`w-3.5 h-3.5 ${averageAccuracy !== null ? 'text-[#10B981]' : 'text-[#64748B]'}`}
+            />
+            <span
+              className={`font-mono font-semibold tabular-nums ${
+                averageAccuracy !== null ? 'text-[#34D399]' : 'text-[#94A3B8]'
+              }`}
+            >
+              {averageAccuracy !== null ? `${averageAccuracy}%` : '--%'}
+            </span>
+            <span className="text-[#94A3B8]">Trung bình</span>
+          </div>
+        </div>
+
+        <div className="h-1.5 w-full rounded-full bg-[#12151B] overflow-hidden">
+          <div
+            className="h-full rounded-full bg-[#10B981] transition-all duration-300"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      </div>
+
       <Toolbar
         showIPA={showIPA}
         showTranslation={showTranslation}
@@ -86,7 +122,7 @@ export function ActivePracticePanel({
         segment={segment}
         segmentIndex={segmentIndex}
         cefrLevel={cefrLevel}
-        feedback={feedback}
+        practiceRecord={practiceRecord}
         showIPA={showIPA}
         showTranslation={showTranslation}
         isPlaying={isPlaying}
@@ -120,13 +156,12 @@ export function ActivePracticePanel({
       )}
 
       <SpeakingStudio
+        isMobile
         segment={segment}
         segmentIndex={segmentIndex}
-        feedback={feedback}
-        isRecording={isRecording}
-        recordingSeconds={recordingSeconds}
-        onToggleRecord={onToggleRecord}
-        onRequestCoachFeedback={onRequestCoachFeedback}
+        record={practiceRecord}
+        practice={practice}
+        onOpenApiKeyModal={onOpenApiKeyModal}
       />
     </div>
   );

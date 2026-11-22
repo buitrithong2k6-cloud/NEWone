@@ -1,8 +1,8 @@
+import type { PronunciationPracticeController } from '../hooks/usePronunciationPractice';
 import {
   PlaybackMode,
   PlaybackSpeed,
   Segment,
-  SegmentFeedbackMap,
   SelectedWordInfo,
 } from '../types/lesson';
 import { MediaPlayerCard } from './MediaPlayerCard';
@@ -18,9 +18,7 @@ interface DesktopWorkspaceProps {
   segments: Segment[];
   activeSegment: Segment;
   activeSegmentIndex: number;
-  completedCount: number;
-  averageAccuracy: number | null;
-  feedbackMap: SegmentFeedbackMap;
+  practice: PronunciationPracticeController;
   showIPA: boolean;
   showTranslation: boolean;
   isRepeat: boolean;
@@ -28,8 +26,6 @@ interface DesktopWorkspaceProps {
   playbackSpeed: PlaybackSpeed;
   activeWordIndex: number;
   selectedWord: SelectedWordInfo | null;
-  isRecording: boolean;
-  recordingSeconds: number;
   onToggleIPA: () => void;
   onToggleTranslation: () => void;
   onToggleRepeat: () => void;
@@ -39,8 +35,7 @@ interface DesktopWorkspaceProps {
   onSelectSegment: (segmentId: string) => void;
   onReplaySegment: (segmentId: string) => void;
   onNextSegment: () => void;
-  onToggleRecord: () => void;
-  onRequestCoachFeedback: () => void;
+  onOpenApiKeyModal: () => void;
 }
 
 export function DesktopWorkspace({
@@ -49,9 +44,7 @@ export function DesktopWorkspace({
   segments,
   activeSegment,
   activeSegmentIndex,
-  completedCount,
-  averageAccuracy,
-  feedbackMap,
+  practice,
   showIPA,
   showTranslation,
   isRepeat,
@@ -59,8 +52,6 @@ export function DesktopWorkspace({
   playbackSpeed,
   activeWordIndex,
   selectedWord,
-  isRecording,
-  recordingSeconds,
   onToggleIPA,
   onToggleTranslation,
   onToggleRepeat,
@@ -70,21 +61,22 @@ export function DesktopWorkspace({
   onSelectSegment,
   onReplaySegment,
   onNextSegment,
-  onToggleRecord,
-  onRequestCoachFeedback,
+  onOpenApiKeyModal,
 }: DesktopWorkspaceProps) {
+  const activeRecord = practice.practiceMap[String(activeSegment.id)];
+
   return (
     <main className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto px-4 lg:px-6 py-4 flex flex-row gap-4 lg:gap-5">
       <aside className="w-[35%] min-w-[310px] max-w-[440px] h-full min-h-0 flex flex-col gap-3.5">
         <MediaPlayerCard
           {...mediaPlayerProps}
-          completedCount={completedCount}
-          averageAccuracy={averageAccuracy}
+          completedCount={practice.completedCount}
+          averageAccuracy={practice.averageAccuracy}
         />
         <SentenceList
           segments={segments}
           activeSegmentId={activeSegment.id}
-          feedbackMap={feedbackMap}
+          practiceMap={practice.practiceMap}
           onSelectSegment={onSelectSegment}
           onReplaySegment={onReplaySegment}
           onNextSegment={onNextSegment}
@@ -108,7 +100,7 @@ export function DesktopWorkspace({
           segment={activeSegment}
           segmentIndex={activeSegmentIndex}
           cefrLevel={cefrLevel}
-          feedback={feedbackMap[activeSegment.id]}
+          practiceRecord={activeRecord}
           showIPA={showIPA}
           showTranslation={showTranslation}
           isPlaying={mediaPlayerProps.isPlaying}
@@ -118,13 +110,12 @@ export function DesktopWorkspace({
           onTogglePlay={mediaPlayerProps.onTogglePlay}
         />
         <SpeakingStudio
+          isMobile={false}
           segment={activeSegment}
           segmentIndex={activeSegmentIndex}
-          feedback={feedbackMap[activeSegment.id]}
-          isRecording={isRecording}
-          recordingSeconds={recordingSeconds}
-          onToggleRecord={onToggleRecord}
-          onRequestCoachFeedback={onRequestCoachFeedback}
+          record={activeRecord}
+          practice={practice}
+          onOpenApiKeyModal={onOpenApiKeyModal}
         />
       </section>
     </main>

@@ -1,9 +1,9 @@
+import type { PronunciationPracticeController } from '../hooks/usePronunciationPractice';
 import {
   MobilePracticeTab,
   PlaybackMode,
   PlaybackSpeed,
   Segment,
-  SegmentFeedbackMap,
   SelectedWordInfo,
 } from '../types/lesson';
 import { ActivePracticePanel } from './ActivePracticePanel';
@@ -19,7 +19,7 @@ interface MobileWorkspaceProps {
   activeSegment: Segment;
   activeSegmentIndex: number;
   activeTab: MobilePracticeTab;
-  feedbackMap: SegmentFeedbackMap;
+  practice: PronunciationPracticeController;
   showIPA: boolean;
   showTranslation: boolean;
   isRepeat: boolean;
@@ -27,8 +27,6 @@ interface MobileWorkspaceProps {
   playbackSpeed: PlaybackSpeed;
   activeWordIndex: number;
   selectedWord: SelectedWordInfo | null;
-  isRecording: boolean;
-  recordingSeconds: number;
   onChangeTab: (tab: MobilePracticeTab) => void;
   onToggleIPA: () => void;
   onToggleTranslation: () => void;
@@ -40,8 +38,7 @@ interface MobileWorkspaceProps {
   onReplaySegment: (segmentId: string) => void;
   onPrevSegment: () => void;
   onNextSegment: () => void;
-  onToggleRecord: () => void;
-  onRequestCoachFeedback: () => void;
+  onOpenApiKeyModal: () => void;
 }
 
 export function MobileWorkspace({
@@ -51,7 +48,7 @@ export function MobileWorkspace({
   activeSegment,
   activeSegmentIndex,
   activeTab,
-  feedbackMap,
+  practice,
   showIPA,
   showTranslation,
   isRepeat,
@@ -59,8 +56,6 @@ export function MobileWorkspace({
   playbackSpeed,
   activeWordIndex,
   selectedWord,
-  isRecording,
-  recordingSeconds,
   onChangeTab,
   onToggleIPA,
   onToggleTranslation,
@@ -72,9 +67,10 @@ export function MobileWorkspace({
   onReplaySegment,
   onPrevSegment,
   onNextSegment,
-  onToggleRecord,
-  onRequestCoachFeedback,
+  onOpenApiKeyModal,
 }: MobileWorkspaceProps) {
+  const activeRecord = practice.practiceMap[String(activeSegment.id)];
+
   return (
     <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <StickyMediaBar {...mediaPlayerProps} />
@@ -91,8 +87,11 @@ export function MobileWorkspace({
             segment={activeSegment}
             segmentIndex={activeSegmentIndex}
             totalSegments={segments.length}
+            completedCount={practice.completedCount}
+            averageAccuracy={practice.averageAccuracy}
             cefrLevel={cefrLevel}
-            feedback={feedbackMap[activeSegment.id]}
+            practiceRecord={activeRecord}
+            practice={practice}
             showIPA={showIPA}
             showTranslation={showTranslation}
             isRepeat={isRepeat}
@@ -101,8 +100,6 @@ export function MobileWorkspace({
             isPlaying={mediaPlayerProps.isPlaying}
             activeWordIndex={activeWordIndex}
             selectedWord={selectedWord}
-            isRecording={isRecording}
-            recordingSeconds={recordingSeconds}
             onToggleIPA={onToggleIPA}
             onToggleTranslation={onToggleTranslation}
             onToggleRepeat={onToggleRepeat}
@@ -112,8 +109,7 @@ export function MobileWorkspace({
             onTogglePlay={mediaPlayerProps.onTogglePlay}
             onPrevSegment={onPrevSegment}
             onNextSegment={onNextSegment}
-            onToggleRecord={onToggleRecord}
-            onRequestCoachFeedback={onRequestCoachFeedback}
+            onOpenApiKeyModal={onOpenApiKeyModal}
           />
         </div>
       ) : (
@@ -121,7 +117,7 @@ export function MobileWorkspace({
           <SentenceList
             segments={segments}
             activeSegmentId={activeSegment.id}
-            feedbackMap={feedbackMap}
+            practiceMap={practice.practiceMap}
             autoScrollOnMount
             hideHeader
             hideNextButton

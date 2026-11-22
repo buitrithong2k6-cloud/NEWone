@@ -1,17 +1,14 @@
 import { Languages, Pause, Play } from 'lucide-react';
 import { MouseEvent, useMemo } from 'react';
-import {
-  PronunciationFeedback,
-  Segment,
-  SelectedWordInfo,
-} from '../types/lesson';
+import { Segment, SelectedWordInfo } from '../types/lesson';
+import type { SentencePracticeRecord } from '../types/pronunciation';
 import { cleanWordText, getSegmentWords } from '../utils/syncEngine';
 
 interface SentenceStageProps {
   segment: Segment;
   segmentIndex: number;
   cefrLevel?: string;
-  feedback?: PronunciationFeedback;
+  practiceRecord?: SentencePracticeRecord;
   showIPA: boolean;
   showTranslation: boolean;
   isPlaying: boolean;
@@ -25,7 +22,7 @@ export function SentenceStage({
   segment,
   segmentIndex,
   cefrLevel,
-  feedback,
+  practiceRecord,
   showIPA,
   showTranslation,
   isPlaying,
@@ -37,15 +34,20 @@ export function SentenceStage({
   const words = useMemo(() => getSegmentWords(segment), [segment]);
   const hasExactWordTimestamps = Boolean(segment.words && segment.words.length > 0);
 
-  const incorrectWordSet = useMemo(
-    () =>
-      new Set(
-        (feedback?.wordScores ?? [])
-          .filter((item) => item.status === 'incorrect')
-          .map((item) => item.word.toLowerCase()),
-      ),
-    [feedback],
-  );
+  const { poorWordSet, fairWordSet } = useMemo(() => {
+    const poor = new Set<string>();
+    const fair = new Set<string>();
+    const chips = practiceRecord?.lastResult.isSpeechValid
+      ? practiceRecord.lastResult.wordChips
+      : [];
+    for (const chip of chips) {
+      const cleaned = cleanWordText(chip.word);
+      if (!cleaned) continue;
+      if (chip.status === 'poor') poor.add(cleaned);
+      else if (chip.status === 'fair') fair.add(cleaned);
+    }
+    return { poorWordSet: poor, fairWordSet: fair };
+  }, [practiceRecord]);
 
   const handleWordClick = (
     e: MouseEvent<HTMLButtonElement>,
@@ -132,7 +134,8 @@ export function SentenceStage({
             selectedWord.wordIndex === wordIndex;
           const isKaraokeActive = isPlaying && activeWordIndex === wordIndex;
           const isKaraokePassed = isPlaying && activeWordIndex > wordIndex;
-          const isIncorrect = incorrectWordSet.has(clean);
+          const isPoor = poorWordSet.has(clean);
+          const isFair = !isPoor && fairWordSet.has(clean);
 
           return (
             <button
@@ -157,9 +160,11 @@ export function SentenceStage({
                   className={`mt-1.5 font-mono text-[12px] sm:text-[13px] leading-none ${
                     isSelected || isKaraokeActive
                       ? 'text-[#E0E7FF]'
-                      : isIncorrect
-                        ? 'text-[#F43F5E]'
-                        : 'text-[#8B95A7] group-hover:text-[#CBD5E1]'
+                      : isPoor
+                        ? 'text-[#FCA5A5]'
+                        : isFair
+                          ? 'text-[#FBBF24]'
+                          : 'text-[#8B95A7] group-hover:text-[#CBD5E1]'
                   }`}
                 >
                   {word.ipa}

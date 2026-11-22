@@ -1,16 +1,13 @@
 import { AlertCircle, ArrowRight, Check, RotateCcw } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import {
-  Segment,
-  SegmentFeedbackMap,
-  SegmentPracticeStatus,
-} from '../types/lesson';
+import { Segment, SegmentPracticeStatus } from '../types/lesson';
+import type { SentencePracticeMap, SentencePracticeRecord } from '../types/pronunciation';
 import { formatClock } from '../utils/syncEngine';
 
 interface SentenceListProps {
   segments: Segment[];
   activeSegmentId: string;
-  feedbackMap: SegmentFeedbackMap;
+  practiceMap: SentencePracticeMap;
   autoScrollOnMount?: boolean;
   hideHeader?: boolean;
   hideNextButton?: boolean;
@@ -19,15 +16,17 @@ interface SentenceListProps {
   onNextSegment: () => void;
 }
 
-function getSegmentStatus(feedbackAccuracy?: number): SegmentPracticeStatus {
-  if (feedbackAccuracy === undefined) return 'upcoming';
-  return feedbackAccuracy >= 85 ? 'passed' : 'needs_work';
+function getSegmentStatus(record?: SentencePracticeRecord): SegmentPracticeStatus {
+  if (!record || (!record.lastResult.isSpeechValid && record.bestScore === 0)) {
+    return 'upcoming';
+  }
+  return record.completed ? 'passed' : 'needs_work';
 }
 
 export function SentenceList({
   segments,
   activeSegmentId,
-  feedbackMap,
+  practiceMap,
   autoScrollOnMount = false,
   hideHeader = false,
   hideNextButton = false,
@@ -72,10 +71,11 @@ export function SentenceList({
       <div className="flex-1 min-h-0 overflow-y-auto studio-scroll space-y-2 pr-0.5">
         {segments.map((segment, idx) => {
           const isActive = segment.id === activeSegmentId;
-          const feedback = feedbackMap[segment.id];
-          const status = getSegmentStatus(feedback?.accuracy);
+          const record = practiceMap[String(segment.id)];
+          const status = getSegmentStatus(record);
           const isPassed = status === 'passed';
           const needsWork = status === 'needs_work';
+          const hasScore = status !== 'upcoming' && Boolean(record);
 
           return (
             <div
@@ -107,7 +107,7 @@ export function SentenceList({
                         : isPassed
                           ? 'bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30'
                           : needsWork
-                            ? 'bg-[#F43F5E]/15 text-[#F43F5E] border border-[#F43F5E]/30'
+                            ? 'bg-[#F59E0B]/15 text-[#FBBF24] border border-[#F59E0B]/30'
                             : 'bg-[#262A34] text-[#94A3B8]'
                     }`}
                   >
@@ -143,19 +143,27 @@ export function SentenceList({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {feedback ? (
+                      {hasScore && record ? (
                         <span
                           className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums ${
-                            isPassed ? 'text-[#10B981]' : 'text-[#F43F5E]'
+                            isPassed
+                              ? 'text-[#34D399]'
+                              : record.bestScore >= 50
+                                ? 'text-[#FBBF24]'
+                                : 'text-[#FCA5A5]'
                           }`}
                         >
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
-                              isPassed ? 'bg-[#10B981]' : 'bg-[#F43F5E]'
+                              isPassed
+                                ? 'bg-[#10B981]'
+                                : record.bestScore >= 50
+                                  ? 'bg-[#F59E0B]'
+                                  : 'bg-[#F43F5E]'
                             }`}
                             aria-hidden="true"
                           />
-                          {feedback.accuracy}%
+                          {record.bestScore}%
                         </span>
                       ) : (
                         <span className="text-[11px] text-[#64748B] whitespace-nowrap">

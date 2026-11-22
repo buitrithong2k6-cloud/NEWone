@@ -1,5 +1,6 @@
 import { SavedVocabItem } from '../types/dictionary';
 
+export const GEMINI_API_KEY_STORAGE_KEY = 'english_studio_gemini_key';
 const LAST_LESSON_STORAGE_KEY = 'english_studio_last_lesson_id_v1';
 const LAST_PLAYBACK_STORAGE_KEY = 'english_studio_last_playback_v1';
 const SAVED_VOCAB_STORAGE_KEY = 'saved_vocab';
@@ -7,6 +8,55 @@ const SAVED_VOCAB_STORAGE_KEY = 'saved_vocab';
 export interface SavedPlaybackPosition {
   lessonId: string;
   currentTime: number;
+}
+
+export function getStoredGeminiApiKey(): string {
+  try {
+    return window.localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY)?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveStoredGeminiApiKey(apiKey: string): void {
+  try {
+    const trimmed = apiKey.trim();
+    if (!trimmed) {
+      window.localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, trimmed);
+    }
+  } catch {
+    // Ignore storage errors gracefully
+  }
+}
+
+export function clearStoredGeminiApiKey(): void {
+  try {
+    window.localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors gracefully
+  }
+}
+
+export function hasCustomGeminiApiKey(): boolean {
+  return getStoredGeminiApiKey().length > 0;
+}
+
+/**
+ * Single source of truth for resolving the client-side Gemini API Key:
+ * 1) User's saved key in localStorage (`english_studio_gemini_key`)
+ * 2) Optional VITE_GEMINI_API_KEY env fallback
+ */
+export function resolveClientGeminiApiKey(): string {
+  const fromLocalStorage = getStoredGeminiApiKey();
+  if (fromLocalStorage) return fromLocalStorage;
+
+  const viteKey =
+    typeof import.meta.env.VITE_GEMINI_API_KEY === 'string'
+      ? import.meta.env.VITE_GEMINI_API_KEY.trim()
+      : '';
+  return viteKey;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

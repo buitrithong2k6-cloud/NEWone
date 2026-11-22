@@ -6,7 +6,7 @@ import {
   VocabGeneratorError,
   VocabGeneratorErrorCode,
 } from '../types/vocab';
-import { getStoredGeminiApiKey } from './geminiDictionary';
+import { resolveClientGeminiApiKey } from './storageService';
 import {
   buildVocabCardId,
   getAllVocabCards,
@@ -31,16 +31,6 @@ function isGeneratorErrorCode(value: unknown): value is VocabGeneratorErrorCode 
   );
 }
 
-function resolveClientApiKey(): string {
-  const fromStorage = getStoredGeminiApiKey();
-  if (fromStorage) return fromStorage;
-
-  const viteKey =
-    typeof import.meta.env.VITE_GEMINI_API_KEY === 'string'
-      ? import.meta.env.VITE_GEMINI_API_KEY.trim()
-      : '';
-  return viteKey;
-}
 
 function parseMedicalBreakdown(
   raw: unknown,
@@ -143,7 +133,7 @@ export async function generateVocabCandidates(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  const clientKey = resolveClientApiKey();
+  const clientKey = resolveClientGeminiApiKey();
   if (clientKey) {
     headers['x-gemini-api-key'] = clientKey;
   }

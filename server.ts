@@ -5,6 +5,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import {
+  classifyPronunciationEvalError,
+  evaluatePronunciationAudio,
+} from './server/pronunciationEvaluator.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1096,6 +1100,49 @@ app.post('/api/audio/tts', async (req: Request, res: Response) => {
     res.status(503).json({
       code: 'TTS_UNAVAILABLE',
       error: 'Edge Neural TTS tạm thời không khả dụng.',
+    });
+  }
+});
+
+// ==================== GEMINI AUDIO PRONUNCIATION EVALUATION ====================
+
+app.post('/api/pronunciation/evaluate', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as {
+      audioBase64?: unknown;
+      mimeType?: unknown;
+      targetText?: unknown;
+      apiKey?: unknown;
+    };
+
+    const rawBodyKey =
+      typeof body?.apiKey === 'string' && body.apiKey.trim().length > 0
+        ? body.apiKey
+        : req.header('x-gemini-api-key');
+
+    const evaluated = await evaluatePronunciationAudio({
+      audioBase64: body?.audioBase64,
+      mimeType: body?.mimeType,
+      targetText: body?.targetText,
+      apiKey: rawBodyKey,
+    });
+
+    if (evaluated.model) {
+      res.setHeader('x-gemini-model', evaluated.model);
+      res.setHeader('x-gemini-latency-ms', String(evaluated.latencyMs));
+    }
+
+    res.json(evaluated.result);
+  } catch (err) {
+    const classified = classifyPronunciationEvalError(err);
+    const reason = err instanceof Error ? err.message : String(err);
+    console.error(
+      `[POST /api/pronunciation/evaluate] Failed (status=${classified.status}, code=${classified.code}):`,
+      reason,
+    );
+    res.status(classified.status).json({
+      code: classified.code,
+      error: classified.error,
     });
   }
 });

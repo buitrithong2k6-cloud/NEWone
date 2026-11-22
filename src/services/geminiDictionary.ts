@@ -10,54 +10,26 @@ import {
   normalizeLookupWord,
 } from './dictionaryCache';
 
-export const GEMINI_API_KEY_STORAGE_KEY = 'english_studio_gemini_key';
+import {
+  clearStoredGeminiApiKey,
+  GEMINI_API_KEY_STORAGE_KEY,
+  getStoredGeminiApiKey,
+  hasCustomGeminiApiKey,
+  resolveClientGeminiApiKey,
+  saveStoredGeminiApiKey,
+} from './storageService';
+
+export {
+  clearStoredGeminiApiKey,
+  GEMINI_API_KEY_STORAGE_KEY,
+  getStoredGeminiApiKey,
+  hasCustomGeminiApiKey,
+  resolveClientGeminiApiKey,
+  saveStoredGeminiApiKey,
+};
 
 // In-flight deduplication map: rapid repeated clicks share a single Promise
 const inFlightLookups = new Map<string, Promise<WordLookupResult>>();
-
-export function getStoredGeminiApiKey(): string {
-  try {
-    return window.localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY)?.trim() ?? '';
-  } catch {
-    return '';
-  }
-}
-
-export function saveStoredGeminiApiKey(apiKey: string): void {
-  try {
-    const trimmed = apiKey.trim();
-    if (!trimmed) {
-      window.localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY);
-    } else {
-      window.localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, trimmed);
-    }
-  } catch {
-    // Ignore storage errors gracefully
-  }
-}
-
-export function clearStoredGeminiApiKey(): void {
-  try {
-    window.localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors gracefully
-  }
-}
-
-export function hasCustomGeminiApiKey(): boolean {
-  return getStoredGeminiApiKey().length > 0;
-}
-
-function resolveClientProvidedKey(): string {
-  const fromLocalStorage = getStoredGeminiApiKey();
-  if (fromLocalStorage) return fromLocalStorage;
-
-  const viteKey =
-    typeof import.meta.env.VITE_GEMINI_API_KEY === 'string'
-      ? import.meta.env.VITE_GEMINI_API_KEY.trim()
-      : '';
-  return viteKey;
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -182,7 +154,7 @@ export async function lookupWordInContext(
       'Content-Type': 'application/json',
     };
 
-    const clientKey = resolveClientProvidedKey();
+    const clientKey = resolveClientGeminiApiKey();
     if (clientKey) {
       headers['x-gemini-api-key'] = clientKey;
     }
