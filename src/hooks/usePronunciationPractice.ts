@@ -223,7 +223,26 @@ export function usePronunciationPractice({
           return;
         }
 
-        const savedRecord = await savePracticeEvaluation(targetLessonId, targetSegmentId, result);
+        const scoreVal = result.accuracyPercent ?? 0;
+        const isInsufficient = result.isInsufficientAudio === true || scoreVal === 0;
+        const existingRecord = practiceMap[String(targetSegmentId)];
+        const existingBestScore = existingRecord?.bestScore ?? 0;
+
+        let savedRecord;
+        if (isInsufficient) {
+          savedRecord = {
+            key: existingRecord?.key ?? `${targetLessonId}_${targetSegmentId}`,
+            lessonId: targetLessonId,
+            sentenceId: targetSegmentId,
+            bestScore: existingBestScore,
+            completed: existingRecord?.completed ?? false,
+            lastResult: result,
+            updatedAt: Date.now(),
+          };
+        } else {
+          savedRecord = await savePracticeEvaluation(targetLessonId, targetSegmentId, result);
+        }
+
         if (activeContextRef.current.lessonId === targetLessonId) {
           setPracticeMap((prev) => ({
             ...prev,

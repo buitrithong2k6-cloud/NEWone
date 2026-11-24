@@ -1,7 +1,5 @@
 import type { PronunciationPracticeController } from '../hooks/usePronunciationPractice';
 import {
-  PlaybackMode,
-  PlaybackSpeed,
   Segment,
   SelectedWordInfo,
 } from '../types/lesson';
@@ -10,7 +8,6 @@ import { SharedMediaPlayerProps } from './MediaPlayerCore';
 import { SentenceList } from './SentenceList';
 import { SentenceStage } from './SentenceStage';
 import { SpeakingStudio } from './SpeakingStudio';
-import { Toolbar } from './Toolbar';
 
 interface DesktopWorkspaceProps {
   mediaPlayerProps: SharedMediaPlayerProps;
@@ -21,16 +18,8 @@ interface DesktopWorkspaceProps {
   practice: PronunciationPracticeController;
   showIPA: boolean;
   showTranslation: boolean;
-  isRepeat: boolean;
-  playbackMode: PlaybackMode;
-  playbackSpeed: PlaybackSpeed;
   activeWordIndex: number;
   selectedWord: SelectedWordInfo | null;
-  onToggleIPA: () => void;
-  onToggleTranslation: () => void;
-  onToggleRepeat: () => void;
-  onChangePlaybackMode: (mode: PlaybackMode) => void;
-  onChangeSpeed: (speed: PlaybackSpeed) => void;
   onSelectWord: (word: SelectedWordInfo | null) => void;
   onSelectSegment: (segmentId: string) => void;
   onReplaySegment: (segmentId: string) => void;
@@ -47,16 +36,8 @@ export function DesktopWorkspace({
   practice,
   showIPA,
   showTranslation,
-  isRepeat,
-  playbackMode,
-  playbackSpeed,
   activeWordIndex,
   selectedWord,
-  onToggleIPA,
-  onToggleTranslation,
-  onToggleRepeat,
-  onChangePlaybackMode,
-  onChangeSpeed,
   onSelectWord,
   onSelectSegment,
   onReplaySegment,
@@ -84,18 +65,6 @@ export function DesktopWorkspace({
       </aside>
 
       <section className="w-[65%] h-full min-h-0 flex flex-col gap-4 overflow-y-auto studio-scroll pr-0.5">
-        <Toolbar
-          showIPA={showIPA}
-          showTranslation={showTranslation}
-          isRepeat={isRepeat}
-          playbackMode={playbackMode}
-          playbackSpeed={playbackSpeed}
-          onToggleIPA={onToggleIPA}
-          onToggleTranslation={onToggleTranslation}
-          onToggleRepeat={onToggleRepeat}
-          onChangePlaybackMode={onChangePlaybackMode}
-          onChangeSpeed={onChangeSpeed}
-        />
         <SentenceStage
           segment={activeSegment}
           segmentIndex={activeSegmentIndex}

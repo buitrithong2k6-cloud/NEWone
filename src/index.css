@@ -67,3 +67,8 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+.font-editorial {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+}

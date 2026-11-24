@@ -9,4 +9,15 @@
 - **2026-11-21:** Hoàn thiện Task 5: Thu âm iPad/Android (`audioRecorderService.ts` hỗ trợ Safari/Chrome, lọc im lặng, giải phóng micro/AudioContext), chấm phát âm đa phương thức Gemini Audio (`server/pronunciationEvaluator.ts`, `POST /api/pronunciation/evaluate`), luồng 4 trạng thái chống tốn RPD kèm Nghe lại giọng mình (`SpeakingStudio.tsx`, `usePronunciationPractice.ts`), chip từ 3 màu phát giọng US, 5 mục nhận xét (Accordion trên Mobile) và đồng bộ `Best Score` (≥ 75%) trong IndexedDB (`pronunciationEvalService.ts`).
 - **2026-11-21:** Tối ưu Task 5: gom 1 nguồn API Key duy nhất tại `storageService.ts`, phân loại lỗi minh bạch trong `server/pronunciationEvaluator.ts` (không đổ oan API Key cho lỗi 400/403/404/429/500, tự bỏ `thinkingConfig` khi 400 với audio), thêm nút 1 chạm `Dừng & Chấm ngay` + `Nghe thử` + `Hủy` và giữ thanh mini `Nghe lại giọng mình` ngay trong khung kết quả.
 - **2026-11-22:** Hoàn thiện Task 6: đóng gói PWA (manifest, Service Worker, icon 180/192/512, cài đặt iPad/Mobile qua `usePwaInstall`), đồng bộ & sao lưu dữ liệu qua Mã PIN (`server/syncStore.ts`, `syncService.ts`, `SyncBackupModal.tsx`) và tối ưu cảm ứng iPadOS.
-
+## [2026-11-24] — Nâng cấp Speaking Studio 2.0, AI Coach, Writing Lab & App Icon ES
+### Tính năng & Nâng cấp mới
+- **Speaking Studio 2.0 & AI Coach:**
+  - Quy trình chấm phát âm 2 bước thông minh (`heardTranscript` trước, đối chiếu từng từ sau) với 4 trạng thái từ (`'correct' | 'close' | 'incorrect' | 'omitted'`), áp dụng Hard Guard `< 30%` từ bảo vệ `Best Score`.
+  - Thẻ phân tích khẩu hình 3 tầng (`wordIssues`: `heardAs`, `ipa`, `l1Trap`, `articulationTip`) qua route backend `POST /api/pronunciation/coach`.
+  - `SpeakingCoachDrawer` hoạt động độc lập qua `createPortal` (lưu tạm theo câu hiện tại, tự ngắt media và micro khi mở trên Safari iPadOS).
+- **Writing Lab & Đồng bộ Mã PIN:**
+  - Tích hợp trọn bộ `writingLessons` (kèm lịch sử AI Tutor `tutorMessages`) vào `server/syncStore.ts` & `syncService.ts` cho phép đồng bộ qua Mã PIN và tệp sao lưu JSON giữa iPad và điện thoại.
+  - `WritingTutorDrawer` render Markdown sạch (bold, code, list) với 4 chip gợi ý hỏi nhanh.
+- **Thay bộ App Icon `ES` mới & Dọn sạch mã nguồn:**
+  - Cập nhật toàn bộ biểu tượng hệ thống sang `/icons/app-icon.png` (`index.html`, `manifest.webmanifest`, `AppModeNav.tsx`, `public/sw.js` với `english-studio-shell-v5`).
+  - Kiểm tra và dọn sạch mã nguồn thừa, đảm bảo tuân thủ `--noUnusedLocals` với 0 lỗi TypeScript.

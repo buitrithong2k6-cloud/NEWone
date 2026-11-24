@@ -1,10 +1,12 @@
 import type { SentencePracticeRecord } from '../types/pronunciation';
 import type { VocabCard } from '../types/vocab';
+import type { WritingLesson } from '../types/writing';
 import {
   getAllPracticeRecords,
   mergePracticeRecordsFromSync,
 } from './pronunciationEvalService';
 import { getAllVocabCards, mergeVocabCardsFromSync } from './vocabStorage';
+import { bulkUpsertWritingLessons, getAllWritingLessons } from './writingStorage';
 
 const SYNC_PIN_STORAGE_KEY = 'english_studio_sync_pin_v1';
 const SYNC_REQUEST_TIMEOUT_MS = 15_000;
@@ -19,6 +21,7 @@ export interface SyncBackupPayload {
   exportedAt: number;
   vocabCards: VocabCard[];
   practiceRecords: SentencePracticeRecord[];
+  writingLessons?: WritingLesson[];
 }
 
 export interface SyncPushSummary {
@@ -26,6 +29,7 @@ export interface SyncPushSummary {
   updatedAt: number;
   vocabCount: number;
   practiceCount: number;
+  writingCount: number;
 }
 
 export interface SyncMergeSummary {
@@ -33,8 +37,11 @@ export interface SyncMergeSummary {
   vocabUpdated: number;
   practiceAdded: number;
   practiceUpdated: number;
+  writingAdded: number;
+  writingUpdated: number;
   totalIncomingVocab: number;
   totalIncomingPractice: number;
+  totalIncomingWriting: number;
 }
 
 export class SyncServiceError extends Error {
@@ -76,10 +83,6 @@ export function saveSyncPin(pin: string): void {
   }
 }
 
-/**
- * Generates an easy-to-type 8-character PIN formatted as ES-XXXXX
- * (uppercase letters + digits excluding O, 0, I, 1).
- */
 export function generateFriendlySyncPin(): string {
   const bytes = new Uint8Array(5);
   if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
@@ -96,14 +99,11 @@ export function generateFriendlySyncPin(): string {
   return `ES-${suffix}`;
 }
 
-/**
- * Builds clean sync payload containing ONLY Vocab SRS cards and Pronunciation Practice records.
- * Strictly excludes API keys, local media files, audio cache, and dictionary cache.
- */
 async function buildCleanSyncPayload(): Promise<SyncBackupPayload> {
-  const [vocabCards, practiceRecords] = await Promise.all([
+  const [vocabCards, practiceRecords, writingLessons] = await Promise.all([
     getAllVocabCards(),
     getAllPracticeRecords(),
+    getAllWritingLessons(),
   ]);
 
   return {
@@ -111,6 +111,7 @@ async function buildCleanSyncPayload(): Promise<SyncBackupPayload> {
     exportedAt: Date.now(),
     vocabCards,
     practiceRecords,
+    writingLessons,
   };
 }
 
@@ -121,6 +122,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function validateBackupPayload(raw: unknown): {
   vocabCards: VocabCard[];
   practiceRecords: SentencePracticeRecord[];
+  writingLessons: WritingLesson[];
 } {
   if (!isRecord(raw)) {
     throw new SyncServiceError(
@@ -157,7 +159,48 @@ function validateBackupPayload(raw: unknown): {
       isRecord(item.lastResult),
   );
 
-  return { vocabCards, practiceRecords };
+  const writingLessons = Array.isArray(raw.writingLessons)
+    ? raw.writingLessons.filter(
+        (item): item is WritingLesson =>
+          isRecord(item) &&
+          typeof item.id === 'string' &&
+          item.id.trim().length > 0 &&
+          typeof item.title === 'string' &&
+          Array.isArray(item.segments) &&
+          item.segments.length === 3,
+      )
+    : [];
+
+  return { vocabCards, practiceRecords, writingLessons };
+}
+
+async function mergeWritingLessonsFromSync(
+  incoming: WritingLesson[],
+): Promise<{ added: number; updated: number }> {
+  if (incoming.length === 0) return { added: 0, updated: 0 };
+  const existing = await getAllWritingLessons();
+  const existingMap = new Map(existing.map((item) => [item.id, item]));
+
+  let added = 0;
+  let updated = 0;
+  const toUpsert: WritingLesson[] = [];
+
+  for (const item of incoming) {
+    const found = existingMap.get(item.id);
+    if (!found) {
+      added += 1;
+      toUpsert.push(item);
+    } else if ((item.updatedAt ?? 0) > (found.updatedAt ?? 0)) {
+      updated += 1;
+      toUpsert.push(item);
+    }
+  }
+
+  if (toUpsert.length > 0) {
+    await bulkUpsertWritingLessons(toUpsert);
+  }
+
+  return { added, updated };
 }
 
 async function fetchJsonWithTimeout(
@@ -240,6 +283,7 @@ export async function pushSyncByPin(rawPin: string): Promise<SyncPushSummary> {
     updatedAt,
     vocabCount: payload.vocabCards.length,
     practiceCount: payload.practiceRecords.length,
+    writingCount: payload.writingLessons?.length ?? 0,
   };
 }
 
@@ -271,9 +315,10 @@ export async function pullAndMergeByPin(rawPin: string): Promise<SyncMergeSummar
 
   saveSyncPin(pin);
 
-  const [vocabMerge, practiceMerge] = await Promise.all([
+  const [vocabMerge, practiceMerge, writingMerge] = await Promise.all([
     mergeVocabCardsFromSync(validated.vocabCards),
     mergePracticeRecordsFromSync(validated.practiceRecords),
+    mergeWritingLessonsFromSync(validated.writingLessons),
   ]);
 
   return {
@@ -281,8 +326,11 @@ export async function pullAndMergeByPin(rawPin: string): Promise<SyncMergeSummar
     vocabUpdated: vocabMerge.updated,
     practiceAdded: practiceMerge.added,
     practiceUpdated: practiceMerge.updated,
+    writingAdded: writingMerge.added,
+    writingUpdated: writingMerge.updated,
     totalIncomingVocab: validated.vocabCards.length,
     totalIncomingPractice: validated.practiceRecords.length,
+    totalIncomingWriting: validated.writingLessons.length,
   };
 }
 
@@ -290,6 +338,7 @@ export async function exportBackupJsonFile(): Promise<{
   filename: string;
   vocabCount: number;
   practiceCount: number;
+  writingCount: number;
 }> {
   const payload = await buildCleanSyncPayload();
   const now = new Date();
@@ -318,6 +367,7 @@ export async function exportBackupJsonFile(): Promise<{
     filename,
     vocabCount: payload.vocabCards.length,
     practiceCount: payload.practiceRecords.length,
+    writingCount: payload.writingLessons?.length ?? 0,
   };
 }
 
@@ -352,9 +402,10 @@ export async function importBackupJsonFile(file: File): Promise<SyncMergeSummary
 
   const validated = validateBackupPayload(parsed);
 
-  const [vocabMerge, practiceMerge] = await Promise.all([
+  const [vocabMerge, practiceMerge, writingMerge] = await Promise.all([
     mergeVocabCardsFromSync(validated.vocabCards),
     mergePracticeRecordsFromSync(validated.practiceRecords),
+    mergeWritingLessonsFromSync(validated.writingLessons),
   ]);
 
   return {
@@ -362,7 +413,10 @@ export async function importBackupJsonFile(file: File): Promise<SyncMergeSummary
     vocabUpdated: vocabMerge.updated,
     practiceAdded: practiceMerge.added,
     practiceUpdated: practiceMerge.updated,
+    writingAdded: writingMerge.added,
+    writingUpdated: writingMerge.updated,
     totalIncomingVocab: validated.vocabCards.length,
     totalIncomingPractice: validated.practiceRecords.length,
+    totalIncomingWriting: validated.writingLessons.length,
   };
 }

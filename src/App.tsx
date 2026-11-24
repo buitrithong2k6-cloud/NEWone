@@ -10,6 +10,7 @@ import { ShadowingLessonBar } from './components/ShadowingLessonBar';
 import { SyncBackupModal } from './components/SyncBackupModal';
 import { VocabWorkspace } from './components/vocab/VocabWorkspace';
 import { WordLookupPopover } from './components/WordLookupPopover';
+import { WritingWorkspace } from './components/writing/WritingWorkspace';
 import { useIsMobile } from './hooks/useIsMobile';
 import { useLessonLibrary } from './hooks/useLessonLibrary';
 import { useMediaSync } from './hooks/useMediaSync';
@@ -17,10 +18,12 @@ import { usePronunciationPractice } from './hooks/usePronunciationPractice';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useVocabVault } from './hooks/useVocabVault';
 import { useWordLookup } from './hooks/useWordLookup';
+import { useWritingStudio } from './hooks/useWritingStudio';
 import { hasCustomGeminiApiKey } from './services/geminiDictionary';
 import type { SyncMergeSummary } from './services/syncService';
 import { LoadedLesson, MobilePracticeTab } from './types/lesson';
 import { AppMode } from './types/vocab';
+import type { WritingHintItem } from './types/writing';
 
 export default function App() {
   const isMobile = useIsMobile();
@@ -45,6 +48,30 @@ export default function App() {
   }, [toastMessage]);
 
   const vocabVault = useVocabVault({ onNotify: showToast });
+
+  const handleSaveWritingHintToVocab = useCallback(
+    async (hint: WritingHintItem, contextSentence: string) => {
+      await vocabVault.saveGeneratedCards([
+        {
+          term: hint.en,
+          ipa: '',
+          partOfSpeech: hint.en.trim().includes(' ') ? 'phrase' : 'vocabulary',
+          contextualMeaning: hint.vi,
+          contextSentence: contextSentence || hint.vi,
+          example: contextSentence || hint.en,
+          category: hint.en.trim().includes(' ') ? 'phrase' : 'specialty',
+          domainLabel: 'Writing Lab',
+          isMedicalTerm: false,
+        },
+      ]);
+    },
+    [vocabVault.saveGeneratedCards],
+  );
+
+  const writing = useWritingStudio({
+    onNotify: showToast,
+    onSaveHintToVocab: handleSaveWritingHintToVocab,
+  });
 
   const mediaControlsRef = useRef<{
     pauseMedia: () => void;
@@ -103,25 +130,27 @@ export default function App() {
   const handleChangeAppMode = useCallback(
     (nextMode: AppMode) => {
       if (nextMode === appMode) return;
-      if (nextMode === 'vocab') {
-        // Pause active media, abort any recording/evaluation, & close lookup popover without unmounting Shadowing
+      if (appMode === 'shadowing') {
         mediaControlsRef.current.pauseMedia();
         wordLookup.closeLookup();
         practice.abortAndCleanup();
       }
+      if (appMode === 'writing') {
+        writing.stopAudio();
+      }
       setAppMode(nextMode);
     },
-    [appMode, wordLookup.closeLookup, practice.abortAndCleanup],
+    [appMode, wordLookup.closeLookup, practice.abortAndCleanup, writing.stopAudio],
   );
 
   const handleSyncDataMerged = useCallback(
     async (summary: SyncMergeSummary, sourceLabel: string) => {
-      await Promise.all([vocabVault.reload(), practice.reload()]);
+      await Promise.all([vocabVault.reload(), practice.reload(), writing.reload()]);
       showToast(
-        `Đã gộp từ ${sourceLabel}: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu luyện nói.`,
+        `Đã gộp từ ${sourceLabel}: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết.`,
       );
     },
-    [vocabVault.reload, practice.reload, showToast],
+    [vocabVault.reload, practice.reload, writing.reload, showToast],
   );
 
   const mediaPlayerProps: SharedMediaPlayerProps | null =
@@ -141,6 +170,15 @@ export default function App() {
           currentTime: media.currentTime,
           duration: media.duration,
           playbackSpeed: media.playbackSpeed,
+          showIPA,
+          showTranslation,
+          isRepeat: media.isRepeat,
+          playbackMode: media.playbackMode,
+          onToggleIPA: () => setShowIPA((prev) => !prev),
+          onToggleTranslation: () => setShowTranslation((prev) => !prev),
+          onToggleRepeat: media.toggleRepeat,
+          onChangePlaybackMode: media.setPlaybackMode,
+          onChangeSpeed: media.setPlaybackSpeed,
           onTogglePlay: media.togglePlay,
           onToggleMute: media.toggleMute,
           onSeekToTime: media.seekToTime,
@@ -163,20 +201,13 @@ export default function App() {
           practice,
           showIPA,
           showTranslation,
-          isRepeat: media.isRepeat,
-          playbackMode: media.playbackMode,
-          playbackSpeed: media.playbackSpeed,
           activeWordIndex: media.activeWordIndex,
           selectedWord: wordLookup.selectedWord,
-          onToggleIPA: () => setShowIPA((prev) => !prev),
-          onToggleTranslation: () => setShowTranslation((prev) => !prev),
-          onToggleRepeat: media.toggleRepeat,
-          onChangePlaybackMode: media.setPlaybackMode,
-          onChangeSpeed: media.setPlaybackSpeed,
           onSelectWord: wordLookup.selectWord,
           onReplaySegment: media.replaySegment,
           onNextSegment: media.nextSegment,
           onOpenApiKeyModal: () => setIsApiKeyModalOpen(true),
+          onPauseMedia: media.pauseMedia,
         }
       : null;
 
@@ -248,6 +279,15 @@ export default function App() {
             appMode === 'vocab' && !isApiKeyModalOpen && !isLocalModalOpen && !isSyncModalOpen
           }
           vault={vocabVault}
+          onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+        />
+      )}
+
+      {/* Vietnamese-to-English 3-Segment Writing Workspace */}
+      {appMode === 'writing' && (
+        <WritingWorkspace
+          studio={writing}
+          onSaveHintToVocab={handleSaveWritingHintToVocab}
           onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
         />
       )}

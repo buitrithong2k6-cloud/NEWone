@@ -1,9 +1,29 @@
-export type WordScoreStatus = 'good' | 'fair' | 'poor';
+export type WordScoreStatus =
+  | 'correct'
+  | 'close'
+  | 'incorrect'
+  | 'omitted'
+  | 'good'
+  | 'fair'
+  | 'poor'
+  | 'accurate'
+  | 'near'
+  | 'partial';
 
 export interface WordScoreChip {
   word: string;
   status: WordScoreStatus;
   note?: string;
+  heardAs?: string;
+  ipa?: string;
+}
+
+export interface PronunciationWordIssue {
+  word: string;
+  heardAs: string;
+  ipa: string;
+  l1Trap: string;
+  articulationTip: string;
 }
 
 export type FeedbackCriterionKey =
@@ -25,6 +45,26 @@ export interface PronunciationResult {
   warningMessage?: string;
   wordChips: WordScoreChip[];
   feedbackItems: FeedbackItem[];
+  heardTranscript?: string;
+  coverageRatio?: number;
+  isInsufficientAudio?: boolean;
+  wordIssues?: PronunciationWordIssue[];
+}
+
+export interface SpeakingCoachMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  createdAt: number;
+}
+
+export interface AskSpeakingCoachRequest {
+  targetText: string;
+  heardTranscript?: string;
+  score?: number;
+  wordIssues?: PronunciationWordIssue[];
+  history: Array<{ role: 'user' | 'assistant'; text: string }>;
+  question: string;
 }
 
 export interface SentencePracticeRecord {

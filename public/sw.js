@@ -1,11 +1,9 @@
-const CACHE_VERSION = 'english-studio-shell-v2';
+const CACHE_VERSION = 'english-studio-shell-v5';
 const APP_SHELL_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/icons/apple-touch-icon.png',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
+  '/icons/app-icon.png',
 ];
 
 self.addEventListener('install', (event) => {

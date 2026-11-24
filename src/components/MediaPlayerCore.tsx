@@ -1,9 +1,10 @@
 import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { RefObject } from 'react';
-import { MediaType, PlaybackSpeed } from '../types/lesson';
+import { MediaType } from '../types/lesson';
 import { formatClock } from '../utils/syncEngine';
+import { MediaSettingsControlProps, MediaSettingsMenu } from './MediaSettingsMenu';
 
-export interface SharedMediaPlayerProps {
+export interface SharedMediaPlayerProps extends MediaSettingsControlProps {
   mediaRef: RefObject<HTMLMediaElement | null>;
   mediaType: MediaType;
   mediaUrl: string;
@@ -17,7 +18,6 @@ export interface SharedMediaPlayerProps {
   mediaError: boolean;
   currentTime: number;
   duration: number;
-  playbackSpeed: PlaybackSpeed;
   onTogglePlay: () => void;
   onToggleMute: () => void;
   onSeekToTime: (seconds: number) => void;
@@ -107,7 +107,7 @@ export function HtmlMediaElement({
   );
 }
 
-interface MediaTransportBarProps {
+interface MediaTransportBarProps extends MediaSettingsControlProps {
   variant: 'desktop' | 'mobile';
   activeSegmentIndex: number;
   totalSegments: number;
@@ -115,7 +115,6 @@ interface MediaTransportBarProps {
   isMuted: boolean;
   currentTime: number;
   duration: number;
-  playbackSpeed: PlaybackSpeed;
   onTogglePlay: () => void;
   onToggleMute: () => void;
   onSeekToTime: (seconds: number) => void;
@@ -133,6 +132,15 @@ export function MediaTransportBar({
   onTogglePlay,
   onToggleMute,
   onSeekToTime,
+  showIPA,
+  showTranslation,
+  isRepeat,
+  playbackMode,
+  onToggleIPA,
+  onToggleTranslation,
+  onToggleRepeat,
+  onChangePlaybackMode,
+  onChangeSpeed,
 }: MediaTransportBarProps) {
   const safeDuration = duration > 0 ? duration : 0;
   const clampedTime = safeDuration > 0 ? Math.min(currentTime, safeDuration) : currentTime;
@@ -188,16 +196,32 @@ export function MediaTransportBar({
         />
       </div>
 
-      <button
-        type="button"
-        onClick={onToggleMute}
-        aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-        className={`${
-          isMobile ? 'w-10 h-10 rounded-xl' : 'w-9 h-9 rounded-lg'
-        } flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#262A34]/70 shrink-0 transition-colors cursor-pointer`}
-      >
-        {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-      </button>
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={onToggleMute}
+          aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+          className={`${
+            isMobile ? 'w-10 h-10 rounded-xl' : 'w-9 h-9 rounded-lg'
+          } flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#262A34]/70 shrink-0 transition-colors cursor-pointer`}
+        >
+          {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+        </button>
+
+        <MediaSettingsMenu
+          variant={variant}
+          showIPA={showIPA}
+          showTranslation={showTranslation}
+          isRepeat={isRepeat}
+          playbackMode={playbackMode}
+          playbackSpeed={playbackSpeed}
+          onToggleIPA={onToggleIPA}
+          onToggleTranslation={onToggleTranslation}
+          onToggleRepeat={onToggleRepeat}
+          onChangePlaybackMode={onChangePlaybackMode}
+          onChangeSpeed={onChangeSpeed}
+        />
+      </div>
     </div>
   );
 }

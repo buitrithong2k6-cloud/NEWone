@@ -1,15 +1,12 @@
 import { CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PronunciationPracticeController } from '../hooks/usePronunciationPractice';
 import {
-  PlaybackMode,
-  PlaybackSpeed,
   Segment,
   SelectedWordInfo,
 } from '../types/lesson';
 import type { SentencePracticeRecord } from '../types/pronunciation';
 import { SentenceStage } from './SentenceStage';
 import { SpeakingStudio } from './SpeakingStudio';
-import { Toolbar } from './Toolbar';
 
 interface ActivePracticePanelProps {
   segment: Segment;
@@ -22,17 +19,9 @@ interface ActivePracticePanelProps {
   practice: PronunciationPracticeController;
   showIPA: boolean;
   showTranslation: boolean;
-  isRepeat: boolean;
-  playbackMode: PlaybackMode;
-  playbackSpeed: PlaybackSpeed;
   isPlaying: boolean;
   activeWordIndex: number;
   selectedWord: SelectedWordInfo | null;
-  onToggleIPA: () => void;
-  onToggleTranslation: () => void;
-  onToggleRepeat: () => void;
-  onChangePlaybackMode: (mode: PlaybackMode) => void;
-  onChangeSpeed: (speed: PlaybackSpeed) => void;
   onSelectWord: (word: SelectedWordInfo | null) => void;
   onTogglePlay: () => void;
   onPrevSegment: () => void;
@@ -51,17 +40,9 @@ export function ActivePracticePanel({
   practice,
   showIPA,
   showTranslation,
-  isRepeat,
-  playbackMode,
-  playbackSpeed,
   isPlaying,
   activeWordIndex,
   selectedWord,
-  onToggleIPA,
-  onToggleTranslation,
-  onToggleRepeat,
-  onChangePlaybackMode,
-  onChangeSpeed,
   onSelectWord,
   onTogglePlay,
   onPrevSegment,
@@ -104,19 +85,6 @@ export function ActivePracticePanel({
           />
         </div>
       </div>
-
-      <Toolbar
-        showIPA={showIPA}
-        showTranslation={showTranslation}
-        isRepeat={isRepeat}
-        playbackMode={playbackMode}
-        playbackSpeed={playbackSpeed}
-        onToggleIPA={onToggleIPA}
-        onToggleTranslation={onToggleTranslation}
-        onToggleRepeat={onToggleRepeat}
-        onChangePlaybackMode={onChangePlaybackMode}
-        onChangeSpeed={onChangeSpeed}
-      />
 
       <SentenceStage
         segment={segment}

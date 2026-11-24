@@ -13,6 +13,7 @@ export interface StoredSyncPayload {
   updatedAt: number;
   vocabCards: unknown[];
   practiceRecords: unknown[];
+  writingLessons?: unknown[];
 }
 
 export interface SyncPushResult {
@@ -22,6 +23,7 @@ export interface SyncPushResult {
   counts: {
     vocab: number;
     practice: number;
+    writing: number;
   };
 }
 
@@ -153,12 +155,34 @@ export function pushSyncSlot(rawPin: unknown, rawPayload: unknown): SyncPushResu
   const sanitizedVocab = stripSensitiveFields(candidate.vocabCards, 0);
   const sanitizedPractice = stripSensitiveFields(candidate.practiceRecords, 0);
 
+  const existingSlot = syncSlots.get(pin);
+  let writingLessonsArr: unknown[] = existingSlot?.writingLessons ?? [];
+  if (candidate.writingLessons !== undefined) {
+    if (!Array.isArray(candidate.writingLessons)) {
+      throw new SyncStoreError(
+        400,
+        'INVALID_PAYLOAD',
+        'Danh sách bài viết đồng bộ không đúng định dạng.',
+      );
+    }
+    if (candidate.writingLessons.length > 60) {
+      throw new SyncStoreError(
+        400,
+        'PAYLOAD_TOO_LARGE',
+        'Danh sách bài viết vượt quá tối đa 60 phần tử.',
+      );
+    }
+    writingLessonsArr = candidate.writingLessons;
+  }
+  const sanitizedWriting = stripSensitiveFields(writingLessonsArr, 0);
+
   const now = Date.now();
   const record: StoredSyncPayload = {
     version: 1,
     updatedAt: now,
     vocabCards: Array.isArray(sanitizedVocab) ? sanitizedVocab : [],
     practiceRecords: Array.isArray(sanitizedPractice) ? sanitizedPractice : [],
+    writingLessons: Array.isArray(sanitizedWriting) ? sanitizedWriting : [],
   };
 
   const payloadBytes = Buffer.byteLength(JSON.stringify(record), 'utf8');
@@ -192,6 +216,7 @@ export function pushSyncSlot(rawPin: unknown, rawPayload: unknown): SyncPushResu
     counts: {
       vocab: record.vocabCards.length,
       practice: record.practiceRecords.length,
+      writing: (record.writingLessons ?? []).length,
     },
   };
 }

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import {
+  askSpeakingCoach,
   classifyPronunciationEvalError,
   evaluatePronunciationAudio,
 } from './server/pronunciationEvaluator.ts';
@@ -15,6 +16,12 @@ import {
   pushSyncSlot,
   SyncStoreError,
 } from './server/syncStore.ts';
+import {
+  askWritingTutor,
+  classifyWritingEngineError,
+  evaluateWritingSegment,
+  generateWritingLesson,
+} from './server/writingEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1150,6 +1157,161 @@ app.post('/api/pronunciation/evaluate', async (req: Request, res: Response) => {
       code: classified.code,
       error: classified.error,
     });
+  }
+});
+
+app.post('/api/pronunciation/coach', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as {
+      targetText?: unknown;
+      heardTranscript?: unknown;
+      score?: unknown;
+      wordIssues?: unknown;
+      history?: unknown;
+      question?: unknown;
+      apiKey?: unknown;
+    };
+    const rawBodyKey =
+      typeof body?.apiKey === 'string' && body.apiKey.trim().length > 0
+        ? body.apiKey
+        : req.header('x-gemini-api-key');
+
+    const coached = await askSpeakingCoach({
+      targetText: body?.targetText,
+      heardTranscript: body?.heardTranscript,
+      score: body?.score,
+      wordIssues: body?.wordIssues,
+      history: body?.history,
+      question: body?.question,
+      apiKey: rawBodyKey,
+    });
+
+    if (coached.model) {
+      res.setHeader('x-gemini-model', coached.model);
+      res.setHeader('x-gemini-latency-ms', String(coached.latencyMs));
+    }
+
+    res.json(coached.result);
+  } catch (err) {
+    const classified = classifyPronunciationEvalError(err);
+    const reason = err instanceof Error ? err.message : String(err);
+    console.error(
+      `[POST /api/pronunciation/coach] Failed (status=${classified.status}, code=${classified.code}):`,
+      reason,
+    );
+    res.status(classified.status).json({
+      code: classified.code,
+      error: classified.error,
+    });
+  }
+});
+
+// ==================== WRITING PRACTICE ENGINE (GENERATE & EVALUATE) ====================
+
+app.post('/api/writing/generate', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as { topic?: unknown; level?: unknown; apiKey?: unknown };
+    const rawKey =
+      typeof body?.apiKey === 'string' && body.apiKey.trim().length > 0
+        ? body.apiKey
+        : req.header('x-gemini-api-key');
+
+    const generated = await generateWritingLesson(body?.topic, body?.level, rawKey);
+    if (generated.model) {
+      res.setHeader('x-gemini-model', generated.model);
+      res.setHeader('x-gemini-latency-ms', String(generated.latencyMs));
+    }
+    res.json(generated.result);
+  } catch (err) {
+    const classified = classifyWritingEngineError(err);
+    console.error(`[POST /api/writing/generate] Failed (${classified.status} ${classified.code}):`, err instanceof Error ? err.message : String(err));
+    res.status(classified.status).json({ code: classified.code, error: classified.error });
+  }
+});
+
+app.post('/api/writing/evaluate', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as {
+      segmentIndex?: unknown;
+      vietnamese?: unknown;
+      userTranslation?: unknown;
+      previousVietnamese?: unknown;
+      previousEnglish?: unknown;
+      level?: unknown;
+      targetHints?: unknown;
+      apiKey?: unknown;
+    };
+    const rawKey =
+      typeof body?.apiKey === 'string' && body.apiKey.trim().length > 0
+        ? body.apiKey
+        : req.header('x-gemini-api-key');
+
+    const evaluated = await evaluateWritingSegment(
+      {
+        segmentIndex: body?.segmentIndex,
+        vietnamese: body?.vietnamese,
+        userTranslation: body?.userTranslation,
+        previousVietnamese: body?.previousVietnamese,
+        previousEnglish: body?.previousEnglish,
+        level: body?.level,
+        targetHints: body?.targetHints,
+      },
+      rawKey,
+    );
+    if (evaluated.model) {
+      res.setHeader('x-gemini-model', evaluated.model);
+      res.setHeader('x-gemini-latency-ms', String(evaluated.latencyMs));
+    }
+    res.json(evaluated.result);
+  } catch (err) {
+    const classified = classifyWritingEngineError(err);
+    console.error(`[POST /api/writing/evaluate] Failed (${classified.status} ${classified.code}):`, err instanceof Error ? err.message : String(err));
+    res.status(classified.status).json({ code: classified.code, error: classified.error });
+  }
+});
+
+app.post('/api/writing/tutor', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as {
+      segmentIndex?: unknown;
+      vietnamese?: unknown;
+      userTranslation?: unknown;
+      previousVietnamese?: unknown;
+      previousEnglish?: unknown;
+      level?: unknown;
+      lastEvaluation?: unknown;
+      history?: unknown;
+      question?: unknown;
+      apiKey?: unknown;
+    };
+    const rawKey =
+      typeof body?.apiKey === 'string' && body.apiKey.trim().length > 0
+        ? body.apiKey
+        : req.header('x-gemini-api-key');
+
+    const answered = await askWritingTutor(
+      {
+        segmentIndex: body?.segmentIndex,
+        vietnamese: body?.vietnamese,
+        userTranslation: body?.userTranslation,
+        previousVietnamese: body?.previousVietnamese,
+        previousEnglish: body?.previousEnglish,
+        level: body?.level,
+        lastEvaluation: body?.lastEvaluation,
+        history: body?.history,
+        question: body?.question,
+      },
+      rawKey,
+    );
+    if (answered.model) {
+      res.setHeader('x-gemini-model', answered.model);
+      res.setHeader('x-gemini-latency-ms', String(answered.latencyMs));
+    }
+    res.json(answered.result);
+  } catch (err) {
+    const classified = classifyWritingEngineError(err);
+    console.error(`[POST /api/writing/tutor] Failed (${classified.status} ${classified.code}):`, err instanceof Error ? err.message : String(err));
+    res.status(classified.status).json({ code: classified.code, error: classified.error });
   }
 });
 

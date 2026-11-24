@@ -64,6 +64,15 @@ export function StickyMediaBar(media: SharedMediaPlayerProps) {
           onTogglePlay={media.onTogglePlay}
           onToggleMute={media.onToggleMute}
           onSeekToTime={media.onSeekToTime}
+          showIPA={media.showIPA}
+          showTranslation={media.showTranslation}
+          isRepeat={media.isRepeat}
+          playbackMode={media.playbackMode}
+          onToggleIPA={media.onToggleIPA}
+          onToggleTranslation={media.onToggleTranslation}
+          onToggleRepeat={media.onToggleRepeat}
+          onChangePlaybackMode={media.onChangePlaybackMode}
+          onChangeSpeed={media.onChangeSpeed}
         />
       )}
     </section>

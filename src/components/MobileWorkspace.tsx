@@ -1,8 +1,6 @@
 import type { PronunciationPracticeController } from '../hooks/usePronunciationPractice';
 import {
   MobilePracticeTab,
-  PlaybackMode,
-  PlaybackSpeed,
   Segment,
   SelectedWordInfo,
 } from '../types/lesson';
@@ -22,17 +20,9 @@ interface MobileWorkspaceProps {
   practice: PronunciationPracticeController;
   showIPA: boolean;
   showTranslation: boolean;
-  isRepeat: boolean;
-  playbackMode: PlaybackMode;
-  playbackSpeed: PlaybackSpeed;
   activeWordIndex: number;
   selectedWord: SelectedWordInfo | null;
   onChangeTab: (tab: MobilePracticeTab) => void;
-  onToggleIPA: () => void;
-  onToggleTranslation: () => void;
-  onToggleRepeat: () => void;
-  onChangePlaybackMode: (mode: PlaybackMode) => void;
-  onChangeSpeed: (speed: PlaybackSpeed) => void;
   onSelectWord: (word: SelectedWordInfo | null) => void;
   onSelectSegmentFromList: (segmentId: string) => void;
   onReplaySegment: (segmentId: string) => void;
@@ -51,17 +41,9 @@ export function MobileWorkspace({
   practice,
   showIPA,
   showTranslation,
-  isRepeat,
-  playbackMode,
-  playbackSpeed,
   activeWordIndex,
   selectedWord,
   onChangeTab,
-  onToggleIPA,
-  onToggleTranslation,
-  onToggleRepeat,
-  onChangePlaybackMode,
-  onChangeSpeed,
   onSelectWord,
   onSelectSegmentFromList,
   onReplaySegment,
@@ -94,17 +76,9 @@ export function MobileWorkspace({
             practice={practice}
             showIPA={showIPA}
             showTranslation={showTranslation}
-            isRepeat={isRepeat}
-            playbackMode={playbackMode}
-            playbackSpeed={playbackSpeed}
             isPlaying={mediaPlayerProps.isPlaying}
             activeWordIndex={activeWordIndex}
             selectedWord={selectedWord}
-            onToggleIPA={onToggleIPA}
-            onToggleTranslation={onToggleTranslation}
-            onToggleRepeat={onToggleRepeat}
-            onChangePlaybackMode={onChangePlaybackMode}
-            onChangeSpeed={onChangeSpeed}
             onSelectWord={onSelectWord}
             onTogglePlay={mediaPlayerProps.onTogglePlay}
             onPrevSegment={onPrevSegment}

@@ -1,3 +1,10 @@
+import { resolveClientGeminiApiKey } from './storageService';
+import {
+  PronunciationEvalError,
+  type AskSpeakingCoachRequest,
+  type PronunciationErrorCode,
+} from '../types/pronunciation';
+
 const AUDIO_DB_NAME = 'english_studio_audio_cache_db';
 const AUDIO_DB_VERSION = 1;
 const AUDIO_STORE_NAME = 'audio_blobs';
@@ -416,3 +423,108 @@ export async function playUsSentence(
     }
   }
 }
+
+function mapServerErrorCode(rawCode: unknown, status: number): PronunciationErrorCode {
+  if (
+    rawCode === 'MISSING_KEY' ||
+    rawCode === 'INVALID_KEY' ||
+    rawCode === 'RATE_LIMIT' ||
+    rawCode === 'TIMEOUT' ||
+    rawCode === 'NETWORK_ERROR' ||
+    rawCode === 'INVALID_AUDIO'
+  ) {
+    return rawCode;
+  }
+  if (status === 401) return 'INVALID_KEY';
+  if (status === 429) return 'RATE_LIMIT';
+  if (status === 504) return 'TIMEOUT';
+  if (status === 400 || status === 413) return 'INVALID_AUDIO';
+  return 'NETWORK_ERROR';
+}
+
+/**
+ * Sends a conversation message to the AI Pronunciation Coach.
+ */
+export async function requestAskSpeakingCoach(
+  payload: AskSpeakingCoachRequest,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (signal?.aborted) {
+    throw new PronunciationEvalError('ABORTED', 'Đã hủy yêu cầu AI Coach.');
+  }
+
+  const storedApiKey = resolveClientGeminiApiKey();
+  if (!storedApiKey || !storedApiKey.trim()) {
+    throw new PronunciationEvalError(
+      'MISSING_KEY',
+      'Vui lòng cấu hình Gemini API Key trước khi hỏi AI Coach.',
+    );
+  }
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const onExternalAbort = () => controller.abort();
+  signal?.addEventListener('abort', onExternalAbort, { once: true });
+
+  const timeoutId = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 25_000);
+
+  try {
+    const response = await fetch('/api/pronunciation/coach', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        ...payload,
+        apiKey: storedApiKey,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      let errPayload: { code?: unknown; error?: unknown } = {};
+      try {
+        errPayload = (await response.json()) as { code?: unknown; error?: unknown };
+      } catch {
+        errPayload = {};
+      }
+      const code = mapServerErrorCode(errPayload.code, response.status);
+      const message =
+        typeof errPayload.error === 'string' && errPayload.error.trim()
+          ? errPayload.error.trim()
+          : `[HTTP ${response.status}] Không thể nhận phản hồi từ AI Coach lúc này. Vui lòng thử lại.`;
+      throw new PronunciationEvalError(code, message);
+    }
+
+    const data = (await response.json()) as { answer?: string };
+    const answer = typeof data?.answer === 'string' ? data.answer.trim() : '';
+    if (!answer) {
+      throw new PronunciationEvalError('NETWORK_ERROR', 'AI Coach trả về phản hồi trống.');
+    }
+    return answer;
+  } catch (err) {
+    if (err instanceof PronunciationEvalError) {
+      throw err;
+    }
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      if (timedOut) {
+        throw new PronunciationEvalError(
+          'TIMEOUT',
+          'AI Coach phản hồi quá lâu (hết 25 giây). Vui lòng thử lại.',
+        );
+      }
+      throw new PronunciationEvalError('ABORTED', 'Đã hủy yêu cầu AI Coach.');
+    }
+    throw new PronunciationEvalError(
+      'NETWORK_ERROR',
+      'Lỗi kết nối mạng khi giao tiếp với AI Coach. Vui lòng thử lại.',
+    );
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
