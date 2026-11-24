@@ -12,7 +12,11 @@ import type {
 } from '../src/types/writing.ts';
 import { classifyPronunciationEvalError, sanitizeEvaluationApiKey } from './pronunciationEvaluator.ts';
 
-const WRITING_MODELS: readonly string[] = ['gemini-3.1-flash-lite', 'gemini-3.8-flash'];
+const WRITING_MODELS: readonly string[] = [
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+];
 const GENERATE_TIMEOUT_MS = 25_000;
 const EVALUATE_TIMEOUT_MS = 20_000;
 const TUTOR_TIMEOUT_MS = 20_000;
@@ -149,7 +153,22 @@ async function runGeminiText(
     } catch (err) {
       lastErr = err;
       const lower = (err instanceof Error ? err.message : String(err)).toLowerCase();
-      if (lower.includes('404') || lower.includes('not_found') || lower.includes('not found') || lower.includes('not supported') || lower.includes('model_timeout')) continue;
+      if (
+        lower.includes('503') ||
+        lower.includes('unavailable') ||
+        lower.includes('overloaded') ||
+        lower.includes('high demand') ||
+        lower.includes('429') ||
+        lower.includes('resource_exhausted') ||
+        lower.includes('404') ||
+        lower.includes('not_found') ||
+        lower.includes('not found') ||
+        lower.includes('not supported') ||
+        lower.includes('model_timeout')
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        continue;
+      }
       throw err;
     }
   }

@@ -28,8 +28,9 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 
 const DICTIONARY_MODEL_CANDIDATES: readonly string[] = [
-  'gemini-3.1-flash-lite',
-  'gemini-3.8-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
 ];
 
 // Cache the first working model per API key fingerprint so subsequent lookups hit it immediately
@@ -69,6 +70,12 @@ function isRetryableModelFallbackError(err: unknown): boolean {
   const rawMessage = err instanceof Error ? err.message : String(err);
   const lower = rawMessage.toLowerCase();
   return (
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('overloaded') ||
+    lower.includes('high demand') ||
+    lower.includes('429') ||
+    lower.includes('resource_exhausted') ||
     lower.includes('404') ||
     lower.includes('not_found') ||
     lower.includes('not found') ||
@@ -131,6 +138,14 @@ function classifyGeminiError(err: unknown): { status: number; code: string; erro
       status: 401,
       code: 'INVALID_KEY',
       error: 'API Key Gemini không hợp lệ hoặc không có quyền truy cập. Vui lòng kiểm tra lại.',
+    };
+  }
+
+  if (lower.includes('503') || lower.includes('unavailable') || lower.includes('overloaded') || lower.includes('high demand')) {
+    return {
+      status: 503,
+      code: 'OVERLOADED',
+      error: 'Gemini AI đang quá tải (High demand / 503). Vui lòng thử lại sau giây lát.',
     };
   }
 
@@ -313,8 +328,9 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
         lastLookupError = err;
         if (isRetryableModelFallbackError(err)) {
           console.warn(
-            `[Gemini Dictionary] Model "${modelName}" failed (${err instanceof Error ? err.message.slice(0, 90) : String(err)}), trying fallback...`,
+            `[Gemini Dictionary] Model "${modelName}" failed (${err instanceof Error ? err.message.slice(0, 90) : String(err)}), waiting 300ms & trying fallback...`,
           );
+          await new Promise((resolve) => setTimeout(resolve, 300));
           continue;
         }
         throw err;
@@ -625,8 +641,9 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
         lastError = err;
         if (isRetryableModelFallbackError(err)) {
           console.warn(
-            `[Gemini Vocab Generator] Model "${modelName}" failed (${err instanceof Error ? err.message.slice(0, 90) : String(err)}), trying fallback...`,
+            `[Gemini Vocab Generator] Model "${modelName}" failed (${err instanceof Error ? err.message.slice(0, 90) : String(err)}), waiting 300ms & trying fallback...`,
           );
+          await new Promise((resolve) => setTimeout(resolve, 300));
           continue;
         }
         throw err;

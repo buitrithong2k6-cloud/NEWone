@@ -9,9 +9,16 @@ import {
   type WordScoreStatus,
 } from '../src/types/pronunciation.ts';
 
-const PRONUNCIATION_MODELS: readonly string[] = [
-  'gemini-3.1-flash-lite',
-  'gemini-3.8-flash',
+const AUDIO_EVAL_MODELS: readonly string[] = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+];
+
+const COACH_TEXT_MODELS: readonly string[] = [
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
 ];
 
 const EVAL_TIMEOUT_MS = 25_000;
@@ -223,11 +230,20 @@ function isRetryableModelFallbackError(err: unknown): boolean {
   const details = extractGoogleErrorDetails(err);
   const lower = details.message.toLowerCase();
   return (
+    details.httpStatus === 503 ||
+    details.httpStatus === 429 ||
     details.httpStatus === 404 ||
+    details.apiStatus === 'UNAVAILABLE' ||
+    details.apiStatus === 'RESOURCE_EXHAUSTED' ||
     details.apiStatus === 'NOT_FOUND' ||
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('overloaded') ||
+    lower.includes('high demand') ||
+    lower.includes('429') ||
+    lower.includes('resource_exhausted') ||
     lower.includes('model_not_found') ||
-    lower.includes('not found for api version') ||
-    lower.includes('is not supported for generatecontent') ||
+    lower.includes('not found') ||
     lower.includes('model_timeout')
   );
 }
@@ -451,11 +467,17 @@ export function classifyPronunciationEvalError(err: unknown): {
     };
   }
 
-  if (combinedLower.includes('model_timeout')) {
+  if (
+    details.httpStatus === 503 ||
+    combinedLower.includes('503') ||
+    combinedLower.includes('unavailable') ||
+    combinedLower.includes('overloaded') ||
+    combinedLower.includes('high demand')
+  ) {
     return {
-      status: 504,
-      code: 'TIMEOUT',
-      error: '[HTTP 504] AI chấm phát âm quá thời gian chờ (25 giây). Bản thu vẫn được giữ — hãy bấm Thử lại.',
+      status: 503,
+      code: 'OVERLOADED',
+      error: '[HTTP 503] Hệ thống AI đang quá tải (High demand / 503). Vui lòng bấm Thử lại.',
     };
   }
 
@@ -653,7 +675,7 @@ export async function evaluatePronunciationAudio(
   let selectedModel = '';
   let lastError: unknown = null;
 
-  for (const modelName of PRONUNCIATION_MODELS) {
+  for (const modelName of AUDIO_EVAL_MODELS) {
     try {
       let response;
       try {
@@ -681,6 +703,7 @@ export async function evaluatePronunciationAudio(
         errDetails.message,
       );
       if (isRetryableModelFallbackError(err)) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
         continue;
       }
       throw err;
@@ -807,7 +830,7 @@ export async function askSpeakingCoach(
   let selectedModel = '';
   let lastErr: unknown = null;
 
-  for (const modelName of PRONUNCIATION_MODELS) {
+  for (const modelName of COACH_TEXT_MODELS) {
     try {
       const response = await withTimeout(
         ai.models.generateContent({
@@ -827,7 +850,10 @@ export async function askSpeakingCoach(
       break;
     } catch (err) {
       lastErr = err;
-      if (isRetryableModelFallbackError(err)) continue;
+      if (isRetryableModelFallbackError(err)) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        continue;
+      }
       throw err;
     }
   }
