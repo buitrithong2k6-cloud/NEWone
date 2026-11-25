@@ -27,3 +27,7 @@
   - Ghi nhận `writingLessons` đồng bộ đầy đủ trong `server/syncStore.ts` & `syncService.ts`, `WritingTutorDrawer` render Markdown sạch và hỗ trợ hỏi đáp AI Tutor không gián đoạn.
 - [x] **Task 9: Thay bộ App Icon `ES` mới & Dọn sạch mã nguồn**
   - Cập nhật toàn bộ icon hệ thống (`index.html`, `manifest.webmanifest`, `AppModeNav.tsx`, `public/sw.js`) sang `/icons/app-icon.png` (bật cache `english-studio-shell-v5`), kiểm tra `--noUnusedLocals` và dọn sạch mã nguồn thừa.
+- [x] **Task 10: Global Text Selection & Phrase Lookup (`GlobalSelectionLookup`)**
+  - Triển khai hook `useGlobalTextSelection`, thành phần `SelectionLookupPill` (chống mất vùng chọn trên iPadOS bằng `e.preventDefault()`, render sát mép dưới qua `createPortal`), route backend `POST /api/vocab/lookup-phrase`, service client `phraseLookupService.ts` với `phraseSessionCache` (`Map`), và gom về 1 cổng `WordLookup` duy nhất hỗ trợ tra từ đơn lẫn cụm từ (tự động tạm dừng media, phát âm và lưu Sổ từ vựng).
+- [x] **Task 11: Mở khóa tô đen iPadOS (`select-text`, `select-none` cho IPA, `data-no-lookup="true"` cho bản dịch tiếng Việt)**
+  - Cho phép nhấn giữ + kéo tô đen mượt mà trên Safari iPadOS ở văn bản tiếng Anh bằng cách đổi button sang div role button, thêm Selection Click-Guard, gắn `select-none` cho IPA/số thứ tự/mốc thời gian, và gắn `data-no-lookup="true"` cho bản dịch tiếng Việt, header/tabs.

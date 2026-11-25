@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel, Type, type Schema } from '@google/genai';
+import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import type {
   GeneratedWritingLessonResponse,
   GeneratedWritingSegmentDraft,
@@ -11,12 +11,7 @@ import type {
   WritingSegmentIndex,
 } from '../src/types/writing.ts';
 import { classifyPronunciationEvalError, sanitizeEvaluationApiKey } from './pronunciationEvaluator.ts';
-
-const WRITING_MODELS: readonly string[] = [
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-];
+import { runWithFixedGeminiModels } from './geminiModels.ts';
 const GENERATE_TIMEOUT_MS = 25_000;
 const EVALUATE_TIMEOUT_MS = 20_000;
 const TUTOR_TIMEOUT_MS = 20_000;
@@ -117,7 +112,8 @@ async function runGeminiText(
     throw new WritingServerError(401, 'MISSING_KEY', 'Chưa có Gemini API Key. Hãy nhập API Key cá nhân trong phần Cài đặt (biểu tượng bánh răng).');
   }
   const ai = new GoogleGenAI({ apiKey: resolved.key, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
-  const call = (model: string, minimal: boolean) =>
+
+  const { data: res, usedModel } = await runWithFixedGeminiModels((model) =>
     withTimeout(
       ai.models.generateContent({
         model,
@@ -125,56 +121,17 @@ async function runGeminiText(
         config: {
           systemInstruction,
           maxOutputTokens,
-          ...(minimal ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } } : {}),
           ...(responseSchema ? { responseMimeType: 'application/json', responseSchema } : {}),
         },
       }),
       timeoutMs,
       `${tag}:${model}`,
-    );
+    ),
+  );
 
-  let text = '';
-  let selectedModel = '';
-  let lastErr: unknown = null;
-  for (const model of WRITING_MODELS) {
-    try {
-      let res;
-      try {
-        res = await call(model, true);
-      } catch (err) {
-        const lower = (err instanceof Error ? err.message : String(err)).toLowerCase();
-        if (lower.includes('400') || lower.includes('invalid_argument')) res = await call(model, false);
-        else throw err;
-      }
-      text = (res.text ?? '').trim();
-      selectedModel = model;
-      lastErr = null;
-      break;
-    } catch (err) {
-      lastErr = err;
-      const lower = (err instanceof Error ? err.message : String(err)).toLowerCase();
-      if (
-        lower.includes('503') ||
-        lower.includes('unavailable') ||
-        lower.includes('overloaded') ||
-        lower.includes('high demand') ||
-        lower.includes('429') ||
-        lower.includes('resource_exhausted') ||
-        lower.includes('404') ||
-        lower.includes('not_found') ||
-        lower.includes('not found') ||
-        lower.includes('not supported') ||
-        lower.includes('model_timeout')
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        continue;
-      }
-      throw err;
-    }
-  }
-  if (lastErr) throw lastErr;
+  const text = (res.text ?? '').trim();
   if (!text) throw new WritingServerError(502, 'NETWORK_ERROR', '[HTTP 502] AI không trả về dữ liệu.');
-  return { text, model: selectedModel, latencyMs: Date.now() - startedAt };
+  return { text, model: usedModel, latencyMs: Date.now() - startedAt };
 }
 
 async function runStructuredModel<T>(

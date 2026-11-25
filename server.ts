@@ -22,19 +22,11 @@ import {
   evaluateWritingSegment,
   generateWritingLesson,
 } from './server/writingEngine.ts';
+import { runWithFixedGeminiModels } from './server/geminiModels.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
-
-const DICTIONARY_MODEL_CANDIDATES: readonly string[] = [
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-];
-
-// Cache the first working model per API key fingerprint so subsequent lookups hit it immediately
-const workingModelCache = new Map<string, string>();
 
 interface RawMedicalBreakdown {
   prefix?: unknown;
@@ -55,36 +47,9 @@ interface RawDictionaryPayload {
   medicalBreakdown?: RawMedicalBreakdown;
 }
 
-function getApiKeyFingerprint(apiKey: string): string {
-  let hash = 2166136261;
-  for (let i = 0; i < apiKey.length; i += 1) {
-    hash ^= apiKey.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `k_${(hash >>> 0).toString(16)}`;
-}
+
 
 const PER_MODEL_TIMEOUT_MS = 15_000;
-
-function isRetryableModelFallbackError(err: unknown): boolean {
-  const rawMessage = err instanceof Error ? err.message : String(err);
-  const lower = rawMessage.toLowerCase();
-  return (
-    lower.includes('503') ||
-    lower.includes('unavailable') ||
-    lower.includes('overloaded') ||
-    lower.includes('high demand') ||
-    lower.includes('429') ||
-    lower.includes('resource_exhausted') ||
-    lower.includes('404') ||
-    lower.includes('not_found') ||
-    lower.includes('not found') ||
-    lower.includes('not supported') ||
-    lower.includes('invalid model') ||
-    lower.includes('model_not_found') ||
-    lower.includes('model_timeout')
-  );
-}
 
 function isThinkingConfigParamError(err: unknown): boolean {
   const rawMessage = err instanceof Error ? err.message : String(err);
@@ -114,17 +79,12 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
   });
 }
 
-function getOrderedModelsForKey(keyId: string): string[] {
-  const cached = workingModelCache.get(keyId);
-  if (!cached || !DICTIONARY_MODEL_CANDIDATES.includes(cached)) {
-    return [...DICTIONARY_MODEL_CANDIDATES];
-  }
-  return Array.from(new Set([cached, ...DICTIONARY_MODEL_CANDIDATES]));
-}
-
-function classifyGeminiError(err: unknown): { status: number; code: string; error: string } {
+function classifyGeminiError(err: unknown, modelName?: string): { status: number; code: string; error: string } {
   const rawMessage = err instanceof Error ? err.message : String(err);
   const lower = rawMessage.toLowerCase();
+  let status = 502;
+  let code = 'NETWORK_ERROR';
+  let message = rawMessage;
 
   if (
     lower.includes('api_key_invalid') ||
@@ -134,41 +94,36 @@ function classifyGeminiError(err: unknown): { status: number; code: string; erro
     lower.includes('401') ||
     lower.includes('403')
   ) {
-    return {
-      status: 401,
-      code: 'INVALID_KEY',
-      error: 'API Key Gemini không hợp lệ hoặc không có quyền truy cập. Vui lòng kiểm tra lại.',
-    };
+    status = 401;
+    code = 'INVALID_KEY';
+    message = 'API Key Gemini không hợp lệ hoặc không có quyền truy cập.';
+  } else if (lower.includes('503') || lower.includes('unavailable') || lower.includes('overloaded') || lower.includes('high demand')) {
+    status = 503;
+    code = 'OVERLOADED';
+    message = 'Gemini AI đang quá tải (503 ServiceUnavailable).';
+  } else if (lower.includes('resource_exhausted') || lower.includes('429') || lower.includes('quota')) {
+    status = 429;
+    code = 'RATE_LIMIT';
+    message = 'Gemini API vượt quá giới hạn lượt gọi (429 RateLimit).';
+  } else if (lower.includes('404') || lower.includes('not_found')) {
+    status = 404;
+    code = 'NOT_FOUND';
+    message = 'Model Gemini không tồn tại hoặc không khả dụng (404 NotFound).';
+  } else if (lower.includes('400') || lower.includes('invalid_argument')) {
+    status = 400;
+    code = 'BAD_REQUEST';
+    message = 'Yêu cầu không hợp lệ hoặc model không hỗ trợ tham số (400 BadRequest).';
+  } else if (lower.includes('model_timeout') || lower.includes('timeout')) {
+    status = 504;
+    code = 'TIMEOUT';
+    message = 'AI phản hồi quá lâu (hết thời gian chờ).';
   }
 
-  if (lower.includes('503') || lower.includes('unavailable') || lower.includes('overloaded') || lower.includes('high demand')) {
-    return {
-      status: 503,
-      code: 'OVERLOADED',
-      error: 'Gemini AI đang quá tải (High demand / 503). Vui lòng thử lại sau giây lát.',
-    };
-  }
-
-  if (lower.includes('resource_exhausted') || lower.includes('429') || lower.includes('quota')) {
-    return {
-      status: 429,
-      code: 'RATE_LIMIT',
-      error: 'Gemini API đang vượt quá giới hạn lượt gọi (429). Vui lòng thử lại sau ít phút.',
-    };
-  }
-
-  if (lower.includes('model_timeout') || lower.includes('timeout')) {
-    return {
-      status: 504,
-      code: 'TIMEOUT',
-      error: 'AI phản hồi quá lâu (hết thời gian chờ). Vui lòng thử lại hoặc rút gọn nội dung.',
-    };
-  }
-
+  const modelTag = modelName ? `[Model: ${modelName} | HTTP ${status}]` : `[HTTP ${status}]`;
   return {
-    status: 502,
-    code: 'NETWORK_ERROR',
-    error: 'Không thể kết nối tới Gemini lúc này. Kiểm tra mạng hoặc thử lại.',
+    status,
+    code,
+    error: `${modelTag}: ${message}`,
   };
 }
 
@@ -297,49 +252,19 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
         modelName,
       );
 
-    const keyId = getApiKeyFingerprint(apiKey);
-    const candidateModels = getOrderedModelsForKey(keyId);
-    let responseText = '';
-    let selectedModel = '';
-    let lastLookupError: unknown = null;
-
-    for (const modelName of candidateModels) {
+    const { data: response, usedModel } = await runWithFixedGeminiModels(async (modelName) => {
       try {
-        let response;
-        try {
-          response = await callModel(modelName, true);
-        } catch (thinkingErr) {
-          if (isThinkingConfigParamError(thinkingErr)) {
-            response = await callModel(modelName, false);
-          } else {
-            throw thinkingErr;
-          }
+        return await callModel(modelName, true);
+      } catch (thinkingErr) {
+        if (isThinkingConfigParamError(thinkingErr)) {
+          return await callModel(modelName, false);
         }
-
-        responseText = (response.text ?? '').trim();
-        selectedModel = modelName;
-        if (workingModelCache.get(keyId) !== modelName) {
-          workingModelCache.set(keyId, modelName);
-          console.log(`[Gemini Dictionary] Active model selected: ${modelName}`);
-        }
-        lastLookupError = null;
-        break;
-      } catch (err) {
-        lastLookupError = err;
-        if (isRetryableModelFallbackError(err)) {
-          console.warn(
-            `[Gemini Dictionary] Model "${modelName}" failed (${err instanceof Error ? err.message.slice(0, 90) : String(err)}), waiting 300ms & trying fallback...`,
-          );
-          await new Promise((resolve) => setTimeout(resolve, 300));
-          continue;
-        }
-        throw err;
+        throw thinkingErr;
       }
-    }
+    });
 
-    if (lastLookupError) {
-      throw lastLookupError;
-    }
+    const responseText = (response.text ?? '').trim();
+    const selectedModel = usedModel;
 
     if (selectedModel) {
       res.setHeader('x-gemini-model', selectedModel);
@@ -610,49 +535,19 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
         modelName,
       );
 
-    const keyId = getApiKeyFingerprint(apiKey);
-    const candidateModels = getOrderedModelsForKey(keyId);
-    let responseText = '';
-    let selectedModel = '';
-    let lastError: unknown = null;
-
-    for (const modelName of candidateModels) {
+    const { data: response, usedModel } = await runWithFixedGeminiModels(async (modelName) => {
       try {
-        let response;
-        try {
-          response = await callModel(modelName, true);
-        } catch (thinkingErr) {
-          if (isThinkingConfigParamError(thinkingErr)) {
-            response = await callModel(modelName, false);
-          } else {
-            throw thinkingErr;
-          }
+        return await callModel(modelName, true);
+      } catch (thinkingErr) {
+        if (isThinkingConfigParamError(thinkingErr)) {
+          return await callModel(modelName, false);
         }
-
-        responseText = (response.text ?? '').trim();
-        selectedModel = modelName;
-        if (workingModelCache.get(keyId) !== modelName) {
-          workingModelCache.set(keyId, modelName);
-          console.log(`[Gemini Vocab Generator] Active model selected: ${modelName}`);
-        }
-        lastError = null;
-        break;
-      } catch (err) {
-        lastError = err;
-        if (isRetryableModelFallbackError(err)) {
-          console.warn(
-            `[Gemini Vocab Generator] Model "${modelName}" failed (${err instanceof Error ? err.message.slice(0, 90) : String(err)}), waiting 300ms & trying fallback...`,
-          );
-          await new Promise((resolve) => setTimeout(resolve, 300));
-          continue;
-        }
-        throw err;
+        throw thinkingErr;
       }
-    }
+    });
 
-    if (lastError) {
-      throw lastError;
-    }
+    const responseText = (response.text ?? '').trim();
+    const selectedModel = usedModel;
 
     if (selectedModel) {
       res.setHeader('x-gemini-model', selectedModel);
@@ -779,6 +674,170 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
     const classified = classifyGeminiError(err);
     const reason = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
     console.error('[POST /api/vocab/generate] Error:', classified.code, reason);
+    res.status(classified.status).json({
+      code: classified.code,
+      error: classified.error,
+    });
+  }
+});
+
+interface RawPhraseLookupPayload {
+  phrase?: unknown;
+  category?: unknown;
+  meaningVi?: unknown;
+  explanationVi?: unknown;
+  exampleEn?: unknown;
+  exampleVi?: unknown;
+}
+
+app.post('/api/vocab/lookup-phrase', async (req: Request, res: Response) => {
+  try {
+    const startedAt = Date.now();
+    const body = req.body as { phrase?: unknown; contextSentence?: unknown; apiKey?: unknown };
+    const phrase = typeof body.phrase === 'string' ? body.phrase.trim() : '';
+    const contextSentence =
+      typeof body.contextSentence === 'string' ? body.contextSentence.trim().slice(0, 1000) : '';
+
+    if (!phrase || phrase.length < 1 || phrase.length > 60 || !/[a-zA-Z]/.test(phrase)) {
+      res.status(400).json({
+        code: 'BAD_REQUEST',
+        error: 'Cụm từ không hợp lệ (phải từ 1–60 ký tự và chứa chữ cái tiếng Anh).',
+      });
+      return;
+    }
+
+    const apiKey = resolveApiKey(req, body.apiKey);
+    if (!apiKey) {
+      res.status(401).json({
+        code: 'MISSING_KEY',
+        error: 'Chưa có Gemini API Key. Hãy nhập API Key cá nhân trong phần Cài đặt (biểu tượng bánh răng).',
+      });
+      return;
+    }
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+
+    const systemInstruction = [
+      'You are an expert English phrase and collocation lexicographer for English learners.',
+      'Analyze the given English phrase or idiom in its context sentence (if provided) and return STRICT JSON with exactly these 6 fields:',
+      '1. "phrase": canonical normalized form of the phrase',
+      '2. "category": concise English category type (e.g. "Phrasal Verb", "Idiom", "Collocation", "Expression")',
+      '3. "meaningVi": precise Vietnamese meaning matching the context sentence',
+      '4. "explanationVi": 1-2 short Vietnamese sentences explaining usage nuance or register',
+      '5. "exampleEn": 1 natural English example sentence using the phrase',
+      '6. "exampleVi": Vietnamese translation of the example sentence',
+    ].join(' ');
+
+    const prompt = contextSentence
+      ? `Phrase: "${phrase}" | Context: "${contextSentence}"`
+      : `Phrase: "${phrase}"`;
+
+    const responseSchema = {
+      type: Type.OBJECT,
+      properties: {
+        phrase: { type: Type.STRING },
+        category: { type: Type.STRING },
+        meaningVi: { type: Type.STRING },
+        explanationVi: { type: Type.STRING },
+        exampleEn: { type: Type.STRING },
+        exampleVi: { type: Type.STRING },
+      },
+      required: ['phrase', 'category', 'meaningVi', 'explanationVi', 'exampleEn', 'exampleVi'],
+    };
+
+    const callModel = async (modelName: string, disableThinking: boolean) =>
+      withTimeout(
+        ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            maxOutputTokens: 500,
+            ...(disableThinking
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+              : {}),
+            responseMimeType: 'application/json',
+            responseSchema,
+          },
+        }),
+        PER_MODEL_TIMEOUT_MS,
+        modelName,
+      );
+
+    const { data: response, usedModel } = await runWithFixedGeminiModels(async (modelName) => {
+      try {
+        return await callModel(modelName, true);
+      } catch (thinkingErr) {
+        if (isThinkingConfigParamError(thinkingErr)) {
+          return await callModel(modelName, false);
+        }
+        throw thinkingErr;
+      }
+    });
+
+    const responseText = (response.text ?? '').trim();
+    const selectedModel = usedModel;
+
+    if (selectedModel) {
+      res.setHeader('x-gemini-model', selectedModel);
+      res.setHeader('x-gemini-latency-ms', String(Date.now() - startedAt));
+    }
+
+    if (!responseText) {
+      res.status(502).json({
+        code: 'NETWORK_ERROR',
+        error: 'AI không trả về dữ liệu tra cụm từ. Vui lòng thử lại.',
+      });
+      return;
+    }
+
+    let parsed: RawPhraseLookupPayload;
+    try {
+      parsed = JSON.parse(responseText) as RawPhraseLookupPayload;
+    } catch {
+      res.status(502).json({
+        code: 'NETWORK_ERROR',
+        error: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.',
+      });
+      return;
+    }
+
+    const resolvedPhrase =
+      typeof parsed.phrase === 'string' && parsed.phrase.trim() ? parsed.phrase.trim() : phrase;
+    const category =
+      typeof parsed.category === 'string' && parsed.category.trim() ? parsed.category.trim() : 'Expression';
+    const meaningVi =
+      typeof parsed.meaningVi === 'string' && parsed.meaningVi.trim()
+        ? parsed.meaningVi.trim()
+        : 'Không tìm thấy nghĩa phù hợp.';
+    const explanationVi =
+      typeof parsed.explanationVi === 'string' && parsed.explanationVi.trim()
+        ? parsed.explanationVi.trim()
+        : '';
+    const exampleEn =
+      typeof parsed.exampleEn === 'string' && parsed.exampleEn.trim() ? parsed.exampleEn.trim() : '';
+    const exampleVi =
+      typeof parsed.exampleVi === 'string' && parsed.exampleVi.trim() ? parsed.exampleVi.trim() : '';
+
+    res.json({
+      phrase: resolvedPhrase,
+      category,
+      meaningVi,
+      explanationVi,
+      exampleEn,
+      exampleVi,
+    });
+  } catch (err) {
+    const classified = classifyGeminiError(err);
+    const reason = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
+    console.error('[POST /api/vocab/lookup-phrase] Error:', classified.code, reason);
     res.status(classified.status).json({
       code: classified.code,
       error: classified.error,

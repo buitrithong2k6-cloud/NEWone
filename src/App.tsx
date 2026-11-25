@@ -10,8 +10,10 @@ import { ShadowingLessonBar } from './components/ShadowingLessonBar';
 import { SyncBackupModal } from './components/SyncBackupModal';
 import { VocabWorkspace } from './components/vocab/VocabWorkspace';
 import { WordLookupPopover } from './components/WordLookupPopover';
+import { SelectionLookupPill } from './components/SelectionLookupPill';
 import { WritingWorkspace } from './components/writing/WritingWorkspace';
 import { useIsMobile } from './hooks/useIsMobile';
+import { useGlobalTextSelection } from './hooks/useGlobalTextSelection';
 import { useLessonLibrary } from './hooks/useLessonLibrary';
 import { useMediaSync } from './hooks/useMediaSync';
 import { usePronunciationPractice } from './hooks/usePronunciationPractice';
@@ -28,8 +30,10 @@ import type { WritingHintItem } from './types/writing';
 export default function App() {
   const isMobile = useIsMobile();
   const pwa = usePwaInstall();
-
   const [appMode, setAppMode] = useState<AppMode>('shadowing');
+  const globalSelection = useGlobalTextSelection(
+    appMode === 'shadowing' || appMode === 'vocab' || appMode === 'writing',
+  );
   const [isLocalModalOpen, setIsLocalModalOpen] = useState<boolean>(false);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
@@ -296,6 +300,7 @@ export default function App() {
         isMobile={isMobile}
         selectedWord={wordLookup.selectedWord}
         result={wordLookup.result}
+        phraseResult={wordLookup.phraseResult}
         isLoading={wordLookup.isLoading}
         error={wordLookup.error}
         audioStatus={wordLookup.audioStatus}
@@ -306,6 +311,26 @@ export default function App() {
         onPlayUs={() => void wordLookup.playUs()}
         onToggleSave={wordLookup.toggleSaveWord}
       />
+
+      {globalSelection.selectedText && !wordLookup.selectedWord && (
+        <SelectionLookupPill
+          selectedText={globalSelection.selectedText}
+          onLookup={() => {
+            if (globalSelection.selectedText) {
+              wordLookup.selectWord({
+                segmentId: 'global-selection',
+                wordIndex: 0,
+                text: globalSelection.selectedText,
+                cleanWord: globalSelection.selectedText,
+                contextSentence:
+                  globalSelection.contextSentence || globalSelection.selectedText,
+              });
+              globalSelection.clearSelection();
+            }
+          }}
+          onDismiss={globalSelection.clearSelection}
+        />
+      )}
 
       <ApiKeyModal
         isOpen={isApiKeyModalOpen}

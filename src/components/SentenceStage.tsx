@@ -47,7 +47,7 @@ export function SentenceStage({
   const hasExactWordTimestamps = Boolean(segment.words && segment.words.length > 0);
 
   const sectionRef = useRef<HTMLElement | null>(null);
-  const wordRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const wordRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const isUserInteractingRef = useRef<boolean>(false);
   const resumeTimerRef = useRef<number | null>(null);
   const prevIsPlayingRef = useRef<boolean>(isPlaying);
@@ -188,10 +188,10 @@ export function SentenceStage({
       onTouchEnd={scheduleResumeAutoScroll}
       onTouchCancel={scheduleResumeAutoScroll}
       onWheel={handleWheelInteraction}
-      className="bg-[#181B22] border border-[#262A34] rounded-2xl p-3 sm:p-5 lg:p-6"
+      className="bg-[#181B22] border border-[#262A34] rounded-2xl p-3 sm:p-5 lg:p-6 select-text"
     >
       {/* Header metadata + Play button */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-2.5 sm:mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-2.5 sm:mb-5 select-none" data-no-lookup="true">
         <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
           <span className="font-mono font-semibold text-[#A5B4FC] tabular-nums">
             Câu #{segmentIndex + 1}
@@ -238,14 +238,24 @@ export function SentenceStage({
           const isFair = !isPoor && fairWordSet.has(clean);
 
           return (
-            <button
+            <div
               key={`${segment.id}-w-${wordIndex}`}
               ref={(el) => {
                 if (el) wordRefs.current.set(wordIndex, el);
                 else wordRefs.current.delete(wordIndex);
               }}
-              type="button"
-              onClick={(e) => handleWordClick(e, wordIndex, word.text, clean, word.ipa)}
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                if (window.getSelection()?.toString().trim()) return;
+                handleWordClick(e as any, wordIndex, word.text, clean, word.ipa);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleWordClick(e as any, wordIndex, word.text, clean, word.ipa);
+                }
+              }}
               className={`group flex flex-col items-center rounded-lg sm:rounded-xl px-1.5 sm:px-2 py-1 sm:py-1.5 min-h-[36px] sm:min-h-[44px] transition-colors duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1] ${
                 isSelected
                   ? 'bg-[#6366F1] text-white'
@@ -256,12 +266,12 @@ export function SentenceStage({
                       : 'text-[#F8FAFC] hover:bg-[#262A34]/70'
               }`}
             >
-              <span className="text-[17px] sm:text-[24px] lg:text-[28px] font-semibold tracking-[0.01em] leading-snug sm:leading-tight">
+              <span className="text-[17px] sm:text-[24px] lg:text-[28px] font-semibold tracking-[0.01em] leading-snug sm:leading-tight select-text">
                 {word.text}
               </span>
               {showIPA && word.ipa && (
                 <span
-                  className={`mt-0.5 sm:mt-1.5 font-mono text-[10.5px] sm:text-[13px] leading-none ${
+                  className={`mt-0.5 sm:mt-1.5 font-mono text-[10.5px] sm:text-[13px] leading-none select-none ${
                     isSelected || isKaraokeActive
                       ? 'text-[#E0E7FF]'
                       : isPoor
@@ -274,14 +284,14 @@ export function SentenceStage({
                   {word.ipa}
                 </span>
               )}
-            </button>
+            </div>
           );
         })}
       </div>
 
       {/* Vietnamese contextual translation */}
       {showTranslation && (
-        <div className="mt-3 sm:mt-5 rounded-xl bg-[#12151B] border border-[#262A34] p-3 sm:p-4 flex items-start gap-3">
+        <div data-no-lookup="true" className="mt-3 sm:mt-5 rounded-xl bg-[#12151B] border border-[#262A34] p-3 sm:p-4 flex items-start gap-3 select-none">
           <div
             className="w-8 h-8 rounded-lg bg-[#181B22] border border-[#262A34] flex items-center justify-center text-[#94A3B8] shrink-0 mt-0.5"
             aria-hidden="true"

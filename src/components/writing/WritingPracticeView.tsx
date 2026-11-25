@@ -154,7 +154,7 @@ export function WritingPracticeView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Column: Source Vietnamese + Collapsible Hints */}
         <div className="lg:col-span-5 space-y-3">
-          <section className="rounded-2xl bg-[#161A23] border border-[#262C3A] p-4 space-y-2">
+          <section data-no-lookup="true" className="rounded-2xl bg-[#161A23] border border-[#262C3A] p-4 space-y-2 select-none">
             <div className="font-mono text-[11px] font-semibold text-[#A5B4FC] uppercase tracking-wider">
               Đoạn {segIdx + 1} / 3 · Tiếng Việt
             </div>

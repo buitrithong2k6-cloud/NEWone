@@ -81,7 +81,10 @@ export function SentenceList({
             <div
               key={segment.id}
               ref={isActive ? activeItemRef : null}
-              onClick={() => onSelectSegment(segment.id)}
+              onClick={() => {
+                if (window.getSelection()?.toString().trim()) return;
+                onSelectSegment(segment.id);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -99,7 +102,7 @@ export function SentenceList({
             >
               <div className="flex items-start gap-2.5">
                 {/* Status badge */}
-                <div className="flex flex-col items-center gap-1 shrink-0 pt-0.5">
+                <div className="flex flex-col items-center gap-1 shrink-0 pt-0.5 select-none">
                   <div
                     className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-mono font-semibold tabular-nums ${
                       isActive
@@ -125,7 +128,7 @@ export function SentenceList({
 
                 {/* Content */}
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 mb-1">
+                  <div className="flex items-center justify-between gap-2 mb-1 select-none">
                     <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
                       <span
                         className={`font-mono font-semibold tabular-nums ${
@@ -188,7 +191,7 @@ export function SentenceList({
                   </div>
 
                   <p
-                    className={`text-[13px] leading-snug line-clamp-2 ${
+                    className={`text-[13px] leading-snug line-clamp-2 select-text ${
                       isActive ? 'text-white font-medium' : 'text-[#CBD5E1]'
                     }`}
                   >

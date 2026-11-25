@@ -86,7 +86,7 @@ export function AppModeNav({
   };
 
   return (
-    <header className="shrink-0 border-b border-[#232938] bg-[#0F1219] pt-[env(safe-area-inset-top)]">
+    <header data-no-lookup="true" className="shrink-0 border-b border-[#232938] bg-[#0F1219] pt-[env(safe-area-inset-top)] select-none">
       <div className="min-h-14 md:min-h-16 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 md:gap-4">
         {/* Left: Logo + Brand + Integrated Mode Switcher Pill */}
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">

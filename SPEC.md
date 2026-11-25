@@ -48,7 +48,11 @@
 
 ## 4. Kiến trúc Dữ liệu
 - Kiểu dữ liệu TypeScript chặt (0 `any`) tại các module `src/types/`.
-- Tách riêng toàn bộ dịch vụ & hook: `server/pronunciationEvaluator.ts`, `server/syncStore.ts`, `src/services/audioRecorderService.ts`, `src/services/pronunciationEvalService.ts`, `src/services/storageService.ts`, `src/services/localLessonStorage.ts`, `src/services/dictionaryCache.ts`, `src/services/vocabStorage.ts`, `src/services/vocabGeneratorService.ts`, `src/services/pronunciationService.ts`, `src/services/geminiDictionary.ts`.
+- Tách riêng toàn bộ dịch vụ & hook: `server/pronunciationEvaluator.ts`, `server/syncStore.ts`, `src/services/audioRecorderService.ts`, `src/services/pronunciationEvalService.ts`, `src/services/storageService.ts`, `src/services/localLessonStorage.ts`, `src/services/dictionaryCache.ts`, `src/services/vocabStorage.ts`, `src/services/vocabGeneratorService.ts`, `src/services/pronunciationService.ts`, `src/services/geminiDictionary.ts`, `src/services/phraseLookupService.ts`, `src/hooks/useGlobalTextSelection.ts`, `src/components/SelectionLookupPill.tsx`.
+- **Global Text Selection & Phrase Lookup (`GlobalSelectionLookup` & `POST /api/vocab/lookup-phrase`):**
+  - Kích hoạt tra từ & cụm từ bằng tô đen toàn ứng dụng (tương thích tuyệt đối Safari iPadOS) qua `useGlobalTextSelection` và `SelectionLookupPill` (render sát mép dưới qua `createPortal`, chống mất vùng chọn bằng `e.preventDefault()`).
+  - Gom về 1 cổng `WordLookup` duy nhất (tự động phân luồng tra từ đơn hoặc tra cụm từ qua `lookupPhraseWithCache` với session cache `Map`, hỗ trợ phát âm và lưu Sổ từ vựng).
+   - Mở khóa tô đen mượt mà trên Safari iPadOS (`select-text` cho văn bản tiếng Anh, `select-none` cho IPA/số thứ tự/mốc thời gian, `data-no-lookup="true"` cho bản dịch tiếng Việt & header).
 
 ## Không gian Writing (Dịch ngược Việt – Anh 3 đoạn, AI Tutor & Đồng bộ Mã PIN)
 - **Kiểu dữ liệu & Chế độ (`src/types/vocab.ts`, `src/types/writing.ts`):**

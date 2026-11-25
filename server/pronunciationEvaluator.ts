@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 import {
   FEEDBACK_CRITERIA_META,
   type FeedbackCriterionKey,
@@ -9,17 +9,7 @@ import {
   type WordScoreStatus,
 } from '../src/types/pronunciation.ts';
 
-const AUDIO_EVAL_MODELS: readonly string[] = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
-];
-
-const COACH_TEXT_MODELS: readonly string[] = [
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-];
+import { runWithFixedGeminiModels } from './geminiModels.ts';
 
 const EVAL_TIMEOUT_MS = 25_000;
 const MAX_AUDIO_BASE64_LENGTH = 4_800_000;
@@ -154,7 +144,7 @@ interface ParsedGoogleError {
   message: string;
 }
 
-function extractGoogleErrorDetails(err: unknown): ParsedGoogleError {
+export function extractGoogleErrorDetails(err: unknown): ParsedGoogleError {
   const obj = err as { status?: unknown; statusCode?: unknown; code?: unknown; message?: unknown } | null;
   let httpStatus: number | null =
     typeof obj?.status === 'number' && obj.status >= 400 && obj.status < 600
@@ -216,37 +206,6 @@ function extractGoogleErrorDetails(err: unknown): ParsedGoogleError {
   };
 }
 
-function isBadRequest400Error(err: unknown): boolean {
-  const details = extractGoogleErrorDetails(err);
-  const lower = details.message.toLowerCase();
-  return (
-    details.httpStatus === 400 ||
-    details.apiStatus === 'INVALID_ARGUMENT' ||
-    lower.includes('invalid_argument')
-  );
-}
-
-function isRetryableModelFallbackError(err: unknown): boolean {
-  const details = extractGoogleErrorDetails(err);
-  const lower = details.message.toLowerCase();
-  return (
-    details.httpStatus === 503 ||
-    details.httpStatus === 429 ||
-    details.httpStatus === 404 ||
-    details.apiStatus === 'UNAVAILABLE' ||
-    details.apiStatus === 'RESOURCE_EXHAUSTED' ||
-    details.apiStatus === 'NOT_FOUND' ||
-    lower.includes('503') ||
-    lower.includes('unavailable') ||
-    lower.includes('overloaded') ||
-    lower.includes('high demand') ||
-    lower.includes('429') ||
-    lower.includes('resource_exhausted') ||
-    lower.includes('model_not_found') ||
-    lower.includes('not found') ||
-    lower.includes('model_timeout')
-  );
-}
 
 function normalizeWordStatus(raw: unknown): WordScoreStatus {
   const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
@@ -640,7 +599,7 @@ export async function evaluatePronunciationAudio(
 
   const userPrompt = `Target US English sentence to evaluate against:\n"${targetText}"`;
 
-  const callModel = async (modelName: string, useMinimalThinking: boolean) =>
+  const { data: response, usedModel } = await runWithFixedGeminiModels((modelName) =>
     withTimeout(
       ai.models.generateContent({
         model: modelName,
@@ -660,59 +619,17 @@ export async function evaluatePronunciationAudio(
         config: {
           systemInstruction,
           maxOutputTokens: 1200,
-          ...(useMinimalThinking
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
-            : {}),
           responseMimeType: 'application/json',
           responseSchema,
         },
       }),
       EVAL_TIMEOUT_MS,
       `pronunciation:${modelName}`,
-    );
+    ),
+  );
 
-  let responseText = '';
-  let selectedModel = '';
-  let lastError: unknown = null;
-
-  for (const modelName of AUDIO_EVAL_MODELS) {
-    try {
-      let response;
-      try {
-        response = await callModel(modelName, true);
-      } catch (thinkingErr) {
-        if (isBadRequest400Error(thinkingErr)) {
-          console.warn(
-            `[Gemini Pronunciation] Model "${modelName}" returned 400 with thinkingConfig (mime=${mimeType}), retrying cleanly without thinkingConfig...`,
-          );
-          response = await callModel(modelName, false);
-        } else {
-          throw thinkingErr;
-        }
-      }
-
-      responseText = (response.text ?? '').trim();
-      selectedModel = modelName;
-      lastError = null;
-      break;
-    } catch (err) {
-      lastError = err;
-      const errDetails = extractGoogleErrorDetails(err);
-      console.error(
-        `[Gemini Pronunciation] Model "${modelName}" error (keySource=${resolvedKey.source}, mime=${mimeType}, b64Len=${rawBase64.length}, status=${errDetails.httpStatus ?? 'unknown'}):`,
-        errDetails.message,
-      );
-      if (isRetryableModelFallbackError(err)) {
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        continue;
-      }
-      throw err;
-    }
-  }
-
-  if (lastError) {
-    throw lastError;
-  }
+  const responseText = (response.text ?? '').trim();
+  const selectedModel = usedModel;
 
   if (!responseText) {
     throw new PronunciationServerError(
@@ -826,39 +743,25 @@ export async function askSpeakingCoach(
     },
   ];
 
-  let responseText = '';
-  let selectedModel = '';
-  let lastErr: unknown = null;
 
-  for (const modelName of COACH_TEXT_MODELS) {
-    try {
-      const response = await withTimeout(
-        ai.models.generateContent({
-          model: modelName,
-          contents,
-          config: {
-            systemInstruction,
-            maxOutputTokens: 800,
-          },
-        }),
-        20_000,
-        `coach:${modelName}`,
-      );
-      responseText = (response.text ?? '').trim();
-      selectedModel = modelName;
-      lastErr = null;
-      break;
-    } catch (err) {
-      lastErr = err;
-      if (isRetryableModelFallbackError(err)) {
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        continue;
-      }
-      throw err;
-    }
-  }
+  const { data: response, usedModel } = await runWithFixedGeminiModels((modelName) =>
+    withTimeout(
+      ai.models.generateContent({
+        model: modelName,
+        contents,
+        config: {
+          systemInstruction,
+          maxOutputTokens: 800,
+        },
+      }),
+      20_000,
+      `coach:${modelName}`,
+    ),
+  );
 
-  if (lastErr) throw lastErr;
+  const responseText = (response.text ?? '').trim();
+  const selectedModel = usedModel;
+
   if (!responseText) {
     throw new PronunciationServerError(502, 'NETWORK_ERROR', 'AI Coach không phản hồi.');
   }

@@ -113,6 +113,7 @@ export function SpeakingStudio({
   };
 
   const handleChipClick = (chip: WordScoreChip, chipKey: string) => {
+    if (window.getSelection()?.toString().trim()) return;
     if (chip.note) {
       setSelectedChipNote({ word: chip.word, note: chip.note });
     } else {

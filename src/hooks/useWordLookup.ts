@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dictionaryCache } from '../services/dictionaryCache';
 import { lookupWordInContext } from '../services/geminiDictionary';
+import { lookupPhraseWithCache, PhraseLookupResult, PhraseLookupError } from '../services/phraseLookupService';
 import {
   AudioPlaybackPhase,
   playUsWord,
@@ -28,11 +29,13 @@ interface UseWordLookupOptions {
 export interface UseWordLookupReturn {
   selectedWord: SelectedWordInfo | null;
   result: WordLookupResult | null;
+  phraseResult: PhraseLookupResult | null;
   isLoading: boolean;
   error: DictionaryLookupError | null;
   audioStatus: AudioPlaybackPhase;
   isSaved: boolean;
   selectWord: (word: SelectedWordInfo | null) => void;
+  selectPhrase: (phrase: string, contextSentence: string) => void;
   closeLookup: () => void;
   retryLookup: () => void;
   playUs: () => Promise<void>;
@@ -49,6 +52,7 @@ export function useWordLookup({
 }: UseWordLookupOptions): UseWordLookupReturn {
   const [selectedWord, setSelectedWord] = useState<SelectedWordInfo | null>(null);
   const [result, setResult] = useState<WordLookupResult | null>(null);
+  const [phraseResult, setPhraseResult] = useState<PhraseLookupResult | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<DictionaryLookupError | null>(null);
   const [audioStatus, setAudioStatus] = useState<AudioPlaybackPhase>('idle');
@@ -82,6 +86,7 @@ export function useWordLookup({
       requestSeqRef.current = seq;
 
       setError(null);
+      setPhraseResult(null);
 
       // Tier 1 RAM synchronous fast path (0ms)
       if (!bypassCache) {
@@ -125,11 +130,68 @@ export function useWordLookup({
     [checkSaved],
   );
 
+  const selectPhrase = useCallback(
+    async (phrase: string, contextSentence: string) => {
+      onBeforeOpen?.();
+      stopWordPronunciation();
+
+      const wordInfo: SelectedWordInfo = {
+        segmentId: 'global-selection',
+        wordIndex: 0,
+        text: phrase,
+        cleanWord: phrase,
+        contextSentence,
+      };
+
+      setSelectedWord(wordInfo);
+      setResult(null);
+      setPhraseResult(null);
+      setError(null);
+      setIsLoading(true);
+
+      const isSavedNow = checkSaved(phrase, contextSentence);
+      setIsSaved(isSavedNow);
+
+      const seq = requestSeqRef.current + 1;
+      requestSeqRef.current = seq;
+
+      try {
+        const data = await lookupPhraseWithCache(phrase, contextSentence);
+        if (requestSeqRef.current !== seq) return;
+        setPhraseResult(data);
+        setIsSaved(checkSaved(data.phrase, contextSentence));
+      } catch (err: unknown) {
+        if (requestSeqRef.current !== seq) return;
+        if (err instanceof PhraseLookupError) {
+          setError(
+            new DictionaryLookupError(
+              err.code as any,
+              err.message,
+            ),
+          );
+        } else {
+          setError(
+            new DictionaryLookupError(
+              'NETWORK_ERROR',
+              err instanceof Error ? err.message : 'Không thể tra cụm từ lúc này.',
+            ),
+          );
+        }
+      } finally {
+        if (requestSeqRef.current === seq) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [onBeforeOpen, checkSaved],
+  );
+
   const closeLookup = useCallback(() => {
     requestSeqRef.current += 1;
     stopWordPronunciation();
     setSelectedWord(null);
     setResult(null);
+    setPhraseResult(null);
     setError(null);
     setIsLoading(false);
   }, []);
@@ -141,29 +203,95 @@ export function useWordLookup({
         return;
       }
 
-      // Auto-pause media playback immediately when tapping any word
+      const trimmed = word.cleanWord.trim();
+      const wordsCount = trimmed.split(/\s+/).filter(Boolean).length;
+
+      if (wordsCount >= 2) {
+        void selectPhrase(trimmed, word.contextSentence);
+        return;
+      }
+
       onBeforeOpen?.();
       stopWordPronunciation();
+      setPhraseResult(null);
       setSelectedWord(word);
       setIsSaved(checkSaved(word.cleanWord, word.contextSentence));
       void executeLookup(word, false);
     },
-    [closeLookup, executeLookup, onBeforeOpen, checkSaved],
+    [closeLookup, executeLookup, onBeforeOpen, checkSaved, selectPhrase],
   );
 
   const retryLookup = useCallback(() => {
     if (!selectedWord) return;
-    void executeLookup(selectedWord, true);
-  }, [selectedWord, executeLookup]);
+    const trimmed = selectedWord.cleanWord.trim();
+    const wordsCount = trimmed.split(/\s+/).filter(Boolean).length;
+    if (wordsCount >= 2) {
+      void selectPhrase(trimmed, selectedWord.contextSentence);
+    } else {
+      void executeLookup(selectedWord, true);
+    }
+  }, [selectedWord, executeLookup, selectPhrase]);
 
   const playUs = useCallback(async () => {
     if (!selectedWord) return;
+    if (phraseResult) {
+      const textToSpeak = phraseResult.phrase;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(textToSpeak);
+        utterance.lang = 'en-US';
+        utterance.rate = 0.95;
+        window.speechSynthesis.speak(utterance);
+      } else {
+        await playUsWord(textToSpeak, LOOKUP_AUDIO_KEY);
+      }
+      return;
+    }
     const spokenWord = result?.word || selectedWord.cleanWord;
     await playUsWord(spokenWord, LOOKUP_AUDIO_KEY);
-  }, [selectedWord, result]);
+  }, [selectedWord, result, phraseResult]);
 
   const toggleSaveWord = useCallback(() => {
-    if (!selectedWord || !result) return;
+    if (!selectedWord) return;
+
+    if (phraseResult) {
+      if (onToggleVocabCard) {
+        const mappedResult: WordLookupResult = {
+          word: phraseResult.phrase,
+          ipa: `[${phraseResult.category}]`,
+          partOfSpeech: phraseResult.category,
+          contextualMeaning: phraseResult.meaningVi,
+          example: `${phraseResult.exampleEn} (${phraseResult.exampleVi})`,
+          isMedicalTerm: false,
+          category: 'phrase',
+          domainLabel: phraseResult.category,
+        };
+        void onToggleVocabCard(mappedResult, selectedWord.contextSentence, '').then((nowSaved) => {
+          setIsSaved(nowSaved);
+        });
+        return;
+      }
+
+      const nowSaved = storageService.toggleSavedVocab({
+        word: phraseResult.phrase,
+        ipa: `[${phraseResult.category}]`,
+        partOfSpeech: phraseResult.category,
+        contextualMeaning: phraseResult.meaningVi,
+        example: `${phraseResult.exampleEn} (${phraseResult.exampleVi})`,
+        contextSentence: selectedWord.contextSentence,
+        isMedicalTerm: false,
+        savedAt: Date.now(),
+      });
+      setIsSaved(nowSaved);
+      onNotify(
+        nowSaved
+          ? `Đã lưu cụm từ "${phraseResult.phrase}" vào danh sách ôn tập.`
+          : `Đã bỏ lưu cụm từ "${phraseResult.phrase}".`,
+      );
+      return;
+    }
+
+    if (!result) return;
 
     if (onToggleVocabCard) {
       void onToggleVocabCard(result, selectedWord.contextSentence, selectedWord.ipa || '').then(
@@ -191,16 +319,18 @@ export function useWordLookup({
         ? `Đã lưu từ "${result.word}" vào danh sách ôn tập.`
         : `Đã bỏ lưu từ "${result.word}".`,
     );
-  }, [selectedWord, result, onToggleVocabCard, onNotify]);
+  }, [selectedWord, result, phraseResult, onToggleVocabCard, onNotify]);
 
   return {
     selectedWord,
     result,
+    phraseResult,
     isLoading,
     error,
     audioStatus,
     isSaved,
     selectWord,
+    selectPhrase,
     closeLookup,
     retryLookup,
     playUs,
