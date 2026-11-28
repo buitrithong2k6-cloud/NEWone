@@ -29,6 +29,7 @@ interface MobileWorkspaceProps {
   onPrevSegment: () => void;
   onNextSegment: () => void;
   onOpenApiKeyModal: () => void;
+  onPauseMedia?: () => void;
 }
 
 export function MobileWorkspace({
@@ -50,6 +51,7 @@ export function MobileWorkspace({
   onPrevSegment,
   onNextSegment,
   onOpenApiKeyModal,
+  onPauseMedia,
 }: MobileWorkspaceProps) {
   const activeRecord = practice.practiceMap[String(activeSegment.id)];
 
@@ -84,6 +86,7 @@ export function MobileWorkspace({
             onPrevSegment={onPrevSegment}
             onNextSegment={onNextSegment}
             onOpenApiKeyModal={onOpenApiKeyModal}
+            onPauseMedia={onPauseMedia}
           />
         </div>
       ) : (

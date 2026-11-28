@@ -1,14 +1,15 @@
 import 'dotenv/config';
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { ThinkingLevel, Type, type Schema } from '@google/genai';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import {
   askSpeakingCoach,
   classifyPronunciationEvalError,
   evaluatePronunciationAudio,
+  sanitizeEvaluationApiKey,
 } from './server/pronunciationEvaluator.ts';
 import {
   checkSyncRateLimit,
@@ -22,7 +23,12 @@ import {
   evaluateWritingSegment,
   generateWritingLesson,
 } from './server/writingEngine.ts';
-import { runWithFixedGeminiModels } from './server/geminiModels.ts';
+import {
+  createGeminiClient,
+  isThinkingConfigParamError,
+  runWithFixedGeminiModels,
+  withTimeout,
+} from './server/geminiModels.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,32 +57,73 @@ interface RawDictionaryPayload {
 
 const PER_MODEL_TIMEOUT_MS = 15_000;
 
-function isThinkingConfigParamError(err: unknown): boolean {
-  const rawMessage = err instanceof Error ? err.message : String(err);
-  const lower = rawMessage.toLowerCase();
-  return (
-    (lower.includes('400') || lower.includes('invalid_argument')) &&
-    (lower.includes('thinking') || lower.includes('budget') || lower.includes('level'))
-  );
-}
+async function runStructuredGeminiJson<T>(options: {
+  apiKey: string;
+  systemInstruction: string;
+  prompt: string;
+  responseSchema: Schema;
+  maxOutputTokens: number;
+  timeoutMs: number;
+  emptyError: string;
+  parseError: string;
+  res: Response;
+  startedAt: number;
+}): Promise<T | null> {
+  const ai = createGeminiClient(options.apiKey);
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`MODEL_TIMEOUT: ${label} exceeded ${timeoutMs}ms`));
-    }, timeoutMs);
-
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
+  const callModel = async (modelName: string, disableThinking: boolean) =>
+    withTimeout(
+      ai.models.generateContent({
+        model: modelName,
+        contents: options.prompt,
+        config: {
+          systemInstruction: options.systemInstruction,
+          maxOutputTokens: options.maxOutputTokens,
+          ...(disableThinking
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+            : {}),
+          responseMimeType: 'application/json',
+          responseSchema: options.responseSchema,
+        },
+      }),
+      options.timeoutMs,
+      modelName,
     );
+
+  const { data: response, usedModel } = await runWithFixedGeminiModels(async (modelName) => {
+    try {
+      return await callModel(modelName, true);
+    } catch (thinkingErr) {
+      if (isThinkingConfigParamError(thinkingErr)) {
+        return await callModel(modelName, false);
+      }
+      throw thinkingErr;
+    }
   });
+
+  if (usedModel) {
+    options.res.setHeader('x-gemini-model', usedModel);
+    options.res.setHeader('x-gemini-latency-ms', String(Date.now() - options.startedAt));
+  }
+
+  const rawText = (response.text ?? '').trim();
+  if (!rawText) {
+    options.res.status(502).json({
+      code: 'NETWORK_ERROR',
+      error: options.emptyError,
+    });
+    return null;
+  }
+
+  try {
+    return JSON.parse(rawText) as T;
+  } catch {
+    options.res.status(502).json({
+      code: 'NETWORK_ERROR',
+      error: options.parseError,
+    });
+    return null;
+  }
 }
 
 function classifyGeminiError(err: unknown, modelName?: string): { status: number; code: string; error: string } {
@@ -91,8 +138,7 @@ function classifyGeminiError(err: unknown, modelName?: string): { status: number
     lower.includes('invalid api key') ||
     lower.includes('permission_denied') ||
     lower.includes('unauthenticated') ||
-    lower.includes('401') ||
-    lower.includes('403')
+    /\b(401|403)\b/.test(lower)
   ) {
     status = 401;
     code = 'INVALID_KEY';
@@ -128,22 +174,12 @@ function classifyGeminiError(err: unknown, modelName?: string): { status: number
 }
 
 function resolveApiKey(req: Request, bodyApiKey?: unknown): string {
-  const headerKey = req.header('x-gemini-api-key')?.trim() ?? '';
-  if (headerKey.length > 0 && headerKey !== 'MY_GEMINI_API_KEY') {
-    return headerKey;
-  }
-
-  const fromBody = typeof bodyApiKey === 'string' ? bodyApiKey.trim() : '';
-  if (fromBody.length > 0 && fromBody !== 'MY_GEMINI_API_KEY') {
-    return fromBody;
-  }
-
-  const envKey = process.env.GEMINI_API_KEY?.trim() ?? '';
-  if (envKey.length > 0 && envKey !== 'MY_GEMINI_API_KEY') {
-    return envKey;
-  }
-
-  return '';
+  const headerKey = req.header('x-gemini-api-key');
+  const candidate =
+    typeof headerKey === 'string' && headerKey.trim().length > 0
+      ? headerKey
+      : bodyApiKey;
+  return sanitizeEvaluationApiKey(candidate).key;
 }
 
 const app = express();
@@ -152,7 +188,11 @@ app.use(express.json({ limit: '5mb' }));
 app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
   try {
     const startedAt = Date.now();
-    const body = req.body as { word?: unknown; contextSentence?: unknown; apiKey?: unknown };
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      word?: unknown;
+      contextSentence?: unknown;
+      apiKey?: unknown;
+    };
     const word = typeof body.word === 'string' ? body.word.trim().slice(0, 80) : '';
     const contextSentence =
       typeof body.contextSentence === 'string' ? body.contextSentence.trim().slice(0, 1000) : '';
@@ -174,15 +214,6 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
       });
       return;
     }
-
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
 
     const systemInstruction = [
       'English-Vietnamese dictionary & medical etymology tutor. Input may be a single word, phrasal verb/prepositional phrase, or specialized term. Return concise JSON:',
@@ -233,63 +264,19 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
       ],
     };
 
-    const callModel = async (modelName: string, disableThinking: boolean) =>
-      withTimeout(
-        ai.models.generateContent({
-          model: modelName,
-          contents: prompt,
-          config: {
-            systemInstruction,
-            maxOutputTokens: 480,
-            ...(disableThinking
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
-              : {}),
-            responseMimeType: 'application/json',
-            responseSchema,
-          },
-        }),
-        PER_MODEL_TIMEOUT_MS,
-        modelName,
-      );
-
-    const { data: response, usedModel } = await runWithFixedGeminiModels(async (modelName) => {
-      try {
-        return await callModel(modelName, true);
-      } catch (thinkingErr) {
-        if (isThinkingConfigParamError(thinkingErr)) {
-          return await callModel(modelName, false);
-        }
-        throw thinkingErr;
-      }
+    const parsed = await runStructuredGeminiJson<RawDictionaryPayload>({
+      apiKey,
+      systemInstruction,
+      prompt,
+      responseSchema,
+      maxOutputTokens: 480,
+      timeoutMs: PER_MODEL_TIMEOUT_MS,
+      emptyError: 'AI không trả về dữ liệu tra từ. Vui lòng thử lại.',
+      parseError: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.',
+      res,
+      startedAt,
     });
-
-    const responseText = (response.text ?? '').trim();
-    const selectedModel = usedModel;
-
-    if (selectedModel) {
-      res.setHeader('x-gemini-model', selectedModel);
-      res.setHeader('x-gemini-latency-ms', String(Date.now() - startedAt));
-    }
-
-    const rawText = responseText;
-    if (!rawText) {
-      res.status(502).json({
-        code: 'NETWORK_ERROR',
-        error: 'AI không trả về dữ liệu tra từ. Vui lòng thử lại.',
-      });
-      return;
-    }
-
-    let parsed: RawDictionaryPayload;
-    try {
-      parsed = JSON.parse(rawText) as RawDictionaryPayload;
-    } catch {
-      res.status(502).json({
-        code: 'NETWORK_ERROR',
-        error: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.',
-      });
-      return;
-    }
+    if (!parsed) return;
 
     const isMedicalTerm = parsed.isMedicalTerm === true;
     const rawMedical = parsed.medicalBreakdown;
@@ -398,7 +385,11 @@ interface RawVocabGeneratePayload {
 app.post('/api/vocab/generate', async (req: Request, res: Response) => {
   try {
     const startedAt = Date.now();
-    const body = req.body as { rawInput?: unknown; exampleLevel?: unknown; apiKey?: unknown };
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      rawInput?: unknown;
+      exampleLevel?: unknown;
+      apiKey?: unknown;
+    };
     const rawInput =
       typeof body.rawInput === 'string' ? body.rawInput.trim().slice(0, 4500) : '';
     const exampleLevel =
@@ -423,15 +414,6 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
       });
       return;
     }
-
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
 
     const exampleLevelInstruction =
       exampleLevel === 'basic'
@@ -516,62 +498,19 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
       required: ['items'],
     };
 
-    const callModel = async (modelName: string, disableThinking: boolean) =>
-      withTimeout(
-        ai.models.generateContent({
-          model: modelName,
-          contents: `Input (${exampleLevel}):\n${rawInput}`,
-          config: {
-            systemInstruction,
-            maxOutputTokens: 2500,
-            ...(disableThinking
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
-              : {}),
-            responseMimeType: 'application/json',
-            responseSchema,
-          },
-        }),
-        VOCAB_GENERATE_TIMEOUT_MS,
-        modelName,
-      );
-
-    const { data: response, usedModel } = await runWithFixedGeminiModels(async (modelName) => {
-      try {
-        return await callModel(modelName, true);
-      } catch (thinkingErr) {
-        if (isThinkingConfigParamError(thinkingErr)) {
-          return await callModel(modelName, false);
-        }
-        throw thinkingErr;
-      }
+    const parsed = await runStructuredGeminiJson<RawVocabGeneratePayload>({
+      apiKey,
+      systemInstruction,
+      prompt: `Input (${exampleLevel}):\n${rawInput}`,
+      responseSchema,
+      maxOutputTokens: 2500,
+      timeoutMs: VOCAB_GENERATE_TIMEOUT_MS,
+      emptyError: 'AI không trả về danh sách từ vựng. Vui lòng thử lại.',
+      parseError: 'Dữ liệu JSON từ AI bị cắt hoặc không hợp lệ. Hãy rút gọn văn bản và thử lại.',
+      res,
+      startedAt,
     });
-
-    const responseText = (response.text ?? '').trim();
-    const selectedModel = usedModel;
-
-    if (selectedModel) {
-      res.setHeader('x-gemini-model', selectedModel);
-      res.setHeader('x-gemini-latency-ms', String(Date.now() - startedAt));
-    }
-
-    if (!responseText) {
-      res.status(502).json({
-        code: 'NETWORK_ERROR',
-        error: 'AI không trả về danh sách từ vựng. Vui lòng thử lại.',
-      });
-      return;
-    }
-
-    let parsed: RawVocabGeneratePayload;
-    try {
-      parsed = JSON.parse(responseText) as RawVocabGeneratePayload;
-    } catch {
-      res.status(502).json({
-        code: 'NETWORK_ERROR',
-        error: 'Dữ liệu JSON từ AI bị cắt hoặc không hợp lệ. Hãy rút gọn văn bản và thử lại.',
-      });
-      return;
-    }
+    if (!parsed) return;
 
     const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
     const sanitizedItems = rawItems
@@ -693,7 +632,11 @@ interface RawPhraseLookupPayload {
 app.post('/api/vocab/lookup-phrase', async (req: Request, res: Response) => {
   try {
     const startedAt = Date.now();
-    const body = req.body as { phrase?: unknown; contextSentence?: unknown; apiKey?: unknown };
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      phrase?: unknown;
+      contextSentence?: unknown;
+      apiKey?: unknown;
+    };
     const phrase = typeof body.phrase === 'string' ? body.phrase.trim() : '';
     const contextSentence =
       typeof body.contextSentence === 'string' ? body.contextSentence.trim().slice(0, 1000) : '';
@@ -714,15 +657,6 @@ app.post('/api/vocab/lookup-phrase', async (req: Request, res: Response) => {
       });
       return;
     }
-
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
 
     const systemInstruction = [
       'You are an expert English phrase and collocation lexicographer for English learners.',
@@ -752,62 +686,19 @@ app.post('/api/vocab/lookup-phrase', async (req: Request, res: Response) => {
       required: ['phrase', 'category', 'meaningVi', 'explanationVi', 'exampleEn', 'exampleVi'],
     };
 
-    const callModel = async (modelName: string, disableThinking: boolean) =>
-      withTimeout(
-        ai.models.generateContent({
-          model: modelName,
-          contents: prompt,
-          config: {
-            systemInstruction,
-            maxOutputTokens: 500,
-            ...(disableThinking
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
-              : {}),
-            responseMimeType: 'application/json',
-            responseSchema,
-          },
-        }),
-        PER_MODEL_TIMEOUT_MS,
-        modelName,
-      );
-
-    const { data: response, usedModel } = await runWithFixedGeminiModels(async (modelName) => {
-      try {
-        return await callModel(modelName, true);
-      } catch (thinkingErr) {
-        if (isThinkingConfigParamError(thinkingErr)) {
-          return await callModel(modelName, false);
-        }
-        throw thinkingErr;
-      }
+    const parsed = await runStructuredGeminiJson<RawPhraseLookupPayload>({
+      apiKey,
+      systemInstruction,
+      prompt,
+      responseSchema,
+      maxOutputTokens: 500,
+      timeoutMs: PER_MODEL_TIMEOUT_MS,
+      emptyError: 'AI không trả về dữ liệu tra cụm từ. Vui lòng thử lại.',
+      parseError: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.',
+      res,
+      startedAt,
     });
-
-    const responseText = (response.text ?? '').trim();
-    const selectedModel = usedModel;
-
-    if (selectedModel) {
-      res.setHeader('x-gemini-model', selectedModel);
-      res.setHeader('x-gemini-latency-ms', String(Date.now() - startedAt));
-    }
-
-    if (!responseText) {
-      res.status(502).json({
-        code: 'NETWORK_ERROR',
-        error: 'AI không trả về dữ liệu tra cụm từ. Vui lòng thử lại.',
-      });
-      return;
-    }
-
-    let parsed: RawPhraseLookupPayload;
-    try {
-      parsed = JSON.parse(responseText) as RawPhraseLookupPayload;
-    } catch {
-      res.status(502).json({
-        code: 'NETWORK_ERROR',
-        error: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.',
-      });
-      return;
-    }
+    if (!parsed) return;
 
     const resolvedPhrase =
       typeof parsed.phrase === 'string' && parsed.phrase.trim() ? parsed.phrase.trim() : phrase;
@@ -1460,6 +1351,59 @@ app.post('/api/sync/pull', (req: Request, res: Response) => {
       error: 'Không thể tải gói đồng bộ lúc này. Vui lòng thử lại.',
     });
   }
+});
+
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({
+    code: 'NOT_FOUND',
+    error: 'API endpoint không tồn tại.',
+  });
+});
+
+interface ExpressBodyError {
+  type?: string;
+  status?: number;
+  statusCode?: number;
+  message?: string;
+}
+
+app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+
+  const errObj = (err && typeof err === 'object' ? err : {}) as ExpressBodyError;
+  if (errObj.type === 'entity.too.large' || errObj.status === 413 || errObj.statusCode === 413) {
+    res.status(413).json({
+      code: 'PAYLOAD_TOO_LARGE',
+      error: 'Dữ liệu gửi lên vượt quá giới hạn cho phép (5 MB).',
+    });
+    return;
+  }
+
+  if (
+    errObj.type === 'entity.parse.failed' ||
+    (err instanceof SyntaxError && (errObj.status === 400 || errObj.statusCode === 400))
+  ) {
+    res.status(400).json({
+      code: 'BAD_REQUEST',
+      error: 'Dữ liệu JSON gửi lên không đúng định dạng.',
+    });
+    return;
+  }
+
+  if (req.path.startsWith('/api')) {
+    const reason = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
+    console.error(`[API Error] ${req.method} ${req.path}:`, reason);
+    res.status(500).json({
+      code: 'INTERNAL_ERROR',
+      error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại.',
+    });
+    return;
+  }
+
+  next(err);
 });
 
 async function startServer() {

@@ -151,8 +151,8 @@ export function MediaTransportBar({
     <div
       className={
         isMobile
-          ? 'min-h-[64px] px-3 py-2 flex items-center gap-3'
-          : 'px-3.5 py-3 bg-[#13161C] border-b border-[#262A34] flex items-center gap-3'
+          ? 'min-h-[64px] px-3 py-2 flex items-center gap-3 select-none'
+          : 'px-4 py-3 bg-surface border-b border-hairline flex items-center gap-3 select-none'
       }
     >
       <button
@@ -161,7 +161,7 @@ export function MediaTransportBar({
         aria-label={isPlaying ? 'Tạm dừng' : 'Phát câu hiện tại'}
         className={`${
           isMobile ? 'w-11 h-11' : 'w-10 h-10'
-        } rounded-full bg-[#6366F1] hover:bg-[#5457E5] active:scale-[0.96] text-white flex items-center justify-center shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1]`}
+        } rounded-full bg-cta hover:bg-cta-hover active:scale-[0.96] text-cta-fg flex items-center justify-center shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-sm`}
       >
         {isPlaying ? (
           <Pause className="w-4 h-4 fill-current" />
@@ -171,12 +171,12 @@ export function MediaTransportBar({
       </button>
 
       <div className="flex-1 min-w-0 space-y-1.5">
-        <div className="flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
           <span className="font-mono tabular-nums">
-            <strong className="text-[#F1F5F9] font-medium">{formatClock(clampedTime)}</strong> /{' '}
+            <strong className="text-ink font-semibold">{formatClock(clampedTime)}</strong> /{' '}
             {formatClock(safeDuration)}
           </span>
-          <span className="font-mono tabular-nums text-[#818CF8] whitespace-nowrap">
+          <span className="font-mono tabular-nums text-accent font-semibold whitespace-nowrap">
             {isMobile
               ? `#${activeSegmentIndex}/${totalSegments} · ${speedText}`
               : `Câu #${activeSegmentIndex} · ${speedText}`}
@@ -192,7 +192,7 @@ export function MediaTransportBar({
           disabled={safeDuration <= 0}
           onChange={(e) => onSeekToTime(Number(e.target.value))}
           aria-label="Tua thời gian phát"
-          className="w-full h-1.5 rounded-full appearance-none bg-[#262A34] accent-[#6366F1] cursor-pointer disabled:opacity-40"
+          className="w-full h-1.5 rounded-full appearance-none bg-surface-inset accent-accent cursor-pointer disabled:opacity-40"
         />
       </div>
 
@@ -202,8 +202,8 @@ export function MediaTransportBar({
           onClick={onToggleMute}
           aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
           className={`${
-            isMobile ? 'w-10 h-10 rounded-xl' : 'w-9 h-9 rounded-lg'
-          } flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#262A34]/70 shrink-0 transition-colors cursor-pointer`}
+            isMobile ? 'w-10 h-10 rounded-xl' : 'w-9 h-9 rounded-xl'
+          } flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset shrink-0 transition-colors cursor-pointer shadow-xs`}
         >
           {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
         </button>

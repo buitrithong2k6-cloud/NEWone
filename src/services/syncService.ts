@@ -1,12 +1,17 @@
 import type { SentencePracticeRecord } from '../types/pronunciation';
 import type { VocabCard } from '../types/vocab';
 import type { WritingLesson } from '../types/writing';
+import { isRecord } from './idbUtils';
 import {
   getAllPracticeRecords,
   mergePracticeRecordsFromSync,
 } from './pronunciationEvalService';
 import { getAllVocabCards, mergeVocabCardsFromSync } from './vocabStorage';
-import { bulkUpsertWritingLessons, getAllWritingLessons } from './writingStorage';
+import {
+  bulkUpsertWritingLessons,
+  getAllWritingLessons,
+  isValidWritingLesson,
+} from './writingStorage';
 
 const SYNC_PIN_STORAGE_KEY = 'english_studio_sync_pin_v1';
 const SYNC_REQUEST_TIMEOUT_MS = 15_000;
@@ -115,10 +120,6 @@ async function buildCleanSyncPayload(): Promise<SyncBackupPayload> {
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function validateBackupPayload(raw: unknown): {
   vocabCards: VocabCard[];
   practiceRecords: SentencePracticeRecord[];
@@ -156,51 +157,49 @@ function validateBackupPayload(raw: unknown): {
       typeof item.lessonId === 'string' &&
       item.lessonId.trim().length > 0 &&
       (typeof item.sentenceId === 'string' || typeof item.sentenceId === 'number') &&
-      isRecord(item.lastResult),
+      isRecord(item.lastResult) &&
+      typeof item.lastResult.accuracyPercent === 'number' &&
+      Number.isFinite(item.lastResult.accuracyPercent) &&
+      Array.isArray(item.lastResult.wordChips) &&
+      Array.isArray(item.lastResult.feedbackItems),
   );
 
   const writingLessons = Array.isArray(raw.writingLessons)
-    ? raw.writingLessons.filter(
-        (item): item is WritingLesson =>
-          isRecord(item) &&
-          typeof item.id === 'string' &&
-          item.id.trim().length > 0 &&
-          typeof item.title === 'string' &&
-          Array.isArray(item.segments) &&
-          item.segments.length === 3,
-      )
+    ? raw.writingLessons.filter(isValidWritingLesson)
     : [];
 
   return { vocabCards, practiceRecords, writingLessons };
 }
 
-async function mergeWritingLessonsFromSync(
-  incoming: WritingLesson[],
-): Promise<{ added: number; updated: number }> {
-  if (incoming.length === 0) return { added: 0, updated: 0 };
-  const existing = await getAllWritingLessons();
-  const existingMap = new Map(existing.map((item) => [item.id, item]));
+async function executeMergeSummary(
+  vocabCards: VocabCard[],
+  practiceRecords: SentencePracticeRecord[],
+  writingLessons: WritingLesson[],
+): Promise<SyncMergeSummary> {
+  try {
+    const [vocabMerge, practiceMerge, writingMerge] = await Promise.all([
+      mergeVocabCardsFromSync(vocabCards),
+      mergePracticeRecordsFromSync(practiceRecords),
+      bulkUpsertWritingLessons(writingLessons),
+    ]);
 
-  let added = 0;
-  let updated = 0;
-  const toUpsert: WritingLesson[] = [];
-
-  for (const item of incoming) {
-    const found = existingMap.get(item.id);
-    if (!found) {
-      added += 1;
-      toUpsert.push(item);
-    } else if ((item.updatedAt ?? 0) > (found.updatedAt ?? 0)) {
-      updated += 1;
-      toUpsert.push(item);
-    }
+    return {
+      vocabAdded: vocabMerge.added,
+      vocabUpdated: vocabMerge.updated,
+      practiceAdded: practiceMerge.added,
+      practiceUpdated: practiceMerge.updated,
+      writingAdded: writingMerge.added,
+      writingUpdated: writingMerge.updated,
+      totalIncomingVocab: vocabCards.length,
+      totalIncomingPractice: practiceRecords.length,
+      totalIncomingWriting: writingLessons.length,
+    };
+  } catch {
+    throw new SyncServiceError(
+      'STORAGE_BLOCKED',
+      'Trình duyệt đang chặn lưu trữ IndexedDB (ví dụ chế độ Ẩn danh). Không thể lưu dữ liệu đồng bộ.',
+    );
   }
-
-  if (toUpsert.length > 0) {
-    await bulkUpsertWritingLessons(toUpsert);
-  }
-
-  return { added, updated };
 }
 
 async function fetchJsonWithTimeout(
@@ -315,23 +314,11 @@ export async function pullAndMergeByPin(rawPin: string): Promise<SyncMergeSummar
 
   saveSyncPin(pin);
 
-  const [vocabMerge, practiceMerge, writingMerge] = await Promise.all([
-    mergeVocabCardsFromSync(validated.vocabCards),
-    mergePracticeRecordsFromSync(validated.practiceRecords),
-    mergeWritingLessonsFromSync(validated.writingLessons),
-  ]);
-
-  return {
-    vocabAdded: vocabMerge.added,
-    vocabUpdated: vocabMerge.updated,
-    practiceAdded: practiceMerge.added,
-    practiceUpdated: practiceMerge.updated,
-    writingAdded: writingMerge.added,
-    writingUpdated: writingMerge.updated,
-    totalIncomingVocab: validated.vocabCards.length,
-    totalIncomingPractice: validated.practiceRecords.length,
-    totalIncomingWriting: validated.writingLessons.length,
-  };
+  return executeMergeSummary(
+    validated.vocabCards,
+    validated.practiceRecords,
+    validated.writingLessons,
+  );
 }
 
 export async function exportBackupJsonFile(): Promise<{
@@ -402,21 +389,9 @@ export async function importBackupJsonFile(file: File): Promise<SyncMergeSummary
 
   const validated = validateBackupPayload(parsed);
 
-  const [vocabMerge, practiceMerge, writingMerge] = await Promise.all([
-    mergeVocabCardsFromSync(validated.vocabCards),
-    mergePracticeRecordsFromSync(validated.practiceRecords),
-    mergeWritingLessonsFromSync(validated.writingLessons),
-  ]);
-
-  return {
-    vocabAdded: vocabMerge.added,
-    vocabUpdated: vocabMerge.updated,
-    practiceAdded: practiceMerge.added,
-    practiceUpdated: practiceMerge.updated,
-    writingAdded: writingMerge.added,
-    writingUpdated: writingMerge.updated,
-    totalIncomingVocab: validated.vocabCards.length,
-    totalIncomingPractice: validated.practiceRecords.length,
-    totalIncomingWriting: validated.writingLessons.length,
-  };
+  return executeMergeSummary(
+    validated.vocabCards,
+    validated.practiceRecords,
+    validated.writingLessons,
+  );
 }

@@ -1,17 +1,79 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
+:root {
+  --es-canvas: #F7F6F2;
+  --es-surface: #FFFFFF;
+  --es-surface-inset: #F1EFEA;
+  --es-border: #E5E2DC;
+  --es-ink: #111827;
+  --es-ink-muted: #4B5563;
+  --es-ink-subtle: #6B7280;
+  --es-cta-bg: #141417;
+  --es-cta-hover: #27272A;
+  --es-cta-fg: #FFFFFF;
+  --es-accent: #6366F1;
+  --es-pastel-lavender: #EDE9FE;
+  --es-pastel-lavender-fg: #5B21B6;
+  --es-pastel-peach: #FFEDD5;
+  --es-pastel-peach-fg: #C2410C;
+  --es-pastel-mint: #DCFCE7;
+  --es-pastel-mint-fg: #15803D;
+  --es-pastel-rose: #FFE4E6;
+  --es-pastel-rose-fg: #BE123C;
+  --es-scroll-thumb: #D6D3CD;
+}
+
+.dark {
+  --es-canvas: #0B0E14;
+  --es-surface: #181B22;
+  --es-surface-inset: #12151B;
+  --es-border: #262A34;
+  --es-ink: #F1F5F9;
+  --es-ink-muted: #CBD5E1;
+  --es-ink-subtle: #94A3B8;
+  --es-cta-bg: #6366F1;
+  --es-cta-hover: #5457E5;
+  --es-cta-fg: #FFFFFF;
+  --es-accent: #7C83FF;
+  --es-pastel-lavender: rgba(99, 102, 241, 0.16);
+  --es-pastel-lavender-fg: #A5B4FC;
+  --es-pastel-peach: rgba(245, 158, 11, 0.14);
+  --es-pastel-peach-fg: #FBBF24;
+  --es-pastel-mint: rgba(16, 185, 129, 0.15);
+  --es-pastel-mint-fg: #34D399;
+  --es-pastel-rose: rgba(244, 63, 94, 0.14);
+  --es-pastel-rose-fg: #FDA4AF;
+  --es-scroll-thumb: #262C3A;
+}
+
+@theme inline {
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-canvas: #0F1115;
-  --color-surface: #181B22;
-  --color-surface-inset: #12151B;
-  --color-border-hairline: #262A34;
-  --color-accent: #6366F1;
+  --color-canvas: var(--es-canvas);
+  --color-surface: var(--es-surface);
+  --color-surface-inset: var(--es-surface-inset);
+  --color-border-hairline: var(--es-border);
+  --color-ink: var(--es-ink);
+  --color-ink-muted: var(--es-ink-muted);
+  --color-ink-subtle: var(--es-ink-subtle);
+  --color-cta: var(--es-cta-bg);
+  --color-cta-hover: var(--es-cta-hover);
+  --color-cta-fg: var(--es-cta-fg);
+  --color-accent: var(--es-accent);
   --color-accent-hover: #5457E5;
   --color-correct: #10B981;
   --color-incorrect: #F43F5E;
+
+  --color-pastel-lavender: var(--es-pastel-lavender);
+  --color-pastel-lavender-fg: var(--es-pastel-lavender-fg);
+  --color-pastel-peach: var(--es-pastel-peach);
+  --color-pastel-peach-fg: var(--es-pastel-peach-fg);
+  --color-pastel-mint: var(--es-pastel-mint);
+  --color-pastel-mint-fg: var(--es-pastel-mint-fg);
+  --color-pastel-rose: var(--es-pastel-rose);
+  --color-pastel-rose-fg: var(--es-pastel-rose-fg);
 }
 
 @layer base {
@@ -19,8 +81,8 @@
   body,
   #root {
     height: 100%;
-    background-color: #0B0E14;
-    color: #F1F5F9;
+    background-color: var(--es-canvas);
+    color: var(--es-ink);
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
   }
@@ -51,12 +113,12 @@
 }
 
 .studio-scroll::-webkit-scrollbar-thumb {
-  background-color: #262C3A;
+  background-color: var(--es-scroll-thumb);
   border-radius: 9999px;
 }
 
 .studio-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: #384056;
+  background-color: var(--es-ink-subtle);
 }
 
 .no-scrollbar {

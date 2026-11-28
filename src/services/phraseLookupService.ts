@@ -1,3 +1,4 @@
+import { isRecord } from './idbUtils';
 import { resolveClientGeminiApiKey } from './storageService';
 
 export interface PhraseLookupResult {
@@ -30,9 +31,6 @@ export class PhraseLookupError extends Error {
 const phraseSessionCache = new Map<string, PhraseLookupResult>();
 const inFlightPhraseLookups = new Map<string, Promise<PhraseLookupResult>>();
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isErrorCode(value: unknown): value is PhraseLookupErrorCode {
   return (

@@ -27,6 +27,7 @@ interface ActivePracticePanelProps {
   onPrevSegment: () => void;
   onNextSegment: () => void;
   onOpenApiKeyModal: () => void;
+  onPauseMedia?: () => void;
 }
 
 export function ActivePracticePanel({
@@ -48,16 +49,20 @@ export function ActivePracticePanel({
   onPrevSegment,
   onNextSegment,
   onOpenApiKeyModal,
+  onPauseMedia,
 }: ActivePracticePanelProps) {
   const progressPct = totalSegments > 0 ? Math.round((completedCount / totalSegments) * 100) : 0;
 
   return (
     <div className="space-y-3.5">
       {/* Compact lesson progress bar synced with IndexedDB Best Score (>=75%) */}
-      <div className="rounded-xl bg-[#181B22] border border-[#262A34] px-3.5 py-2.5 space-y-2">
+      <div
+        data-no-lookup="true"
+        className="rounded-2xl bg-surface border border-hairline px-3.5 py-2.5 space-y-2 shadow-xs select-none"
+      >
         <div className="flex items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1.5 text-[#94A3B8]">
-            <span className="font-mono font-semibold text-white tabular-nums">
+          <div className="flex items-center gap-1.5 text-ink-muted">
+            <span className="font-mono font-semibold text-ink tabular-nums">
               {completedCount}/{totalSegments}
             </span>
             <span>câu đã làm</span>
@@ -65,22 +70,22 @@ export function ActivePracticePanel({
 
           <div className="flex items-center gap-1.5 whitespace-nowrap">
             <CheckCircle2
-              className={`w-3.5 h-3.5 ${averageAccuracy !== null ? 'text-[#10B981]' : 'text-[#64748B]'}`}
+              className={`w-3.5 h-3.5 ${averageAccuracy !== null ? 'text-correct' : 'text-ink-subtle'}`}
             />
             <span
               className={`font-mono font-semibold tabular-nums ${
-                averageAccuracy !== null ? 'text-[#34D399]' : 'text-[#94A3B8]'
+                averageAccuracy !== null ? 'text-pastel-mint-fg' : 'text-ink-muted'
               }`}
             >
               {averageAccuracy !== null ? `${averageAccuracy}%` : '--%'}
             </span>
-            <span className="text-[#94A3B8]">Trung bình</span>
+            <span className="text-ink-muted">Trung bình</span>
           </div>
         </div>
 
-        <div className="h-1.5 w-full rounded-full bg-[#12151B] overflow-hidden">
+        <div className="h-1.5 w-full rounded-full bg-surface-inset overflow-hidden border border-hairline">
           <div
-            className="h-full rounded-full bg-[#10B981] transition-all duration-300"
+            className="h-full rounded-full bg-correct transition-all duration-300"
             style={{ width: `${progressPct}%` }}
           />
         </div>
@@ -102,11 +107,11 @@ export function ActivePracticePanel({
 
       {/* Quick Prev / Next navigation row for mobile shadowing */}
       {totalSegments > 1 && (
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 select-none">
           <button
             type="button"
             onClick={onPrevSegment}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#181B22] hover:bg-[#20242E] active:scale-[0.98] border border-[#262A34] text-xs font-semibold text-[#E2E8F0] transition-all flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1]"
+            className="min-h-[44px] px-4 py-2 rounded-2xl bg-surface hover:bg-surface-inset active:scale-[0.98] border border-hairline text-xs font-semibold text-ink transition-all flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-xs"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Trước</span>
@@ -115,7 +120,7 @@ export function ActivePracticePanel({
           <button
             type="button"
             onClick={onNextSegment}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#181B22] hover:bg-[#20242E] active:scale-[0.98] border border-[#262A34] text-xs font-semibold text-[#E2E8F0] transition-all flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1]"
+            className="min-h-[44px] px-4 py-2 rounded-2xl bg-surface hover:bg-surface-inset active:scale-[0.98] border border-hairline text-xs font-semibold text-ink transition-all flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-xs"
           >
             <span>Sau</span>
             <ChevronRight className="w-4 h-4" />
@@ -130,6 +135,7 @@ export function ActivePracticePanel({
         record={practiceRecord}
         practice={practice}
         onOpenApiKeyModal={onOpenApiKeyModal}
+        onPauseMedia={onPauseMedia}
       />
     </div>
   );

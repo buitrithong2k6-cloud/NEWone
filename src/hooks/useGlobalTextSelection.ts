@@ -21,7 +21,11 @@ export function useGlobalTextSelection(enabled: boolean = true): GlobalSelection
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setSelectedText(null);
+      setContextSentence(null);
+      return;
+    }
 
     let timer: number | null = null;
 

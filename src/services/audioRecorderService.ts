@@ -139,6 +139,51 @@ export function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+async function measureBlobPeakRms(blob: Blob): Promise<number | null> {
+  const AudioCtxCtor = getAudioContextConstructor();
+  if (!AudioCtxCtor) return null;
+
+  let ctx: AudioContext | null = null;
+  try {
+    const arrayBuffer = await blob.arrayBuffer();
+    ctx = new AudioCtxCtor();
+    const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+    let peak = 0;
+    const channels = audioBuffer.numberOfChannels;
+    for (let ch = 0; ch < channels; ch += 1) {
+      const data = audioBuffer.getChannelData(ch);
+      const step = Math.max(1, Math.floor(data.length / 8000));
+      for (let i = 0; i < data.length; i += step) {
+        const sample = Math.abs(data[i]);
+        if (sample > peak) peak = sample;
+        if (peak >= SILENCE_PEAK_RMS_THRESHOLD) return peak;
+      }
+    }
+    return peak;
+  } catch {
+    return null;
+  } finally {
+    if (ctx && ctx.state !== 'closed') {
+      try {
+        await ctx.close();
+      } catch {
+        // Ignore close errors
+      }
+    }
+  }
+}
+
+function stopStreamTracks(stream: MediaStream | null): void {
+  if (!stream) return;
+  for (const track of stream.getTracks()) {
+    try {
+      track.stop();
+    } catch {
+      // Ignore track stop errors
+    }
+  }
+}
+
 export class AudioRecorderController {
   private stream: MediaStream | null = null;
   private recorder: MediaRecorder | null = null;
@@ -152,10 +197,13 @@ export class AudioRecorderController {
   private rafId: number | null = null;
   private countdownIntervalId: number | null = null;
   private autoStopTimeoutId: number | null = null;
+  private stopSafetyTimeoutId: number | null = null;
+  private startSeq = 0;
   private isCancelled = false;
   private isStopping = false;
   private callbacks: RecorderCallbacks = {};
   private stopPromise: Promise<RecordedAudioOutput> | null = null;
+  private rejectPendingStop: ((err: AudioRecorderError) => void) | null = null;
 
   get isRecording(): boolean {
     return this.recorder !== null && this.recorder.state === 'recording';
@@ -163,6 +211,7 @@ export class AudioRecorderController {
 
   async start(callbacks: RecorderCallbacks = {}): Promise<void> {
     this.dispose();
+    const mySeq = ++this.startSeq;
 
     if (
       typeof window === 'undefined' ||
@@ -195,6 +244,11 @@ export class AudioRecorderController {
       });
     } catch (err) {
       throw mapMediaDeviceError(err);
+    }
+
+    if (this.isCancelled || mySeq !== this.startSeq) {
+      stopStreamTracks(stream);
+      throw new AudioRecorderError('RECORDER_FAILED', 'Đã hủy thu âm.');
     }
 
     this.stream = stream;
@@ -299,8 +353,37 @@ export class AudioRecorderController {
 
       this.rafId = window.requestAnimationFrame(sampleFrame);
     } catch {
+      this.releaseAnalyserContext();
       // Allow recording to proceed cleanly even if WebAudio analyser fails
       this.peakRms = SILENCE_PEAK_RMS_THRESHOLD + 0.05;
+    }
+  }
+
+  private releaseAnalyserContext(): void {
+    if (this.sourceNode) {
+      try {
+        this.sourceNode.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      this.sourceNode = null;
+    }
+
+    if (this.analyserNode) {
+      try {
+        this.analyserNode.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      this.analyserNode = null;
+    }
+
+    if (this.audioContext) {
+      const ctx = this.audioContext;
+      this.audioContext = null;
+      if (ctx.state !== 'closed') {
+        void ctx.close().catch(() => {});
+      }
     }
   }
 
@@ -341,6 +424,10 @@ export class AudioRecorderController {
       window.clearTimeout(this.autoStopTimeoutId);
       this.autoStopTimeoutId = null;
     }
+    if (this.stopSafetyTimeoutId !== null) {
+      window.clearTimeout(this.stopSafetyTimeoutId);
+      this.stopSafetyTimeoutId = null;
+    }
   }
 
   /**
@@ -349,44 +436,9 @@ export class AudioRecorderController {
    */
   private releaseHardware(): void {
     this.clearTimers();
-
-    if (this.sourceNode) {
-      try {
-        this.sourceNode.disconnect();
-      } catch {
-        // Ignore disconnect errors
-      }
-      this.sourceNode = null;
-    }
-
-    if (this.analyserNode) {
-      try {
-        this.analyserNode.disconnect();
-      } catch {
-        // Ignore disconnect errors
-      }
-      this.analyserNode = null;
-    }
-
-    if (this.audioContext) {
-      const ctx = this.audioContext;
-      this.audioContext = null;
-      if (ctx.state !== 'closed') {
-        void ctx.close().catch(() => {});
-      }
-    }
-
-    if (this.stream) {
-      for (const track of this.stream.getTracks()) {
-        try {
-          track.stop();
-        } catch {
-          // Ignore track stop errors
-        }
-      }
-      this.stream = null;
-    }
-
+    this.releaseAnalyserContext();
+    stopStreamTracks(this.stream);
+    this.stream = null;
     this.recorder = null;
     this.callbacks.onLevel?.(0);
   }
@@ -409,19 +461,37 @@ export class AudioRecorderController {
     const fallbackMime = this.selectedMimeType || 'audio/mp4';
 
     this.stopPromise = new Promise<RecordedAudioOutput>((resolve, reject) => {
-      const finalize = () => {
+      let settled = false;
+      const finishReject = (err: AudioRecorderError) => {
+        if (settled) return;
+        settled = true;
+        this.rejectPendingStop = null;
+        this.stopPromise = null;
+        reject(err);
+      };
+      const finishResolve = (out: RecordedAudioOutput) => {
+        if (settled) return;
+        settled = true;
+        this.rejectPendingStop = null;
+        this.stopPromise = null;
+        resolve(out);
+      };
+
+      this.rejectPendingStop = finishReject;
+
+      const finalize = async () => {
         const mimeType = recorder.mimeType || this.chunks[0]?.type || fallbackMime;
         const blob = new Blob(this.chunks, { type: mimeType });
         this.chunks = [];
         this.releaseHardware();
 
         if (this.isCancelled) {
-          reject(new AudioRecorderError('RECORDER_FAILED', 'Đã hủy thu âm.'));
+          finishReject(new AudioRecorderError('RECORDER_FAILED', 'Đã hủy thu âm.'));
           return;
         }
 
         if (durationMs < MIN_RECORDING_MS) {
-          reject(
+          finishReject(
             new AudioRecorderError(
               'TOO_SHORT',
               'Bản thu quá ngắn (dưới 1 giây). Hãy đọc trọn câu rồi bấm Dừng.',
@@ -431,7 +501,7 @@ export class AudioRecorderController {
         }
 
         if (blob.size < 256) {
-          reject(
+          finishReject(
             new AudioRecorderError(
               'SILENT',
               'Không thu được giọng nói, hãy nói gần micro và thử lại.',
@@ -440,8 +510,27 @@ export class AudioRecorderController {
           return;
         }
 
-        if (hadAnalyser && capturedPeakRms < SILENCE_PEAK_RMS_THRESHOLD) {
-          reject(
+        let effectivePeakRms = capturedPeakRms;
+        if (!hadAnalyser) {
+          const decodedPeak = await measureBlobPeakRms(blob);
+          if (this.isCancelled) {
+            finishReject(new AudioRecorderError('RECORDER_FAILED', 'Đã hủy thu âm.'));
+            return;
+          }
+          if (decodedPeak !== null) {
+            effectivePeakRms = decodedPeak;
+            if (decodedPeak < SILENCE_PEAK_RMS_THRESHOLD) {
+              finishReject(
+                new AudioRecorderError(
+                  'SILENT',
+                  'Không thu được giọng nói, hãy nói gần micro và thử lại.',
+                ),
+              );
+              return;
+            }
+          }
+        } else if (capturedPeakRms < SILENCE_PEAK_RMS_THRESHOLD) {
+          finishReject(
             new AudioRecorderError(
               'SILENT',
               'Không thu được giọng nói, hãy nói gần micro và thử lại.',
@@ -450,19 +539,21 @@ export class AudioRecorderController {
           return;
         }
 
-        resolve({
+        finishResolve({
           blob,
           mimeType,
           durationMs,
-          peakRms: capturedPeakRms,
+          peakRms: effectivePeakRms,
         });
       };
 
-      recorder.onstop = finalize;
+      recorder.onstop = () => {
+        void finalize();
+      };
       recorder.onerror = () => {
         this.chunks = [];
         this.releaseHardware();
-        reject(
+        finishReject(
           new AudioRecorderError(
             'RECORDER_FAILED',
             'Lỗi trong quá trình đóng gói bản thu âm. Vui lòng thử lại.',
@@ -470,12 +561,23 @@ export class AudioRecorderController {
         );
       };
 
+      this.stopSafetyTimeoutId = window.setTimeout(() => {
+        this.chunks = [];
+        this.releaseHardware();
+        finishReject(
+          new AudioRecorderError(
+            'RECORDER_FAILED',
+            'Không thể hoàn tất đóng gói bản thu âm kịp thời. Vui lòng thử lại.',
+          ),
+        );
+      }, 3000);
+
       try {
         recorder.stop();
       } catch {
         this.chunks = [];
         this.releaseHardware();
-        reject(
+        finishReject(
           new AudioRecorderError(
             'RECORDER_FAILED',
             'Không thể dừng phiên thu âm. Vui lòng thử lại.',
@@ -490,6 +592,13 @@ export class AudioRecorderController {
   cancel(): void {
     this.isCancelled = true;
     this.isStopping = true;
+    this.startSeq += 1;
+
+    if (this.rejectPendingStop) {
+      const rejectStop = this.rejectPendingStop;
+      this.rejectPendingStop = null;
+      rejectStop(new AudioRecorderError('RECORDER_FAILED', 'Đã hủy thu âm.'));
+    }
     this.stopPromise = null;
 
     if (this.recorder && this.recorder.state !== 'inactive') {

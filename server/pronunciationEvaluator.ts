@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
 import {
   FEEDBACK_CRITERIA_META,
   type FeedbackCriterionKey,
@@ -9,7 +9,7 @@ import {
   type WordScoreStatus,
 } from '../src/types/pronunciation.ts';
 
-import { runWithFixedGeminiModels } from './geminiModels.ts';
+import { createGeminiClient, runWithFixedGeminiModels, withTimeout } from './geminiModels.ts';
 
 const EVAL_TIMEOUT_MS = 25_000;
 const MAX_AUDIO_BASE64_LENGTH = 4_800_000;
@@ -119,25 +119,6 @@ export function stripAudioDataUrlPrefix(raw: string): string {
   return withoutPrefix.replace(/\s+/g, '');
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`MODEL_TIMEOUT: ${label} exceeded ${timeoutMs}ms`));
-    }, timeoutMs);
-
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
-
 interface ParsedGoogleError {
   httpStatus: number | null;
   apiStatus: string;
@@ -210,32 +191,24 @@ export function extractGoogleErrorDetails(err: unknown): ParsedGoogleError {
 function normalizeWordStatus(raw: unknown): WordScoreStatus {
   const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
   if (
-    [
-      'correct',
-      'close',
-      'incorrect',
-      'omitted',
-      'good',
-      'fair',
-      'poor',
-      'accurate',
-      'near',
-      'partial',
-    ].includes(value)
+    value === 'correct' ||
+    value === 'close' ||
+    value === 'incorrect' ||
+    value === 'omitted' ||
+    value === 'good' ||
+    value === 'fair' ||
+    value === 'poor' ||
+    value === 'accurate' ||
+    value === 'near' ||
+    value === 'partial'
   ) {
-    return value as WordScoreStatus;
+    return value;
   }
-  if (value === 'pass' || value === 'ok' || value === 'good' || value === 'accurate' || value === 'correct') {
+  if (value === 'pass' || value === 'ok') {
     return 'correct';
   }
-  if (value === 'fair' || value === 'near' || value === 'partial' || value === 'close') {
-    return 'close';
-  }
-  if (value === 'wrong' || value === 'missing' || value === 'poor' || value === 'incorrect') {
+  if (value === 'wrong' || value === 'missing') {
     return 'incorrect';
-  }
-  if (value === 'omitted') {
-    return 'omitted';
   }
   return 'close';
 }
@@ -415,14 +388,29 @@ export function classifyPronunciationEvalError(err: unknown): {
 
   const isGenuineInvalidKey =
     details.httpStatus === 401 ||
+    details.httpStatus === 403 ||
     combinedLower.includes('api_key_invalid') ||
-    combinedLower.includes('api key not valid');
+    combinedLower.includes('api key not valid') ||
+    combinedLower.includes('permission_denied') ||
+    combinedLower.includes('unauthenticated');
 
   if (isGenuineInvalidKey) {
     return {
       status: 401,
       code: 'INVALID_KEY',
-      error: 'API Key Gemini không hợp lệ. Vui lòng kiểm tra lại trong Cài đặt API Key.',
+      error: 'API Key Gemini không hợp lệ hoặc không có quyền truy cập. Vui lòng kiểm tra lại trong Cài đặt API Key.',
+    };
+  }
+
+  if (
+    details.httpStatus === 504 ||
+    combinedLower.includes('model_timeout') ||
+    combinedLower.includes('timeout')
+  ) {
+    return {
+      status: 504,
+      code: 'TIMEOUT',
+      error: '[HTTP 504] AI phản hồi quá lâu (hết thời gian chờ). Vui lòng bấm Thử lại.',
     };
   }
 
@@ -512,14 +500,7 @@ export async function evaluatePronunciationAudio(
     );
   }
 
-  const ai = new GoogleGenAI({
-    apiKey: resolvedKey.key,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  const ai = createGeminiClient(resolvedKey.key);
 
   const systemInstruction = [
     'You are a strict, objective American English (US) pronunciation evaluator and expert coach evaluating a learner audio recording against a target English sentence.',
@@ -693,12 +674,7 @@ export async function askSpeakingCoach(
     throw new PronunciationServerError(401, 'MISSING_KEY', 'Chưa có Gemini API Key.');
   }
 
-  const ai = new GoogleGenAI({
-    apiKey: rawKey.key,
-    httpOptions: {
-      headers: { 'User-Agent': 'aistudio-build' },
-    },
-  });
+  const ai = createGeminiClient(rawKey.key);
 
   const history = Array.isArray(input.history)
     ? input.history

@@ -1,16 +1,19 @@
-# SPEC.md — English Studio (V1: Shadowing Practice & Vocab SRS)
+# SPEC.md — English Studio (Shadowing · Vocab SRS · Writing Lab)
 
-## 1. Tổng quan & Phạm vi V1
+## 1. Tổng quan & Phạm vi
 - **Tên ứng dụng:** English Studio
-- **Mục tiêu V1:** Xây dựng hoàn chỉnh 2 không gian học tập liền mạch tối ưu cho cả Desktop/iPad Landscape (`>= 768px`) và Mobile (`< 768px`, Safari iOS / Chrome):
-  1. **Shadowing:** Nghe - Nói - Đọc hiểu theo chuẩn CEFR A2–C1 kèm tra từ ngữ cảnh & bóc tách Y khoa.
-  2. **Từ vựng (Vocab Vault & Flashcard SRS):** Ôn tập Flashcard theo thuật toán giãn cách 3 mức và quản lý kho từ chuyên ngành/cụm từ.
-- **Lộ trình tiếp theo:** Thu âm iPad & Gemini Audio chấm phát âm (Task 5), Đóng gói PWA & Đồng bộ Mã PIN (Task 6).
+- **Mục tiêu:** Xây dựng hoàn chỉnh 3 không gian học tập liền mạch tối ưu cho cả Desktop/iPad Landscape (`>= 768px`) và Mobile (`< 768px`, Safari iPadOS / iOS / Chrome):
+  1. **Shadowing:** Nghe - Nói - Đọc hiểu theo chuẩn CEFR A2–C1 kèm tra từ ngữ cảnh, bóc tách Y khoa, Speaking Studio 2.0 & AI Coach.
+  2. **Từ vựng (Vocab Vault & Flashcard SRS):** Ôn tập Flashcard theo thuật toán giãn cách 3 mức, AI Vocabulary Generator và quản lý kho từ chuyên ngành/cụm từ.
+  3. **Writing (Dịch Việt – Anh 3 đoạn):** Sinh bài luyện viết 3 đoạn theo CEFR kèm 15 gợi ý ẩn, chấm sửa 3 tầng, phân tích thì và AI Tutor theo từng đoạn.
 
-## 2. Hệ thống Thiết kế (Flat Matte Dark Mode — Chuẩn Widescreen Thống nhất)
-- **Màu sắc:** Nền chính `#0B0E14` / `#0F1219`, bề mặt thẻ nổi `#161A23` / `#1A1F2B` với viền mảnh `#262C3A` và ánh sáng nền (glow) nhẹ ở đỉnh thẻ; màu nhấn chính Indigo/Periwinkle `#7C83FF` / `#6366F1`; trạng thái/chuyên ngành: Emerald `#10B981` / `#34D399` (tiến trình SRS, `Y khoa`, nút `Thuộc`), Đỏ trầm (`Quên`), Xanh lam trầm (`Khó`), Hổ phách (`Cụm từ & Giới từ`), Tím (`Chuyên ngành khác`).
-- **Thanh điều hướng trên cùng (`AppModeNav`):** Logo + tên "English Studio" bên trái (App Icon `ES` mới tại `/icons/app-icon.png`), cụm chuyển đổi ngang hàng `Shadowing` | `Từ vựng` (kèm badge đếm số thẻ đến hạn ôn) ở giữa, icon bánh răng cài đặt Gemini API Key cá nhân (`ApiKeyModal`) bên phải.
-- **Không gian Shadowing (ẩn bằng CSS `hidden` khi chuyển sang `Từ vựng`, không unmount để giữ nguyên media & câu đang học):**
+## 2. Hệ thống Thiết kế (Dual-Theme Design System: Warm Pastel Bento Light Mode mặc định + Flat Matte Dark Mode)
+- **Màu sắc & Giao diện:** Hỗ trợ đồng bộ 100% Light Mode (Warm Pastel Bento `--es-canvas: #F7F6F2`, `--es-surface: #FFFFFF`, `--es-surface-inset: #F1EFEA`, `--es-border: #E5E2DC`, `--es-ink: #111827`) và Dark Mode (Flat Matte Dark `--es-canvas: #0B0E14`, `--es-surface: #181B22`, `--es-surface-inset: #12151B`, `--es-border: #262A34`, `--es-ink: #F1F5F9`) thông qua CSS Variables (`:root` & `.dark`), `@custom-variant dark` trong `src/index.css`, và nút gạt trên Header (`useTheme`). Toàn bộ component và modal dùng semantic tokens (`bg-canvas`, `bg-surface`, `bg-surface-inset`, `border-hairline`, `text-ink`, `text-ink-muted`, `bg-cta`, `bg-pastel-*`).
+- **Thanh điều hướng trên cùng (`AppModeNav`):** Logo `/icons/app-icon.png` + "English Studio / AI Language Lab" và nút Pill Dropdown chuyển đổi giữa `Shadowing` | `Từ vựng` | `Writing` (portal `z-[999]`, kèm chấm báo số thẻ SRS đến hạn ôn); bên phải gồm nút chuyển chế độ Sáng/Tối, nút Đồng bộ Mã PIN / Sao lưu JSON / Cài đặt PWA (`SyncBackupModal`) và nút bánh răng cài đặt Gemini API Key cá nhân (`ApiKeyModal`).
+- **Phân tầng hiển thị (`z-index`) & Safari iPadOS:**
+  - `StickyMediaBar` (`z-20`), `AppModeNav` header (`z-40`), `WordLookupPopover` (`z-[900]`), `SelectionLookupPill` (`z-[950]`), các menu & drawer độc lập qua `createPortal(..., document.body)` (`AppModeNav` menu, `MediaSettingsMenu`, `SpeakingCoachDrawer`, `WritingTutorDrawer`) ở mức `z-[999]`, hộp thoại modal (`SyncBackupModal`, `LocalLessonModal`, `AiVocabGeneratorModal` ở `z-[1000]`; `ApiKeyModal` ở `z-[1005]`), toast thông báo (`z-[1010]`).
+  - `SpeakingCoachDrawer` tự tạm dừng media và hủy ghi âm trước khi mở trên Safari iPadOS; `useGlobalTextSelection` tự tắt và xóa vùng chọn khi bất kỳ modal cài đặt nào đang mở (`isApiKeyModalOpen || isLocalModalOpen || isSyncModalOpen`).
+- **Không gian Shadowing (ẩn bằng CSS `hidden` khi chuyển chế độ, không unmount để giữ nguyên media & câu đang học):**
   - **Thanh bài học (`ShadowingLessonBar`):** Menu chọn bài học gộp từ `public/lessons/index.json` + IndexedDB (`[Từ máy]`), nút xóa bài từ máy (chỉ hiện khi đang chọn bài `[Từ máy]`), nhãn CEFR và nút "Mở từ máy" (thu gọn thành icon thư mục nhỏ trên Mobile `< 768px`).
   - **Bố cục Desktop / iPad Landscape (`>= 768px`):** 2 cột cố định chiều cao: cột trái (35%) chứa trình phát HTML5 `<audio>` / `<video>` + `Segment List`; cột phải (65%) chứa thanh công cụ, Khung câu trọng tâm (karaoke từng từ) và `Speaking Studio`.
   - **Bố cục Mobile (`< 768px`):** `100dvh` + `env(safe-area-inset-bottom)` với `StickyMediaBar`, `MobileTabSwitcher` (`Đang luyện` / `Danh sách (N)`) và `ActivePracticePanel`.
@@ -26,7 +29,7 @@
    - Đồng bộ chạy chữ từng từ mượt mà bằng `requestAnimationFrame` và `src/utils/syncEngine.ts`; tự động tạm dừng media khi chuyển sang tab `Từ vựng` (không unmount) và lưu `lastLessonId` + `lastCurrentTime` vào `localStorage` để mở lại trình duyệt vẫn nhớ đúng đoạn đang học dở.
 2. **Chạm từ để tra cứu ngữ cảnh, Bóc tách Y khoa, Phát âm chuẩn Mỹ (US-only) & AI Caching 2 tầng:**
    - Chạm vào bất kỳ từ nào trong câu trọng tâm để tự động tạm dừng media và mở `WordLookupPopover` (Popover neo gọn trong viewport trên Desktop/iPad `>= 768px`; Bottom Sheet tối màu có lớp phủ trên Mobile `< 768px`).
-   - Gọi Gemini (chỉ dùng `gemini-3.1-flash-lite` và dự phòng `gemini-3.8-flash` trong `server.ts` tại `/api/dictionary/lookup`, timeout `15s` server / `20s` `AbortController` frontend, `maxOutputTokens: 480`, tắt suy luận thừa `ThinkingLevel.MINIMAL`, trả về từ loại, IPA, nghĩa tiếng Việt sát ngữ cảnh, ví dụ, phân loại `category`/`domainLabel` và `medicalBreakdown` chỉ khi `isMedicalTerm === true`).
+   - Gọi Gemini qua chuỗi model khóa cứng `runWithFixedGeminiModels` trong `server/geminiModels.ts` (`gemini-3.1-flash-lite` và dự phòng `gemini-3.5-flash-lite`) cho toàn bộ route AI (`/api/dictionary/lookup`, `/api/vocab/generate`, `/api/vocab/lookup-phrase`, `/api/pronunciation/evaluate`, `/api/pronunciation/coach`, `/api/writing/*`); mọi route API trong `server.ts` luôn trả về `Content-Type: application/json` chuẩn ngay cả khi lỗi mạng, timeout hay API Key sai. Timeout tra từ `15s` server / `20s` `AbortController` frontend, `maxOutputTokens: 480`, tắt suy luận thừa `ThinkingLevel.MINIMAL`, trả về từ loại, IPA, nghĩa tiếng Việt sát ngữ cảnh, ví dụ, phân loại `category`/`domainLabel` và `medicalBreakdown` chỉ khi `isMedicalTerm === true`.
    - **Hệ thống phát âm chuẩn Mỹ 100% (US-only) & Cache Audio Blob IndexedDB:**
      + Loại bỏ hoàn toàn nút loa UK trên toàn ứng dụng; chỉ dùng duy nhất nút `US` (có vòng xoay tải & khóa bấm đúp).
      + Backend `GET /api/audio/us-word?term=...` lấy âm thanh theo chuỗi ưu tiên: (1) Cambridge Dictionary US (`us_pron` `.mp3`) → (2) Free Dictionary API US (chỉ chọn `-us.mp3`) → (3) Microsoft Edge Neural TTS (`en-US-AndrewNeural`, dự phòng `en-US-AvaNeural`, timeout 8s).
@@ -59,8 +62,8 @@
   - Mở rộng `AppMode = 'shadowing' | 'vocab' | 'writing'`.
   - Cấu trúc `WritingLesson` gồm 3 đoạn (`segments`), 15 cụm từ gợi ý ẩn, trạng thái `in_progress | completed`, điểm `overallScore`, và bộ đếm `readAloudCount`.
   - Giải thích 3 tầng & phân tích thì (`tenseAnalysis`).
-  - **AI Tutor (`WritingTutorDrawer`):** Lưu tối đa 12 tin nhắn (6 lượt hỏi–đáp) mỗi đoạn, render Markdown sạch (định dạng bold/code/list) và cung cấp 4 chip gợi ý 1 chạm.
+  - **AI Tutor (`WritingTutorDrawer`):** Render qua `createPortal(..., document.body)` với `z-[999]` (đồng bộ tầng hiển thị với `SpeakingCoachDrawer`), lưu tối đa 12 tin nhắn (6 lượt hỏi–đáp) mỗi đoạn, render Markdown sạch (bold/code/list) và cung cấp 4 chip gợi ý 1 chạm.
 - **Backend & Đồng bộ:**
   - Route backend: `POST /api/writing/generate`, `POST /api/writing/evaluate`, `POST /api/writing/tutor`.
-  - `server/syncStore.ts` và `src/services/syncService.ts`: Đồng bộ trọn bộ `writingLessons` (kèm lịch sử `tutorMessages`) qua Mã PIN và tệp sao lưu JSON.
+  - `server/syncStore.ts` và `src/services/syncService.ts`: Đồng bộ trọn bộ dữ liệu (từ vựng SRS, câu luyện nói, `writingLessons` kèm lịch sử `tutorMessages`) qua Mã PIN và tệp sao lưu JSON có kiểm tra cấu trúc đầu vào & chống lỗi IndexedDB (chế độ ẩn danh).
   - App Icon `ES` mới (`/icons/app-icon.png`) được cập nhật đồng bộ trong `index.html`, `manifest.webmanifest`, `AppModeNav.tsx` và `public/sw.js`.

@@ -9,23 +9,23 @@ export function getCategoryVisualStyle(category: VocabCategory): CategoryVisualS
   switch (category) {
     case 'medical':
       return {
-        badgeClass: 'bg-[#10B981]/12 border-[#10B981]/30 text-[#34D399]',
-        dotClass: 'bg-[#34D399]',
+        badgeClass: 'bg-pastel-mint border-correct/30 text-pastel-mint-fg',
+        dotClass: 'bg-correct',
       };
     case 'phrase':
       return {
-        badgeClass: 'bg-[#F59E0B]/12 border-[#F59E0B]/30 text-[#FBBF24]',
-        dotClass: 'bg-[#FBBF24]',
+        badgeClass: 'bg-pastel-peach border-amber-500/30 text-pastel-peach-fg',
+        dotClass: 'bg-amber-500',
       };
     case 'specialty':
       return {
-        badgeClass: 'bg-[#A855F7]/12 border-[#A855F7]/30 text-[#C084FC]',
-        dotClass: 'bg-[#C084FC]',
+        badgeClass: 'bg-pastel-lavender border-accent/30 text-pastel-lavender-fg',
+        dotClass: 'bg-accent',
       };
     default:
       return {
-        badgeClass: 'bg-[#7C83FF]/12 border-[#7C83FF]/30 text-[#A5B4FC]',
-        dotClass: 'bg-[#7C83FF]',
+        badgeClass: 'bg-pastel-lavender border-accent/30 text-pastel-lavender-fg',
+        dotClass: 'bg-accent',
       };
   }
 }

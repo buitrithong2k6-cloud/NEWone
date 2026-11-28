@@ -73,6 +73,8 @@ export function usePronunciationPractice({
   const recorderRef = useRef<AudioRecorderController | null>(null);
   const evalAbortRef = useRef<AbortController | null>(null);
   const activeObjectUrlRef = useRef<string | null>(null);
+  const practiceMapRef = useRef<SentencePracticeMap>(practiceMap);
+  practiceMapRef.current = practiceMap;
   const activeContextRef = useRef<{ lessonId: string | null; segmentId: string | null }>({
     lessonId,
     segmentId: activeSegment?.id ?? null,
@@ -225,7 +227,7 @@ export function usePronunciationPractice({
 
         const scoreVal = result.accuracyPercent ?? 0;
         const isInsufficient = result.isInsufficientAudio === true || scoreVal === 0;
-        const existingRecord = practiceMap[String(targetSegmentId)];
+        const existingRecord = practiceMapRef.current[String(targetSegmentId)];
         const existingBestScore = existingRecord?.bestScore ?? 0;
 
         let savedRecord;
@@ -258,7 +260,12 @@ export function usePronunciationPractice({
           onNotify(`Đạt ${result.accuracyPercent}%! Câu này đã hoàn thành.`);
         }
       } catch (err) {
-        if (err instanceof PronunciationEvalError && err.code === 'ABORTED') {
+        if (
+          (err instanceof PronunciationEvalError && err.code === 'ABORTED') ||
+          controller.signal.aborted ||
+          activeContextRef.current.lessonId !== targetLessonId ||
+          activeContextRef.current.segmentId !== targetSegmentId
+        ) {
           return;
         }
 
@@ -285,6 +292,9 @@ export function usePronunciationPractice({
   const startRecording = useCallback(async () => {
     if (!activeSegment) return;
 
+    const targetLessonId = lessonId;
+    const targetSegmentId = activeSegment.id;
+
     abortInFlightEvaluation();
     onBeforeRecord();
     stopWordPronunciation();
@@ -303,19 +313,45 @@ export function usePronunciationPractice({
         onRemainingSeconds: (sec) => setRemainingSeconds(sec),
         onLevel: (level) => setLiveLevel(level),
         onAutoStop: (output) => {
+          if (
+            activeContextRef.current.lessonId !== targetLessonId ||
+            activeContextRef.current.segmentId !== targetSegmentId
+          ) {
+            return;
+          }
           createRamTake(output);
           setPhase('review');
           onNotify('Đã đạt giới hạn 30 giây. Bạn có thể nghe thử hoặc bấm Chấm điểm AI.');
         },
         onAutoStopError: (err) => {
+          if (
+            activeContextRef.current.lessonId !== targetLessonId ||
+            activeContextRef.current.segmentId !== targetSegmentId
+          ) {
+            return;
+          }
           setLiveLevel(0);
           setRemainingSeconds(MAX_RECORDING_SECONDS);
           setLocalError(err.message);
           setPhase('idle');
         },
       });
+
+      if (
+        activeContextRef.current.lessonId !== targetLessonId ||
+        activeContextRef.current.segmentId !== targetSegmentId
+      ) {
+        recorderRef.current.cancel();
+        return;
+      }
       setPhase('recording');
     } catch (err) {
+      if (
+        activeContextRef.current.lessonId !== targetLessonId ||
+        activeContextRef.current.segmentId !== targetSegmentId
+      ) {
+        return;
+      }
       const message =
         err instanceof AudioRecorderError
           ? err.message
@@ -324,6 +360,7 @@ export function usePronunciationPractice({
       setPhase('idle');
     }
   }, [
+    lessonId,
     activeSegment,
     abortInFlightEvaluation,
     onBeforeRecord,
@@ -339,11 +376,26 @@ export function usePronunciationPractice({
       return;
     }
 
+    const targetLessonId = lessonId;
+    const targetSegmentId = activeSegment?.id ?? null;
+
     try {
       const output = await controller.stop();
+      if (
+        activeContextRef.current.lessonId !== targetLessonId ||
+        activeContextRef.current.segmentId !== targetSegmentId
+      ) {
+        return;
+      }
       createRamTake(output);
       setPhase('review');
     } catch (err) {
+      if (
+        activeContextRef.current.lessonId !== targetLessonId ||
+        activeContextRef.current.segmentId !== targetSegmentId
+      ) {
+        return;
+      }
       setLiveLevel(0);
       setRemainingSeconds(MAX_RECORDING_SECONDS);
       const message =
@@ -353,7 +405,7 @@ export function usePronunciationPractice({
       setLocalError(message);
       setPhase('idle');
     }
-  }, [createRamTake]);
+  }, [lessonId, activeSegment, createRamTake]);
 
   const stopAndEvaluate = useCallback(async () => {
     const controller = recorderRef.current;
@@ -362,11 +414,26 @@ export function usePronunciationPractice({
       return;
     }
 
+    const targetLessonId = lessonId;
+    const targetSegmentId = activeSegment?.id ?? null;
+
     try {
       const output = await controller.stop();
+      if (
+        activeContextRef.current.lessonId !== targetLessonId ||
+        activeContextRef.current.segmentId !== targetSegmentId
+      ) {
+        return;
+      }
       const take = createRamTake(output);
       await runEvaluationForTake(take);
     } catch (err) {
+      if (
+        activeContextRef.current.lessonId !== targetLessonId ||
+        activeContextRef.current.segmentId !== targetSegmentId
+      ) {
+        return;
+      }
       setLiveLevel(0);
       setRemainingSeconds(MAX_RECORDING_SECONDS);
       const message =
@@ -376,7 +443,7 @@ export function usePronunciationPractice({
       setLocalError(message);
       setPhase('idle');
     }
-  }, [createRamTake, runEvaluationForTake]);
+  }, [lessonId, activeSegment, createRamTake, runEvaluationForTake]);
 
   const cancelRecording = useCallback(() => {
     if (recorderRef.current) {

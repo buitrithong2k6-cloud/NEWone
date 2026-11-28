@@ -77,13 +77,13 @@ export function WritingSummaryView({
   };
 
   const mistakesSection = (
-    <section className="rounded-2xl bg-[#161A23] border border-[#262C3A] p-4 space-y-3">
+    <section className="rounded-3xl bg-surface border border-hairline p-5 space-y-3.5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-[#F1F5F9]">
-          Lỗi cần nhớ <span className="font-mono text-[#94A3B8]">({allMistakes.length})</span>
+        <h2 className="text-sm font-bold text-ink">
+          Lỗi cần nhớ <span className="font-mono text-ink-muted">({allMistakes.length})</span>
         </h2>
 
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
               { id: 'all', label: 'Tất cả' },
@@ -96,10 +96,10 @@ export function WritingSummaryView({
               key={chip.id}
               type="button"
               onClick={() => setMistakeFilter(chip.id)}
-              className={`min-h-[28px] px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
+              className={`min-h-[30px] px-2.5 py-1 rounded-xl text-xs font-semibold cursor-pointer shadow-xs ${
                 mistakeFilter === chip.id
-                  ? 'bg-[#262C3A] text-white'
-                  : 'bg-[#0F1219] text-[#94A3B8] hover:text-white'
+                  ? 'bg-cta text-cta-fg'
+                  : 'bg-surface-inset text-ink-muted border border-hairline hover:text-ink'
               }`}
             >
               {chip.label}
@@ -109,32 +109,32 @@ export function WritingSummaryView({
       </div>
 
       {filteredMistakes.length === 0 ? (
-        <div className="rounded-xl bg-[#0F1219] border border-[#262C3A] p-6 text-center text-xs text-[#94A3B8]">
+        <div className="rounded-2xl bg-surface-inset border border-hairline p-6 text-center text-xs text-ink-subtle shadow-xs">
           Không có lỗi nào trong mục này. Bài dịch rất tốt!
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {filteredMistakes.map((m) => (
             <div
               key={m.id}
-              className="rounded-xl bg-[#0F1219] border border-[#262C3A] p-3 space-y-1.5"
+              className="rounded-2xl bg-surface-inset border border-hairline p-3.5 space-y-2 shadow-xs"
             >
               <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded bg-[#1E2330] text-[#CBD5E1] font-mono text-[10px] font-semibold">
+                <span className="px-2.5 py-0.5 rounded-lg bg-surface border border-hairline text-ink font-mono text-[10px] font-bold">
                   Đoạn {m.segmentIndex + 1}
                 </span>
-                <span className="px-2 py-0.5 rounded bg-[#1E2330] text-[#CBD5E1] font-mono text-[10px]">
+                <span className="px-2.5 py-0.5 rounded-lg bg-surface border border-hairline text-ink-muted font-mono text-[10px] font-semibold">
                   {m.categoryLabel}
                 </span>
               </div>
 
-              <p className="text-xs leading-relaxed">
-                <span className="font-mono text-[#FDA4AF] line-through">{m.wrong}</span>
-                {' → '}
-                <span className="font-mono text-[#34D399] font-semibold">{m.fix}</span>
+              <p className="text-xs leading-relaxed font-medium">
+                <span className="font-mono text-pastel-rose-fg line-through font-semibold select-text">{m.wrong}</span>
+                <span className="select-none">{' → '}</span>
+                <span className="font-mono text-pastel-mint-fg font-bold select-text">{m.fix}</span>
               </p>
 
-              <p className="text-xs text-[#94A3B8] leading-snug">{m.note}</p>
+              <p data-no-lookup="true" className="text-xs text-ink-muted leading-snug font-medium select-none">{m.note}</p>
             </div>
           ))}
         </div>
@@ -143,14 +143,14 @@ export function WritingSummaryView({
   );
 
   const modelSection = (
-    <section className="rounded-2xl bg-[#161A23] border border-[#262C3A] p-4 space-y-3.5">
+    <section className="rounded-3xl bg-surface border border-hairline p-5 space-y-4 shadow-sm">
       {/* Sticky Audio & Read-Aloud Control Strip */}
-      <div className="rounded-xl bg-[#0F1219] border border-[#262C3A] p-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-2xl bg-surface-inset border border-hairline p-3 flex flex-wrap items-center justify-between gap-2 shadow-xs">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleTogglePlayEssay}
-            className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#6366F1] hover:bg-[#5457E5] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-cta hover:bg-cta-hover text-cta-fg text-xs font-bold inline-flex items-center gap-2 cursor-pointer shadow-sm"
           >
             {isPlayingEssay ? (
               <>
@@ -165,14 +165,14 @@ export function WritingSummaryView({
             )}
           </button>
 
-          <div className="flex items-center rounded-lg bg-[#161A23] border border-[#262C3A] p-0.5 font-mono text-[11px]">
+          <div className="flex items-center rounded-xl bg-surface border border-hairline p-0.5 font-mono text-xs shadow-xs">
             {([0.8, 1] as const).map((rate) => (
               <button
                 key={rate}
                 type="button"
                 onClick={() => setSpeed(rate)}
-                className={`px-2 py-1 rounded-md cursor-pointer ${
-                  speed === rate ? 'bg-[#262C3A] text-white font-semibold' : 'text-[#94A3B8]'
+                className={`px-2.5 py-1.5 rounded-lg cursor-pointer ${
+                  speed === rate ? 'bg-cta text-cta-fg font-bold' : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 {rate === 1 ? '1.0x' : '0.8x'}
@@ -184,15 +184,15 @@ export function WritingSummaryView({
         <button
           type="button"
           onClick={() => void onIncrementReadAloud()}
-          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#161A23] hover:bg-[#1E2330] border border-[#262C3A] font-mono text-[11px] text-[#34D399] inline-flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[36px] px-3 py-1 rounded-xl bg-surface border border-hairline font-mono text-xs font-bold text-pastel-mint-fg inline-flex items-center gap-2 cursor-pointer shadow-xs"
         >
           <span>Đọc to: {Math.min(lesson.readAloudCount, 3)}/3</span>
-          <span className="px-1.5 py-0.5 rounded bg-[#10B981]/15 font-semibold">+1</span>
+          <span className="px-1.5 py-0.5 rounded-lg bg-pastel-mint text-pastel-mint-fg font-bold">+1</span>
         </button>
       </div>
 
       {/* Full Model Answer Paragraphs */}
-      <div className="space-y-3">
+      <div className="space-y-3.5">
         {lesson.segments.map((seg, idx) => {
           const modelText = seg.lastEvaluation?.naturalVersion || seg.userDraft;
           const segHints = lesson.hints.filter((h) => h.segmentIndex === idx);
@@ -201,24 +201,24 @@ export function WritingSummaryView({
           return (
             <div
               key={seg.index}
-              className={`rounded-xl border p-3.5 space-y-2.5 transition-colors ${
+              className={`rounded-2xl border p-4 space-y-3 transition-colors shadow-xs ${
                 isCurrentAudio
-                  ? 'bg-[#6366F1]/10 border-[#6366F1]/60'
-                  : 'bg-[#0F1219] border-[#262C3A]'
+                  ? 'bg-pastel-lavender border-accent/60'
+                  : 'bg-surface-inset border-hairline'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold text-[#A5B4FC] uppercase">
+              <div data-no-lookup="true" className="flex items-center justify-between gap-2 select-none">
+                <span className="font-mono text-[11px] font-bold text-accent uppercase tracking-wider">
                   Đoạn {idx + 1} · {seg.label}
                 </span>
                 {seg.lastEvaluation && (
-                  <span className="font-mono text-[11px] text-[#34D399]">
+                  <span className="font-mono text-xs font-bold text-pastel-mint-fg">
                     {seg.lastEvaluation.score}%
                   </span>
                 )}
               </div>
 
-              <p className="text-sm leading-relaxed text-[#F1F5F9]">{modelText}</p>
+              <p className="text-sm leading-relaxed text-ink font-semibold select-text">{modelText}</p>
 
               {segHints.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -227,22 +227,22 @@ export function WritingSummaryView({
                     return (
                       <div
                         key={hint.id}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#161A23] border border-[#262C3A] text-[11px]"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-surface border border-hairline text-xs shadow-xs"
                       >
                         <button
                           type="button"
                           onClick={() => onPlayHintAudio(hint.en)}
-                          className="inline-flex items-center gap-1 text-[#CBD5E1] hover:text-white cursor-pointer"
+                          className="inline-flex items-center gap-1 text-ink hover:text-accent font-medium cursor-pointer"
                         >
-                          <Volume2 className="w-3 h-3 text-[#A5B4FC]" />
+                          <Volume2 className="w-3 h-3 text-accent" />
                           <span>{hint.en}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleSaveHint(hint)}
                           aria-label={`Lưu ${hint.en}`}
-                          className={`ml-0.5 p-0.5 rounded cursor-pointer ${
-                            saved ? 'text-[#34D399]' : 'text-[#94A3B8] hover:text-white'
+                          className={`ml-0.5 p-1 rounded-lg cursor-pointer ${
+                            saved ? 'text-pastel-mint-fg bg-pastel-mint' : 'text-ink-muted hover:text-ink'
                           }`}
                         >
                           {saved ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
@@ -262,7 +262,7 @@ export function WritingSummaryView({
         <button
           type="button"
           onClick={() => void onRestartLesson(lesson.id)}
-          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0F1219] hover:bg-[#1E2330] border border-[#262C3A] text-xs font-semibold text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[44px] px-4 py-2 rounded-2xl bg-surface-inset hover:bg-surface border border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Luyện lại bài này</span>
@@ -271,9 +271,9 @@ export function WritingSummaryView({
         <button
           type="button"
           onClick={onBackToLibrary}
-          className="min-h-[42px] px-4 py-2 rounded-xl bg-[#6366F1] hover:bg-[#5457E5] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer shadow-sm"
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Sparkles className="w-4 h-4" />
           <span>Tạo bài viết mới</span>
         </button>
       </div>
@@ -281,60 +281,60 @@ export function WritingSummaryView({
   );
 
   return (
-    <div className="max-w-[1120px] mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4">
-      {/* Minimalist Flat Dark Hero Banner */}
-      <header className="rounded-2xl bg-[#161A23] border border-[#262C3A] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-2 min-w-0">
+    <div className="max-w-[1120px] mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4 select-none">
+      {/* Minimalist Hero Banner */}
+      <header className="rounded-3xl bg-surface border border-hairline p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+        <div className="space-y-2.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <button
               type="button"
               onClick={onBackToLibrary}
-              className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#0F1219] border border-[#262C3A] text-[#CBD5E1] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[32px] px-3 py-1.5 rounded-xl bg-surface-inset border border-hairline text-ink hover:text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Kho bài</span>
             </button>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#10B981]/15 text-[#34D399] font-mono text-[11px] font-semibold">
-              <CheckCircle2 className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-pastel-mint border border-correct/30 text-pastel-mint-fg font-mono text-xs font-bold shadow-xs">
+              <CheckCircle2 className="w-3.5 h-3.5" />
               <span>HOÀN THÀNH 3/3</span>
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-[#0F1219] border border-[#262C3A] font-mono text-[11px] font-semibold text-[#CBD5E1]">
+            <span className="px-3 py-1 rounded-xl bg-surface-inset border border-hairline font-mono text-xs font-bold text-ink shadow-xs">
               {lesson.level}
             </span>
           </div>
 
-          <h1 className="font-editorial text-2xl sm:text-3xl text-white leading-snug">
+          <h1 className="font-editorial text-2xl sm:text-3xl text-ink leading-snug">
             {lesson.title}
           </h1>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             {lesson.segments.map((seg, idx) => (
               <span
                 key={seg.index}
-                className="px-2 py-0.5 rounded-md bg-[#0F1219] border border-[#262C3A] font-mono text-[11px] text-[#94A3B8]"
+                className="px-2.5 py-1 rounded-xl bg-surface-inset border border-hairline font-mono text-xs font-medium text-ink-muted shadow-xs"
               >
                 Đoạn {idx + 1}:{' '}
-                <strong className="text-[#F1F5F9]">{seg.lastEvaluation?.score ?? 0}%</strong>
+                <strong className="text-ink font-bold">{seg.lastEvaluation?.score ?? 0}%</strong>
               </span>
             ))}
           </div>
         </div>
 
-        <div className="px-4 py-3 rounded-2xl bg-[#0F1219] border border-[#262C3A] text-center shrink-0">
-          <div className="font-mono text-3xl font-bold text-[#10B981] tabular-nums">
+        <div className="px-5 py-4 rounded-3xl bg-surface-inset border border-hairline text-center shrink-0 shadow-xs">
+          <div className="font-mono text-3xl font-bold text-pastel-mint-fg tabular-nums">
             {lesson.overallScore ?? 0}%
           </div>
-          <div className="text-[11px] text-[#94A3B8] mt-0.5">Điểm trung bình</div>
+          <div className="text-[11px] text-ink-muted mt-0.5 font-semibold">Điểm trung bình</div>
         </div>
       </header>
 
-      {/* Mobile Sub-tabs to prevent long vertical scrolling */}
-      <div className="md:hidden grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#161A23] border border-[#262C3A]">
+      {/* Mobile Sub-tabs */}
+      <div className="md:hidden grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-surface border border-hairline shadow-xs">
         <button
           type="button"
           onClick={() => setMobileTab('model')}
-          className={`min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer ${
-            mobileTab === 'model' ? 'bg-[#6366F1] text-white' : 'text-[#94A3B8]'
+          className={`min-h-[40px] rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+            mobileTab === 'model' ? 'bg-cta text-cta-fg shadow-sm' : 'text-ink-muted hover:text-ink'
           }`}
         >
           Đáp án &amp; Đọc to
@@ -342,8 +342,8 @@ export function WritingSummaryView({
         <button
           type="button"
           onClick={() => setMobileTab('mistakes')}
-          className={`min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer ${
-            mobileTab === 'mistakes' ? 'bg-[#6366F1] text-white' : 'text-[#94A3B8]'
+          className={`min-h-[40px] rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+            mobileTab === 'mistakes' ? 'bg-cta text-cta-fg shadow-sm' : 'text-ink-muted hover:text-ink'
           }`}
         >
           Lỗi cần nhớ ({allMistakes.length})

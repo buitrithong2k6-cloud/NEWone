@@ -1,5 +1,14 @@
 import { SavedVocabItem } from '../types/dictionary';
 import { SrsRating, VocabCard, VocabCardInput, VocabCategory } from '../types/vocab';
+import {
+  createIdbConnection,
+  idbDelete,
+  idbGet,
+  idbGetAll,
+  idbPut,
+  idbPutBatch,
+  isRecord,
+} from './idbUtils';
 import { storageService } from './storageService';
 
 const DB_NAME = 'english_studio_vocab_db';
@@ -9,37 +18,18 @@ const MIGRATION_FLAG_KEY = 'english_studio_vocab_migrated_v1';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openVocabDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-
-  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      reject(new Error('IndexedDB không khả dụng trên trình duyệt này.'));
-      return;
+const getVocabDb = createIdbConnection(
+  DB_NAME,
+  DB_VERSION,
+  (db) => {
+    if (!db.objectStoreNames.contains(STORE_NAME)) {
+      const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      store.createIndex('nextReviewAt', 'nextReviewAt', { unique: false });
+      store.createIndex('createdAt', 'createdAt', { unique: false });
     }
-
-    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-        store.createIndex('nextReviewAt', 'nextReviewAt', { unique: false });
-        store.createIndex('createdAt', 'createdAt', { unique: false });
-      }
-    };
-
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => {
-      dbPromise = null;
-      reject(request.error ?? new Error('Không thể mở kho từ vựng IndexedDB.'));
-    };
-  });
-
-  return dbPromise;
-}
+  },
+  'Không thể mở kho từ vựng IndexedDB.',
+);
 
 export function normalizeVocabTerm(term: string): string {
   return term
@@ -174,26 +164,19 @@ function legacyItemToCard(item: SavedVocabItem): VocabCard {
 
 export async function getVocabCardById(id: string): Promise<VocabCard | null> {
   try {
-    const db = await openVocabDb();
-    return await new Promise<VocabCard | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).get(id);
-      req.onsuccess = () => resolve((req.result as VocabCard | undefined) ?? null);
-      req.onerror = () => reject(req.error);
-    });
+    const result = await idbGet<VocabCard>(getVocabDb, STORE_NAME, id);
+    return result ?? null;
   } catch {
     return null;
   }
 }
 
 export async function putVocabCard(card: VocabCard): Promise<void> {
-  const db = await openVocabDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(card);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('Không thể lưu thẻ từ vựng vào IndexedDB.'));
-  });
+  try {
+    await idbPut(getVocabDb, STORE_NAME, card, 'Không thể lưu thẻ từ vựng vào IndexedDB.');
+  } catch {
+    // Gracefully degrade to in-memory state when IndexedDB is blocked (e.g. Safari Private mode)
+  }
 }
 
 export async function upsertVocabCard(input: VocabCardInput): Promise<VocabCard> {
@@ -263,13 +246,11 @@ export async function upsertVocabCardsPreserveSRS(
 }
 
 export async function deleteVocabCard(id: string): Promise<void> {
-  const db = await openVocabDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('Không thể xóa thẻ từ vựng.'));
-  });
+  try {
+    await idbDelete(getVocabDb, STORE_NAME, id, 'Không thể xóa thẻ từ vựng.');
+  } catch {
+    // Gracefully degrade when IndexedDB is blocked
+  }
 }
 
 export async function migrateLegacySavedVocabIfNeeded(): Promise<void> {
@@ -279,17 +260,11 @@ export async function migrateLegacySavedVocabIfNeeded(): Promise<void> {
 
     const legacyItems = storageService.getSavedVocab();
     if (legacyItems.length > 0) {
-      const db = await openVocabDb();
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        const store = tx.objectStore(STORE_NAME);
-        for (const item of legacyItems) {
-          const card = legacyItemToCard(item);
-          store.put(card);
-        }
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
+      await idbPutBatch(
+        getVocabDb,
+        STORE_NAME,
+        legacyItems.map(legacyItemToCard),
+      );
     }
 
     window.localStorage.setItem(MIGRATION_FLAG_KEY, '1');
@@ -298,17 +273,25 @@ export async function migrateLegacySavedVocabIfNeeded(): Promise<void> {
   }
 }
 
+function isValidStoredVocabCard(raw: unknown): raw is VocabCard {
+  return (
+    isRecord(raw) &&
+    typeof raw.id === 'string' &&
+    raw.id.trim().length > 0 &&
+    typeof raw.term === 'string' &&
+    raw.term.trim().length > 0 &&
+    typeof raw.nextReviewAt === 'number' &&
+    Number.isFinite(raw.nextReviewAt) &&
+    typeof raw.createdAt === 'number' &&
+    Number.isFinite(raw.createdAt)
+  );
+}
+
 export async function getAllVocabCards(): Promise<VocabCard[]> {
   await migrateLegacySavedVocabIfNeeded();
   try {
-    const db = await openVocabDb();
-    const cards = await new Promise<VocabCard[]>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).getAll();
-      req.onsuccess = () => resolve((req.result as VocabCard[]) ?? []);
-      req.onerror = () => reject(req.error);
-    });
-    return cards.sort((a, b) => b.createdAt - a.createdAt);
+    const cards = await idbGetAll<unknown>(getVocabDb, STORE_NAME);
+    return cards.filter(isValidStoredVocabCard).sort((a, b) => b.createdAt - a.createdAt);
   } catch {
     return [];
   }
@@ -491,18 +474,12 @@ export async function mergeVocabCardsFromSync(
     }
   }
 
-  if (toWrite.length > 0) {
-    const db = await openVocabDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      for (const card of toWrite) {
-        store.put(card);
-      }
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Không thể gộp dữ liệu từ vựng vào IndexedDB.'));
-    });
-  }
+  await idbPutBatch(
+    getVocabDb,
+    STORE_NAME,
+    toWrite,
+    'Không thể gộp dữ liệu từ vựng vào IndexedDB.',
+  );
 
   return { added, updated };
 }

@@ -7,6 +7,14 @@ import {
   type SentencePracticeRecord,
 } from '../types/pronunciation';
 import { blobToBase64 } from './audioRecorderService';
+import {
+  createIdbConnection,
+  idbGet,
+  idbGetAll,
+  idbPut,
+  idbPutBatch,
+  isRecord,
+} from './idbUtils';
 import { resolveClientGeminiApiKey } from './storageService';
 
 const PRACTICE_DB_NAME = 'english_studio_practice_db';
@@ -14,46 +22,27 @@ const PRACTICE_DB_VERSION = 1;
 const PRACTICE_STORE_NAME = 'sentence_records';
 const EVAL_CLIENT_TIMEOUT_MS = 30_000;
 
-let practiceDbPromise: Promise<IDBDatabase> | null = null;
+const getPracticeDb = createIdbConnection(
+  PRACTICE_DB_NAME,
+  PRACTICE_DB_VERSION,
+  (db) => {
+    if (!db.objectStoreNames.contains(PRACTICE_STORE_NAME)) {
+      const store = db.createObjectStore(PRACTICE_STORE_NAME, { keyPath: 'key' });
+      store.createIndex('lessonId', 'lessonId', { unique: false });
+    }
+  },
+  'Không thể mở cơ sở dữ liệu luyện phát âm.',
+);
 
 export function buildPracticeRecordKey(lessonId: string, sentenceId: string | number): string {
   return `${lessonId}::${String(sentenceId)}`;
-}
-
-function openPracticeDb(): Promise<IDBDatabase> {
-  if (practiceDbPromise) return practiceDbPromise;
-
-  practiceDbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      reject(new Error('IndexedDB không khả dụng trên trình duyệt này.'));
-      return;
-    }
-
-    const request = window.indexedDB.open(PRACTICE_DB_NAME, PRACTICE_DB_VERSION);
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(PRACTICE_STORE_NAME)) {
-        const store = db.createObjectStore(PRACTICE_STORE_NAME, { keyPath: 'key' });
-        store.createIndex('lessonId', 'lessonId', { unique: false });
-      }
-    };
-
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => {
-      practiceDbPromise = null;
-      reject(request.error ?? new Error('Không thể mở cơ sở dữ liệu luyện phát âm.'));
-    };
-  });
-
-  return practiceDbPromise;
 }
 
 export async function getLessonPracticeRecords(lessonId: string): Promise<SentencePracticeMap> {
   if (!lessonId) return {};
 
   try {
-    const db = await openPracticeDb();
+    const db = await getPracticeDb();
     const records = await new Promise<SentencePracticeRecord[]>((resolve, reject) => {
       const tx = db.transaction(PRACTICE_STORE_NAME, 'readonly');
       const index = tx.objectStore(PRACTICE_STORE_NAME).index('lessonId');
@@ -64,7 +53,9 @@ export async function getLessonPracticeRecords(lessonId: string): Promise<Senten
 
     const map: SentencePracticeMap = {};
     for (const record of records) {
-      map[String(record.sentenceId)] = record;
+      if (isRecord(record) && isRecord(record.lastResult)) {
+        map[String(record.sentenceId)] = record;
+      }
     }
     return map;
   } catch {
@@ -86,13 +77,7 @@ export async function savePracticeEvaluation(
 
   let existing: SentencePracticeRecord | undefined;
   try {
-    const db = await openPracticeDb();
-    existing = await new Promise<SentencePracticeRecord | undefined>((resolve, reject) => {
-      const tx = db.transaction(PRACTICE_STORE_NAME, 'readonly');
-      const req = tx.objectStore(PRACTICE_STORE_NAME).get(key);
-      req.onsuccess = () => resolve(req.result as SentencePracticeRecord | undefined);
-      req.onerror = () => reject(req.error);
-    });
+    existing = await idbGet<SentencePracticeRecord>(getPracticeDb, PRACTICE_STORE_NAME, key);
   } catch {
     existing = undefined;
   }
@@ -109,13 +94,7 @@ export async function savePracticeEvaluation(
   };
 
   try {
-    const db = await openPracticeDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(PRACTICE_STORE_NAME, 'readwrite');
-      tx.objectStore(PRACTICE_STORE_NAME).put(nextRecord);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    await idbPut(getPracticeDb, PRACTICE_STORE_NAME, nextRecord);
   } catch {
     // Gracefully return in-memory record if IndexedDB quota/private mode blocks writes
   }
@@ -125,17 +104,32 @@ export async function savePracticeEvaluation(
 
 export async function getAllPracticeRecords(): Promise<SentencePracticeRecord[]> {
   try {
-    const db = await openPracticeDb();
-    const records = await new Promise<SentencePracticeRecord[]>((resolve, reject) => {
-      const tx = db.transaction(PRACTICE_STORE_NAME, 'readonly');
-      const req = tx.objectStore(PRACTICE_STORE_NAME).getAll();
-      req.onsuccess = () => resolve((req.result as SentencePracticeRecord[]) ?? []);
-      req.onerror = () => reject(req.error);
-    });
-    return records.sort((a, b) => b.updatedAt - a.updatedAt);
+    const records = await idbGetAll<SentencePracticeRecord>(getPracticeDb, PRACTICE_STORE_NAME);
+    return records
+      .filter(
+        (rec): rec is SentencePracticeRecord =>
+          isRecord(rec) &&
+          typeof rec.lessonId === 'string' &&
+          (typeof rec.sentenceId === 'string' || typeof rec.sentenceId === 'number') &&
+          isRecord(rec.lastResult),
+      )
+      .sort((a, b) => b.updatedAt - a.updatedAt);
   } catch {
     return [];
   }
+}
+
+function normalizeSyncedResult(raw: unknown): PronunciationResult | null {
+  if (!isRecord(raw)) return null;
+  if (
+    typeof raw.accuracyPercent !== 'number' ||
+    !Number.isFinite(raw.accuracyPercent) ||
+    !Array.isArray(raw.wordChips) ||
+    !Array.isArray(raw.feedbackItems)
+  ) {
+    return null;
+  }
+  return raw as unknown as PronunciationResult;
 }
 
 /**
@@ -166,12 +160,13 @@ export async function mergePracticeRecordsFromSync(
       !raw ||
       typeof raw.lessonId !== 'string' ||
       !raw.lessonId.trim() ||
-      (typeof raw.sentenceId !== 'string' && typeof raw.sentenceId !== 'number') ||
-      !raw.lastResult ||
-      typeof raw.lastResult !== 'object'
+      (typeof raw.sentenceId !== 'string' && typeof raw.sentenceId !== 'number')
     ) {
       continue;
     }
+
+    const validatedResult = normalizeSyncedResult(raw.lastResult);
+    if (!validatedResult) continue;
 
     const key =
       typeof raw.key === 'string' && raw.key.trim()
@@ -192,7 +187,7 @@ export async function mergePracticeRecordsFromSync(
       sentenceId: raw.sentenceId,
       bestScore: remoteBest,
       completed: remoteBest >= PASS_SCORE_THRESHOLD,
-      lastResult: raw.lastResult,
+      lastResult: validatedResult,
       updatedAt: remoteUpdatedAt,
     };
 
@@ -229,18 +224,12 @@ export async function mergePracticeRecordsFromSync(
     }
   }
 
-  if (toWrite.length > 0) {
-    const db = await openPracticeDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(PRACTICE_STORE_NAME, 'readwrite');
-      const store = tx.objectStore(PRACTICE_STORE_NAME);
-      for (const rec of toWrite) {
-        store.put(rec);
-      }
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Không thể gộp dữ liệu luyện nói vào IndexedDB.'));
-    });
-  }
+  await idbPutBatch(
+    getPracticeDb,
+    PRACTICE_STORE_NAME,
+    toWrite,
+    'Không thể gộp dữ liệu luyện nói vào IndexedDB.',
+  );
 
   return { added, updated };
 }
@@ -250,7 +239,7 @@ interface ErrorResponsePayload {
   error?: unknown;
 }
 
-function mapServerErrorCode(rawCode: unknown, status: number): PronunciationErrorCode {
+export function mapPronunciationErrorCode(rawCode: unknown, status: number): PronunciationErrorCode {
   if (
     rawCode === 'MISSING_KEY' ||
     rawCode === 'INVALID_KEY' ||
@@ -335,7 +324,7 @@ export async function evaluatePronunciation({
       } catch {
         payload = {};
       }
-      const code = mapServerErrorCode(payload.code, response.status);
+      const code = mapPronunciationErrorCode(payload.code, response.status);
       const message =
         typeof payload.error === 'string' && payload.error.trim()
           ? payload.error.trim()

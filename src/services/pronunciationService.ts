@@ -1,14 +1,26 @@
+import { createIdbConnection, idbGet, idbPut } from './idbUtils';
+import { mapPronunciationErrorCode } from './pronunciationEvalService';
 import { resolveClientGeminiApiKey } from './storageService';
 import {
   PronunciationEvalError,
   type AskSpeakingCoachRequest,
-  type PronunciationErrorCode,
 } from '../types/pronunciation';
 
 const AUDIO_DB_NAME = 'english_studio_audio_cache_db';
 const AUDIO_DB_VERSION = 1;
 const AUDIO_STORE_NAME = 'audio_blobs';
 const FETCH_TIMEOUT_MS = 12_000;
+
+const getAudioCacheDb = createIdbConnection(
+  AUDIO_DB_NAME,
+  AUDIO_DB_VERSION,
+  (db) => {
+    if (!db.objectStoreNames.contains(AUDIO_STORE_NAME)) {
+      db.createObjectStore(AUDIO_STORE_NAME, { keyPath: 'cacheKey' });
+    }
+  },
+  'Failed to open audio cache DB',
+);
 
 export type AudioPlaybackPhase = 'idle' | 'loading' | 'playing';
 export type SentencePlaybackRate = 0.8 | 1.0;
@@ -26,7 +38,6 @@ interface CachedAudioBlobRecord {
 
 type PlaybackListener = (state: AudioPlaybackState) => void;
 
-let audioDbPromise: Promise<IDBDatabase> | null = null;
 let activeAudioElement: HTMLAudioElement | null = null;
 let activeObjectUrl: string | null = null;
 let activeFetchController: AbortController | null = null;
@@ -72,44 +83,9 @@ function hashSentenceText(sentence: string): string {
   return `${(hash >>> 0).toString(36)}_${normalized.length}`;
 }
 
-function openAudioCacheDb(): Promise<IDBDatabase> {
-  if (audioDbPromise) return audioDbPromise;
-
-  audioDbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      reject(new Error('IndexedDB unavailable'));
-      return;
-    }
-
-    const request = window.indexedDB.open(AUDIO_DB_NAME, AUDIO_DB_VERSION);
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(AUDIO_STORE_NAME)) {
-        db.createObjectStore(AUDIO_STORE_NAME, { keyPath: 'cacheKey' });
-      }
-    };
-
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => {
-      audioDbPromise = null;
-      reject(request.error ?? new Error('Failed to open audio cache DB'));
-    };
-  });
-
-  return audioDbPromise;
-}
-
 async function getCachedAudioBlob(cacheKey: string): Promise<Blob | null> {
   try {
-    const db = await openAudioCacheDb();
-    const record = await new Promise<CachedAudioBlobRecord | undefined>((resolve, reject) => {
-      const tx = db.transaction(AUDIO_STORE_NAME, 'readonly');
-      const req = tx.objectStore(AUDIO_STORE_NAME).get(cacheKey);
-      req.onsuccess = () => resolve(req.result as CachedAudioBlobRecord | undefined);
-      req.onerror = () => reject(req.error);
-    });
-
+    const record = await idbGet<CachedAudioBlobRecord>(getAudioCacheDb, AUDIO_STORE_NAME, cacheKey);
     if (record && record.blob instanceof Blob && record.blob.size > 0) {
       return record.blob;
     }
@@ -121,18 +97,12 @@ async function getCachedAudioBlob(cacheKey: string): Promise<Blob | null> {
 
 async function putCachedAudioBlob(cacheKey: string, blob: Blob): Promise<void> {
   try {
-    const db = await openAudioCacheDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(AUDIO_STORE_NAME, 'readwrite');
-      const record: CachedAudioBlobRecord = {
-        cacheKey,
-        blob,
-        updatedAt: Date.now(),
-      };
-      tx.objectStore(AUDIO_STORE_NAME).put(record);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    const record: CachedAudioBlobRecord = {
+      cacheKey,
+      blob,
+      updatedAt: Date.now(),
+    };
+    await idbPut(getAudioCacheDb, AUDIO_STORE_NAME, record);
   } catch {
     // Gracefully ignore storage quota / Safari private mode limits
   }
@@ -146,6 +116,7 @@ function cleanupActiveAudioResources(): void {
   if (activeAudioElement) {
     activeAudioElement.onended = null;
     activeAudioElement.onerror = null;
+    activeAudioElement.onloadedmetadata = null;
     activeAudioElement.pause();
     activeAudioElement.removeAttribute('src');
     activeAudioElement.load();
@@ -256,6 +227,9 @@ async function playAudioBlob(
       }
     });
   } finally {
+    audio.onended = null;
+    audio.onerror = null;
+    audio.onloadedmetadata = null;
     if (activeAudioElement === audio) {
       activeAudioElement = null;
     }
@@ -424,24 +398,6 @@ export async function playUsSentence(
   }
 }
 
-function mapServerErrorCode(rawCode: unknown, status: number): PronunciationErrorCode {
-  if (
-    rawCode === 'MISSING_KEY' ||
-    rawCode === 'INVALID_KEY' ||
-    rawCode === 'RATE_LIMIT' ||
-    rawCode === 'TIMEOUT' ||
-    rawCode === 'NETWORK_ERROR' ||
-    rawCode === 'INVALID_AUDIO'
-  ) {
-    return rawCode;
-  }
-  if (status === 401) return 'INVALID_KEY';
-  if (status === 429) return 'RATE_LIMIT';
-  if (status === 504) return 'TIMEOUT';
-  if (status === 400 || status === 413) return 'INVALID_AUDIO';
-  return 'NETWORK_ERROR';
-}
-
 /**
  * Sends a conversation message to the AI Pronunciation Coach.
  */
@@ -491,7 +447,7 @@ export async function requestAskSpeakingCoach(
       } catch {
         errPayload = {};
       }
-      const code = mapServerErrorCode(errPayload.code, response.status);
+      const code = mapPronunciationErrorCode(errPayload.code, response.status);
       const message =
         typeof errPayload.error === 'string' && errPayload.error.trim()
           ? errPayload.error.trim()

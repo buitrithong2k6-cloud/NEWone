@@ -1,4 +1,5 @@
 import { DictionaryAudioUrls, WordLookupResult } from '../types/dictionary';
+import { createIdbConnection, idbGet, idbPut, isRecord } from './idbUtils';
 
 const DB_NAME = 'english_studio_dictionary_cache_db';
 const DB_VERSION = 1;
@@ -12,6 +13,17 @@ interface CachedRecord {
 
 // Tier 1: In-memory RAM Map (0ms lookup)
 const ramCache = new Map<string, WordLookupResult>();
+
+const getCacheDb = createIdbConnection(
+  DB_NAME,
+  DB_VERSION,
+  (db) => {
+    if (!db.objectStoreNames.contains(STORE_NAME)) {
+      db.createObjectStore(STORE_NAME, { keyPath: 'cacheKey' });
+    }
+  },
+  'Không thể mở bộ nhớ đệm từ điển IndexedDB.',
+);
 
 export function normalizeLookupWord(word: string): string {
   return word
@@ -39,10 +51,6 @@ export function buildDictionaryCacheKey(word: string, contextSentence: string): 
   return `${normalizedWord}::${contextHash}`;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isCachedRecord(value: unknown): value is CachedRecord {
   if (!isRecord(value)) return false;
   if (typeof value.cacheKey !== 'string' || !isRecord(value.result)) return false;
@@ -53,71 +61,25 @@ function isCachedRecord(value: unknown): value is CachedRecord {
   );
 }
 
-function openCacheDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      reject(new Error('IndexedDB unavailable'));
-      return;
-    }
-
-    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'cacheKey' });
-      }
-    };
-
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Failed to open dictionary cache DB'));
-  });
-}
-
 async function readFromIndexedDb(cacheKey: string): Promise<WordLookupResult | null> {
-  let db: IDBDatabase | null = null;
   try {
-    db = await openCacheDb();
-    const record = await new Promise<unknown>((resolve, reject) => {
-      const tx = db!.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.get(cacheKey);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-
-    if (isCachedRecord(record)) {
-      return record.result;
-    }
-    return null;
+    const record = await idbGet<unknown>(getCacheDb, STORE_NAME, cacheKey);
+    return isCachedRecord(record) ? record.result : null;
   } catch {
     return null;
-  } finally {
-    db?.close();
   }
 }
 
 async function writeToIndexedDb(cacheKey: string, result: WordLookupResult): Promise<void> {
-  let db: IDBDatabase | null = null;
   try {
-    db = await openCacheDb();
     const record: CachedRecord = {
       cacheKey,
       result,
       updatedAt: Date.now(),
     };
-
-    await new Promise<void>((resolve, reject) => {
-      const tx = db!.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      store.put(record);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    await idbPut(getCacheDb, STORE_NAME, record);
   } catch {
     // Ignore IndexedDB quota / private mode failures gracefully
-  } finally {
-    db?.close();
   }
 }
 

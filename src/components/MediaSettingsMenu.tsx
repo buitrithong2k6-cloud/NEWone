@@ -28,8 +28,9 @@ const MODE_OPTIONS: { value: PlaybackMode; label: string }[] = [
 const ESTIMATED_HEIGHT = 216;
 const MARGIN = 12;
 const GAP = 8;
-const INACTIVE_TOGGLE = 'bg-[#12151B] text-[#94A3B8] border border-[#262A34] hover:text-white';
-const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1]';
+const INACTIVE_TOGGLE =
+  'bg-surface-inset text-ink-muted border border-hairline hover:text-ink hover:bg-surface';
+const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
 export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
   const {
@@ -91,18 +92,19 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
   }, [isOpen]);
 
   const toggleItems = [
-    { label: 'IPA', active: showIPA, onClick: onToggleIPA, icon: Speech, activeCls: 'bg-[#6366F1] text-white', flex: 'flex-1' },
-    { label: 'Dịch nghĩa', active: showTranslation, onClick: onToggleTranslation, icon: Languages, activeCls: 'bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/40', flex: 'flex-[1.35]' },
-    { label: 'Repeat', active: isRepeat, onClick: onToggleRepeat, icon: Repeat, activeCls: 'bg-[#6366F1]/18 text-[#A5B4FC] border border-[#6366F1]/50', flex: 'flex-[1.1]' },
+    { label: 'IPA', active: showIPA, onClick: onToggleIPA, icon: Speech, activeCls: 'bg-cta text-cta-fg border border-transparent shadow-xs', flex: 'flex-1' },
+    { label: 'Dịch nghĩa', active: showTranslation, onClick: onToggleTranslation, icon: Languages, activeCls: 'bg-pastel-mint text-pastel-mint-fg border border-correct/35', flex: 'flex-[1.35]' },
+    { label: 'Repeat', active: isRepeat, onClick: onToggleRepeat, icon: Repeat, activeCls: 'bg-pastel-lavender text-pastel-lavender-fg border border-accent/40', flex: 'flex-[1.1]' },
   ];
 
   const panel = isOpen ? (
     <div
       ref={panelRef}
       role="dialog"
+      data-no-lookup="true"
       aria-label="Cài đặt luyện đọc"
       style={menuStyle}
-      className="fixed z-50 w-[280px] max-w-[calc(100vw-24px)] bg-[#181B22] border border-[#262A34] rounded-2xl p-3 shadow-2xl space-y-2.5"
+      className="fixed z-[999] w-[280px] max-w-[calc(100vw-24px)] bg-surface border border-hairline rounded-2xl p-3 shadow-2xl space-y-2.5 select-none"
     >
       <div className="flex items-center gap-1.5">
         {toggleItems.map(({ label, active, onClick, icon: Icon, activeCls, flex }) => (
@@ -119,7 +121,7 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-1 bg-[#12151B] border border-[#262A34] rounded-xl p-1" role="group" aria-label="Chế độ phát câu">
+      <div className="grid grid-cols-2 gap-1 bg-surface-inset border border-hairline rounded-xl p-1" role="group" aria-label="Chế độ phát câu">
         {MODE_OPTIONS.map(({ value, label }) => (
           <button
             key={value}
@@ -127,7 +129,9 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
             aria-pressed={playbackMode === value}
             onClick={() => onChangePlaybackMode(value)}
             className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              playbackMode === value ? 'bg-[#262A34] text-white' : 'text-[#94A3B8] hover:text-white'
+              playbackMode === value
+                ? 'bg-surface text-ink border border-hairline shadow-xs'
+                : 'text-ink-muted hover:text-ink'
             }`}
           >
             {label}
@@ -135,7 +139,7 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
         ))}
       </div>
 
-      <div className="grid grid-cols-5 gap-1 bg-[#12151B] border border-[#262A34] rounded-xl p-1" role="group" aria-label="Tốc độ phát">
+      <div className="grid grid-cols-5 gap-1 bg-surface-inset border border-hairline rounded-xl p-1" role="group" aria-label="Tốc độ phát">
         {SPEED_OPTIONS.map((speed) => {
           const isSelected = playbackSpeed === speed;
           return (
@@ -145,7 +149,9 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
               aria-pressed={isSelected}
               onClick={() => onChangeSpeed(speed)}
               className={`min-h-[34px] px-1 py-1 rounded-lg font-mono text-xs font-medium tabular-nums transition-colors whitespace-nowrap cursor-pointer ${FOCUS_RING} ${
-                isSelected ? 'bg-[#6366F1] text-white' : 'text-[#94A3B8] hover:text-white hover:bg-[#262A34]/60'
+                isSelected
+                  ? 'bg-cta text-cta-fg shadow-xs'
+                  : 'text-ink-muted hover:text-ink hover:bg-surface/70'
               }`}
             >
               {speed === 1 ? '1.0x' : `${speed}x`}
@@ -166,12 +172,14 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         className={`relative ${isMobile ? 'w-10 h-10 rounded-xl' : 'w-9 h-9 rounded-lg'} flex items-center justify-center shrink-0 transition-colors cursor-pointer ${FOCUS_RING} ${
-          isOpen ? 'bg-[#262A34] text-white' : 'text-[#94A3B8] hover:text-white hover:bg-[#262A34]/70'
+          isOpen
+            ? 'bg-surface-inset text-ink border border-hairline shadow-xs'
+            : 'text-ink-subtle hover:text-ink hover:bg-surface-inset'
         }`}
       >
         <Menu className="w-4 h-4" />
         {hasActiveIndicator && (
-          <span aria-hidden="true" className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#6366F1]" />
+          <span aria-hidden="true" className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent" />
         )}
       </button>
       {panel && typeof document !== 'undefined' ? createPortal(panel, document.body) : null}

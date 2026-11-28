@@ -8,11 +8,8 @@ import {
   StoredLocalLessonRecord,
   WordTimestamp,
 } from '../types/lesson';
+import { isRecord } from './idbUtils';
 import { localLessonStorage } from './localLessonStorage';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);

@@ -18,6 +18,7 @@ import { useLessonLibrary } from './hooks/useLessonLibrary';
 import { useMediaSync } from './hooks/useMediaSync';
 import { usePronunciationPractice } from './hooks/usePronunciationPractice';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { useTheme } from './hooks/useTheme';
 import { useVocabVault } from './hooks/useVocabVault';
 import { useWordLookup } from './hooks/useWordLookup';
 import { useWritingStudio } from './hooks/useWritingStudio';
@@ -30,13 +31,15 @@ import type { WritingHintItem } from './types/writing';
 export default function App() {
   const isMobile = useIsMobile();
   const pwa = usePwaInstall();
+  const { theme, toggleTheme } = useTheme();
   const [appMode, setAppMode] = useState<AppMode>('shadowing');
-  const globalSelection = useGlobalTextSelection(
-    appMode === 'shadowing' || appMode === 'vocab' || appMode === 'writing',
-  );
   const [isLocalModalOpen, setIsLocalModalOpen] = useState<boolean>(false);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
+  const hasModalOpen = isApiKeyModalOpen || isLocalModalOpen || isSyncModalOpen;
+  const globalSelection = useGlobalTextSelection(
+    (appMode === 'shadowing' || appMode === 'vocab' || appMode === 'writing') && !hasModalOpen,
+  );
   const [hasCustomApiKey, setHasCustomApiKey] = useState<boolean>(() => hasCustomGeminiApiKey());
   const [mobileTab, setMobileTab] = useState<MobilePracticeTab>('practice');
   const [showIPA, setShowIPA] = useState<boolean>(true);
@@ -216,14 +219,16 @@ export default function App() {
       : null;
 
   return (
-    <div className="h-[100dvh] overflow-hidden flex flex-col bg-[#0B0E14] text-[#F1F5F9]">
+    <div className="h-[100dvh] overflow-hidden flex flex-col bg-canvas text-ink">
       <AppModeNav
         activeMode={appMode}
         dueCount={vocabVault.dueCount}
         hasCustomApiKey={hasCustomApiKey}
+        theme={theme}
         onChangeMode={handleChangeAppMode}
         onOpenSyncModal={() => setIsSyncModalOpen(true)}
         onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+        onToggleTheme={toggleTheme}
       />
 
       {/* Shadowing Workspace: kept mounted via CSS hidden to preserve media & sentence state */}
@@ -312,7 +317,7 @@ export default function App() {
         onToggleSave={wordLookup.toggleSaveWord}
       />
 
-      {globalSelection.selectedText && !wordLookup.selectedWord && (
+      {!hasModalOpen && globalSelection.selectedText && !wordLookup.selectedWord && (
         <SelectionLookupPill
           selectedText={globalSelection.selectedText}
           onLookup={() => {
@@ -359,7 +364,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-4 z-50 max-w-sm rounded-xl bg-[#161A23] border border-[#7C83FF]/50 px-4 py-3 text-xs font-medium text-[#E2E8F0] shadow-lg"
+          className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-4 z-[1010] max-w-sm rounded-2xl bg-surface border border-hairline px-4 py-3 text-xs font-medium text-ink shadow-lg"
         >
           {toastMessage}
         </div>

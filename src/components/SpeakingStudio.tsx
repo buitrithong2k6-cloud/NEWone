@@ -56,22 +56,22 @@ function getScoreColorClasses(score: number): {
 } {
   if (score >= PASS_SCORE_THRESHOLD) {
     return {
-      text: 'text-[#34D399]',
-      badgeBg: 'bg-[#10B981]/12',
-      badgeBorder: 'border-[#10B981]/35',
+      text: 'text-pastel-mint-fg',
+      badgeBg: 'bg-pastel-mint',
+      badgeBorder: 'border-correct/30',
     };
   }
   if (score >= 50) {
     return {
-      text: 'text-[#FBBF24]',
-      badgeBg: 'bg-[#F59E0B]/12',
-      badgeBorder: 'border-[#F59E0B]/35',
+      text: 'text-pastel-peach-fg',
+      badgeBg: 'bg-pastel-peach',
+      badgeBorder: 'border-amber-500/30',
     };
   }
   return {
-    text: 'text-[#FCA5A5]',
-    badgeBg: 'bg-[#F43F5E]/12',
-    badgeBorder: 'border-[#F43F5E]/35',
+    text: 'text-pastel-rose-fg',
+    badgeBg: 'bg-pastel-rose',
+    badgeBorder: 'border-incorrect/30',
   };
 }
 
@@ -99,7 +99,6 @@ export function SpeakingStudio({
 
   useEffect(() => subscribeAudioPlayback(setAudioPlayback), []);
 
-  // Collapse mobile accordion, clear chip note & auto-close AI coach when switching sentences
   useEffect(() => {
     setSelectedChipNote(null);
     setIsFeedbackExpanded(false);
@@ -130,14 +129,14 @@ export function SpeakingStudio({
   return (
     <section
       aria-label="Phòng luyện phát âm Speaking Studio"
-      className="bg-[#181B22] border border-[#262A34] rounded-2xl p-4 sm:p-5 space-y-4"
+      className="bg-surface border border-hairline rounded-3xl p-4 sm:p-6 shadow-sm space-y-4"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-2 h-2 rounded-full bg-[#6366F1] shrink-0" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-white truncate">Speaking Studio</h2>
-          <span className="text-xs text-[#64748B] font-mono tabular-nums">
+          <div className="w-2.5 h-2.5 rounded-full bg-accent shrink-0 shadow-xs" aria-hidden="true" />
+          <h2 className="text-sm font-bold text-ink truncate">Speaking Studio</h2>
+          <span className="text-xs text-ink-subtle font-mono tabular-nums">
             · Câu #{segmentIndex + 1}
           </span>
         </div>
@@ -147,20 +146,20 @@ export function SpeakingStudio({
           <button
             type="button"
             onClick={handleOpenCoach}
-            className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#161A23] hover:bg-[#202533] border border-[#6366F1]/60 text-xs font-semibold text-[#A5B4FC] hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm"
+            className="min-h-[34px] px-3 py-1 rounded-2xl bg-pastel-lavender border border-accent/40 text-xs font-semibold text-pastel-lavender-fg hover:bg-pastel-lavender/80 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
             title="Mở AI Coach hướng dẫn phát âm"
           >
-            <Bot className="w-3.5 h-3.5 text-[#6366F1]" />
+            <Bot className="w-3.5 h-3.5 text-accent" />
             <span>AI Coach</span>
           </button>
 
           {record && (record.bestScore > 0 || record.lastResult.isSpeechValid) && (
             <div className="flex items-center gap-1.5 text-xs font-mono tabular-nums">
               <span
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold ${
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl border font-bold ${
                   record.completed
-                    ? 'bg-[#10B981]/12 border-[#10B981]/35 text-[#34D399]'
-                    : 'bg-[#12151B] border-[#262A34] text-[#CBD5E1]'
+                    ? 'bg-pastel-mint border-correct/30 text-pastel-mint-fg'
+                    : 'bg-surface-inset border-hairline text-ink'
                 }`}
               >
                 <Award className="w-3.5 h-3.5" />
@@ -171,37 +170,37 @@ export function SpeakingStudio({
         </div>
       </div>
 
-      {/* Local recorder error (mic permission, silent, <1s) */}
+      {/* Local recorder error */}
       {practice.localError && (
         <div
           role="alert"
-          className="rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 px-3.5 py-3 flex items-start gap-2.5 text-xs text-[#FDE68A] leading-relaxed"
+          className="rounded-2xl bg-pastel-peach border border-amber-500/35 px-4 py-3 flex items-start gap-2.5 text-xs text-pastel-peach-fg leading-relaxed font-medium"
         >
-          <AlertTriangle className="w-4 h-4 text-[#FBBF24] shrink-0 mt-0.5" />
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <p className="flex-1 break-words">{practice.localError}</p>
         </div>
       )}
 
       {/* ==================== STATE 1: IDLE ==================== */}
       {practice.phase === 'idle' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#12151B] border border-[#262A34] p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface-inset border border-hairline p-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => void practice.startRecording()}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#5558E6] active:scale-[0.98] text-white text-sm font-semibold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C83FF]"
+              className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-sm"
             >
               <Mic className="w-4 h-4" />
               <span>{hasSavedResult ? 'Thu âm lại' : 'Thu âm'}</span>
             </button>
 
             <div className="min-w-0">
-              <p className="text-xs font-medium text-[#E2E8F0]">
+              <p className="text-xs font-semibold text-ink">
                 {hasSavedResult
                   ? 'Đọc lại để nâng cao điểm Best Score'
                   : 'Nhấn Thu âm và đọc to câu mẫu tiếng Anh'}
               </p>
-              <p className="text-[11px] text-[#94A3B8] mt-0.5">
+              <p className="text-[11px] text-ink-subtle mt-0.5">
                 Tối đa 30 giây · Bấm Dừng &amp; Chấm ngay hoặc Nghe thử trước khi gửi AI
               </p>
             </div>
@@ -212,7 +211,7 @@ export function SpeakingStudio({
               <button
                 type="button"
                 onClick={() => void practice.submitEvaluation()}
-                className="min-h-[40px] px-3 py-2 rounded-xl bg-[#181B22] hover:bg-[#222733] border border-[#262A34] text-xs font-medium text-[#CBD5E1] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
               >
                 Chấm lại bản vừa thu
               </button>
@@ -223,22 +222,22 @@ export function SpeakingStudio({
 
       {/* ==================== STATE 2: RECORDING ==================== */}
       {practice.phase === 'recording' && (
-        <div className="rounded-xl bg-[#12151B] border border-[#F43F5E]/40 p-4 space-y-3.5">
+        <div className="rounded-2xl bg-surface-inset border border-incorrect/40 p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span
-                className="w-2.5 h-2.5 rounded-full bg-[#F43F5E] animate-pulse shrink-0"
+                className="w-2.5 h-2.5 rounded-full bg-incorrect animate-pulse shrink-0"
                 aria-hidden="true"
               />
-              <span className="text-xs font-semibold text-[#FDA4AF]">Đang thu âm giọng nói...</span>
-              <span className="font-mono text-sm font-bold text-white tabular-nums px-2 py-0.5 rounded-md bg-[#181B22] border border-[#262A34]">
+              <span className="text-xs font-bold text-pastel-rose-fg">Đang thu âm giọng nói...</span>
+              <span className="font-mono text-sm font-bold text-ink tabular-nums px-2.5 py-1 rounded-xl bg-surface border border-hairline shadow-xs">
                 {formatCountdown(practice.remainingSeconds)}
               </span>
             </div>
 
             {/* Live reactive waveform bars */}
             <div
-              className="flex items-center gap-1 h-7 px-2.5 rounded-lg bg-[#181B22] border border-[#262A34]"
+              className="flex items-center gap-1 h-7 px-3 rounded-xl bg-surface border border-hairline shadow-xs"
               aria-hidden="true"
             >
               {WAVE_WEIGHTS.map((weight, idx) => {
@@ -249,7 +248,7 @@ export function SpeakingStudio({
                 return (
                   <span
                     key={idx}
-                    className="w-1 rounded-full bg-[#F43F5E] transition-all duration-75"
+                    className="w-1 rounded-full bg-incorrect transition-all duration-75"
                     style={{ height: `${heightPct}%` }}
                   />
                 );
@@ -258,31 +257,28 @@ export function SpeakingStudio({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Primary 1-tap seamless stop & score */}
             <button
               type="button"
               onClick={() => void practice.stopAndEvaluate()}
-              className="min-h-[44px] flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#5558E6] active:scale-[0.98] text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C83FF]"
+              className="min-h-[44px] flex-1 sm:flex-none px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-sm font-bold transition-all flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-sm"
             >
               <Sparkles className="w-4 h-4 shrink-0" />
               <span>Dừng &amp; Chấm ngay</span>
             </button>
 
-            {/* Secondary: stop & listen before calling Gemini */}
             <button
               type="button"
               onClick={() => void practice.stopForReview()}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#181B22] hover:bg-[#232834] border border-[#262A34] text-xs font-semibold text-[#E2E8F0] hover:text-white transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-xs"
             >
               <Headphones className="w-3.5 h-3.5 shrink-0" />
               <span>Nghe thử</span>
             </button>
 
-            {/* Secondary: cancel & release hardware */}
             <button
               type="button"
               onClick={practice.cancelRecording}
-              className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#181B22] hover:bg-[#232834] border border-[#262A34] text-xs font-semibold text-[#94A3B8] hover:text-white transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink-muted hover:text-ink transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-xs"
             >
               <X className="w-4 h-4 shrink-0" />
               <span>Hủy</span>
@@ -293,12 +289,12 @@ export function SpeakingStudio({
 
       {/* ==================== STATE 3: REVIEW ==================== */}
       {practice.phase === 'review' && practice.recordedTake && (
-        <div className="rounded-xl bg-[#12151B] border border-[#6366F1]/40 p-4 space-y-3.5">
+        <div className="rounded-2xl bg-surface-inset border border-accent/40 p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#E2E8F0]">
+            <span className="text-xs font-semibold text-ink">
               Nghe lại giọng mình trước khi chấm AI
             </span>
-            <span className="text-[11px] font-mono text-[#94A3B8] tabular-nums">
+            <span className="text-[11px] font-mono text-ink-subtle tabular-nums">
               Thời lượng: {formatDurationSec(practice.recordedTake.durationMs)}
             </span>
           </div>
@@ -308,24 +304,23 @@ export function SpeakingStudio({
             playsInline
             preload="metadata"
             src={practice.recordedTake.objectUrl}
-            className="w-full h-10 rounded-lg"
+            className="w-full h-10 rounded-xl"
           />
 
-          {/* Transparent API error banner */}
           {practice.evalError && (
             <div
               role="alert"
-              className="rounded-xl bg-[#F43F5E]/10 border border-[#F43F5E]/35 p-3 space-y-2.5"
+              className="rounded-2xl bg-pastel-rose border border-incorrect/35 p-3.5 space-y-2.5 font-medium"
             >
-              <div className="flex items-start gap-2 text-xs text-[#FECDD3] leading-relaxed">
-                <AlertTriangle className="w-4 h-4 text-[#F43F5E] shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2 text-xs text-pastel-rose-fg leading-relaxed">
+                <AlertTriangle className="w-4 h-4 text-incorrect shrink-0 mt-0.5" />
                 <p className="flex-1 break-words">{practice.evalError.message}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void practice.submitEvaluation()}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#6366F1] hover:bg-[#5558E6] text-white text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Thử lại</span>
@@ -333,7 +328,7 @@ export function SpeakingStudio({
                 <button
                   type="button"
                   onClick={onOpenApiKeyModal}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#181B22] hover:bg-[#232834] border border-[#262A34] text-xs font-semibold text-[#CBD5E1] hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>Cài đặt API Key</span>
@@ -346,7 +341,7 @@ export function SpeakingStudio({
             <button
               type="button"
               onClick={() => void practice.submitEvaluation()}
-              className="min-h-[44px] flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#5558E6] active:scale-[0.98] text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C83FF]"
+              className="min-h-[44px] flex-1 sm:flex-none px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-sm"
             >
               <Sparkles className="w-4 h-4" />
               <span>Chấm điểm AI</span>
@@ -355,7 +350,7 @@ export function SpeakingStudio({
             <button
               type="button"
               onClick={() => void practice.startRecording()}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#181B22] hover:bg-[#232834] border border-[#262A34] text-xs font-semibold text-[#E2E8F0] hover:text-white transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Thu lại</span>
@@ -364,7 +359,7 @@ export function SpeakingStudio({
             <button
               type="button"
               onClick={practice.discardTake}
-              className="min-h-[44px] px-3 py-2.5 rounded-xl bg-transparent hover:bg-[#181B22] text-xs font-medium text-[#94A3B8] hover:text-[#E2E8F0] transition-colors cursor-pointer"
+              className="min-h-[44px] px-3 py-2.5 rounded-2xl bg-transparent hover:bg-surface-inset text-xs font-medium text-ink-subtle hover:text-ink transition-colors cursor-pointer"
             >
               Bỏ qua
             </button>
@@ -374,16 +369,16 @@ export function SpeakingStudio({
 
       {/* ==================== STATE 4: EVALUATING ==================== */}
       {practice.phase === 'evaluating' && (
-        <div className="rounded-xl bg-[#12151B] border border-[#6366F1]/40 p-4 flex items-center justify-between gap-3">
+        <div className="rounded-2xl bg-surface-inset border border-accent/40 p-4 flex items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#6366F1]/15 border border-[#6366F1]/30 flex items-center justify-center shrink-0">
-              <Loader2 className="w-4 h-4 text-[#7C83FF] animate-spin" />
+            <div className="w-9 h-9 rounded-2xl bg-pastel-lavender border border-accent/30 flex items-center justify-center shrink-0">
+              <Loader2 className="w-4 h-4 text-accent animate-spin" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-white">
+              <p className="text-sm font-bold text-ink">
                 AI đang nghe và chấm phát âm...
               </p>
-              <p className="text-xs text-[#94A3B8] mt-0.5">
+              <p className="text-xs text-ink-subtle mt-0.5">
                 Phân tích từng từ, âm cuối, trọng âm và ngữ điệu giọng Mỹ
               </p>
             </div>
@@ -393,32 +388,32 @@ export function SpeakingStudio({
 
       {/* ==================== EVALUATION RESULT PANEL ==================== */}
       {showResultSection && record && lastResult && (
-        <div className="space-y-3.5 pt-1">
-          {/* Score summary header + inline RAM replay bar */}
-          <div className="rounded-xl bg-[#12151B] border border-[#262A34] p-3.5 space-y-3">
+        <div className="space-y-4 pt-1">
+          {/* Score summary header */}
+          <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-3 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-3">
                 {(() => {
                   const colors = getScoreColorClasses(lastResult.accuracyPercent);
                   return (
                     <div
-                      className={`px-3 py-1.5 rounded-xl border font-mono text-base font-bold tabular-nums ${colors.badgeBg} ${colors.badgeBorder} ${colors.text}`}
+                      className={`px-3.5 py-1.5 rounded-2xl border font-mono text-lg font-bold tabular-nums shadow-xs ${colors.badgeBg} ${colors.badgeBorder} ${colors.text}`}
                     >
                       {lastResult.accuracyPercent}%
                     </div>
                   );
                 })()}
                 <div>
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-ink">
                     <span>Độ chính xác lần đọc gần nhất</span>
                     {record.completed && (
                       <CheckCircle2
-                        className="w-3.5 h-3.5 text-[#34D399] shrink-0"
+                        className="w-4 h-4 text-correct shrink-0"
                         aria-label="Đã đạt chuẩn hoàn thành"
                       />
                     )}
                   </div>
-                  <p className="text-[11px] text-[#94A3B8] mt-0.5">
+                  <p className="text-[11px] text-ink-subtle mt-0.5 font-medium">
                     {record.completed
                       ? `Đã đạt chuẩn hoàn thành (≥ ${PASS_SCORE_THRESHOLD}%) · Kỷ lục: ${record.bestScore}%`
                       : `Cần đạt tối thiểu ${PASS_SCORE_THRESHOLD}% để đánh dấu hoàn thành câu này`}
@@ -429,10 +424,10 @@ export function SpeakingStudio({
 
             {/* Inline mini "Nghe lại giọng mình" player */}
             {practice.recordedTake && practice.phase === 'idle' && (
-              <div className="pt-2.5 border-t border-[#262A34]/80 space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#CBD5E1]">
-                    <Headphones className="w-3.5 h-3.5 text-[#7C83FF]" />
+              <div className="pt-3 border-t border-hairline space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-ink-subtle">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                    <Headphones className="w-3.5 h-3.5 text-accent" />
                     <span>Nghe lại giọng mình để đối chiếu</span>
                   </span>
                   <span className="font-mono tabular-nums">
@@ -444,7 +439,7 @@ export function SpeakingStudio({
                   playsInline
                   preload="metadata"
                   src={practice.recordedTake.objectUrl}
-                  className="w-full h-9 rounded-lg"
+                  className="w-full h-9 rounded-xl"
                 />
               </div>
             )}
@@ -454,12 +449,12 @@ export function SpeakingStudio({
           {lastResult.isInsufficientAudio && (
             <div
               role="alert"
-              className="rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/35 p-3.5 flex items-start gap-2.5 text-xs text-[#FDE68A] leading-relaxed"
+              className="rounded-2xl bg-pastel-peach border border-amber-500/35 p-4 flex items-start gap-2.5 text-xs text-pastel-peach-fg leading-relaxed font-medium shadow-xs"
             >
-              <AlertTriangle className="w-4 h-4 text-[#FBBF24] shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div className="flex-1 space-y-1">
-                <p className="font-semibold text-[#FDE68A]">Bản ghi âm quá ngắn hoặc chưa trọn câu</p>
-                <p className="text-[11px] text-[#FDE68A]/90">
+                <p className="font-bold">Bản ghi âm quá ngắn hoặc chưa trọn câu</p>
+                <p className="text-[11px] opacity-90">
                   Vui lòng đọc to và trọn vẹn cả câu mẫu. Điểm Best Score trước đó vẫn được bảo lưu an toàn.
                 </p>
               </div>
@@ -470,9 +465,9 @@ export function SpeakingStudio({
           {!lastResult.isSpeechValid && !lastResult.isInsufficientAudio ? (
             <div
               role="alert"
-              className="rounded-xl bg-[#F43F5E]/10 border border-[#F43F5E]/35 p-3.5 flex items-start gap-2.5 text-xs text-[#FECDD3] leading-relaxed"
+              className="rounded-2xl bg-pastel-rose border border-incorrect/35 p-4 flex items-start gap-2.5 text-xs text-pastel-rose-fg leading-relaxed font-medium shadow-xs"
             >
-              <AlertTriangle className="w-4 h-4 text-[#F43F5E] shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-incorrect shrink-0 mt-0.5" />
               <p className="flex-1 break-words">
                 {lastResult.warningMessage ||
                   'Không phát hiện giọng đọc tiếng Anh khớp với câu mẫu. Hãy đọc gần micro và thử lại.'}
@@ -481,29 +476,29 @@ export function SpeakingStudio({
           ) : (
             <>
               {/* Word-by-word score chips */}
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
-                  <span className="font-medium text-[#CBD5E1]">
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-subtle">
+                  <span className="font-semibold text-ink">
                     Đánh giá từng từ (chạm từ cần sửa để nghe phát âm mẫu US)
                   </span>
-                  <div className="flex items-center gap-2 text-[11px] font-medium flex-wrap">
-                    <span className="inline-flex items-center gap-1 text-emerald-300">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <div className="flex items-center gap-2 text-[11px] font-semibold flex-wrap">
+                    <span className="inline-flex items-center gap-1 text-pastel-mint-fg">
+                      <span className="w-1.5 h-1.5 rounded-full bg-correct" />
                       Chuẩn
                     </span>
-                    <span className="text-[#64748B]">·</span>
-                    <span className="inline-flex items-center gap-1 text-amber-300">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                    <span className="text-ink-subtle">·</span>
+                    <span className="inline-flex items-center gap-1 text-pastel-peach-fg">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                       Gần đúng
                     </span>
-                    <span className="text-[#64748B]">·</span>
-                    <span className="inline-flex items-center gap-1 text-rose-300">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                    <span className="text-ink-subtle">·</span>
+                    <span className="inline-flex items-center gap-1 text-pastel-rose-fg">
+                      <span className="w-1.5 h-1.5 rounded-full bg-incorrect" />
                       Sai
                     </span>
-                    <span className="text-[#64748B]">·</span>
-                    <span className="inline-flex items-center gap-1 text-[#64748B] line-through">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#64748B]" />
+                    <span className="text-ink-subtle">·</span>
+                    <span className="inline-flex items-center gap-1 text-ink-subtle line-through">
+                      <span className="w-1.5 h-1.5 rounded-full bg-ink-subtle" />
                       Bỏ sót
                     </span>
                   </div>
@@ -526,7 +521,7 @@ export function SpeakingStudio({
                           type="button"
                           onClick={() => handleChipClick(chip, chipKey)}
                           title={chip.note ? `${chip.note} — Chạm để nghe US` : 'Chạm để nghe phát âm US'}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#64748B] line-through decoration-[#64748B]/70 bg-[#161A23]/60 border border-dashed border-[#262C3A] hover:bg-[#1C212D] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-subtle line-through decoration-ink-subtle/70 bg-surface-inset border border-dashed border-hairline hover:bg-surface transition-colors cursor-pointer shadow-xs"
                         >
                           <span>{chip.word}</span>
                           {isLoadingThis ? (
@@ -544,7 +539,7 @@ export function SpeakingStudio({
                       return (
                         <span
                           key={chipKey}
-                          className="inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 border border-emerald-500/30 text-emerald-300"
+                          className="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-bold bg-pastel-mint border border-correct/30 text-pastel-mint-fg shadow-xs"
                           title={chip.note || 'Phát âm chuẩn'}
                         >
                           {chip.word}
@@ -554,8 +549,8 @@ export function SpeakingStudio({
 
                     const isClose = st === 'close' || st === 'fair' || st === 'near' || st === 'partial';
                     const toneClasses = isClose
-                      ? 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/25'
-                      : 'bg-rose-500/15 border-rose-500/30 text-rose-300 hover:bg-rose-500/25';
+                      ? 'bg-pastel-peach border-amber-500/30 text-pastel-peach-fg hover:bg-amber-500/25'
+                      : 'bg-pastel-rose border-incorrect/30 text-pastel-rose-fg hover:bg-rose-500/25';
 
                     return (
                       <button
@@ -563,7 +558,7 @@ export function SpeakingStudio({
                         type="button"
                         onClick={() => handleChipClick(chip, chipKey)}
                         title={chip.note ? `${chip.note} — Chạm để nghe US` : 'Chạm để nghe phát âm US'}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7C83FF] ${toneClasses}`}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-xs ${toneClasses}`}
                       >
                         <span>{chip.word}</span>
                         {isLoadingThis ? (
@@ -578,18 +573,17 @@ export function SpeakingStudio({
                   })}
                 </div>
 
-                {/* Touch-friendly selected word note callout */}
                 {selectedChipNote && (
-                  <div className="rounded-lg bg-[#12151B] border border-[#262A34] px-3 py-2 text-xs text-[#CBD5E1] flex items-center justify-between gap-2">
+                  <div className="rounded-2xl bg-surface-inset border border-hairline px-3.5 py-2.5 text-xs text-ink flex items-center justify-between gap-2 shadow-xs">
                     <p className="min-w-0">
-                      <span className="font-semibold text-white">{selectedChipNote.word}:</span>{' '}
+                      <span className="font-bold text-ink">{selectedChipNote.word}:</span>{' '}
                       {selectedChipNote.note}
                     </p>
                     <button
                       type="button"
                       onClick={() => setSelectedChipNote(null)}
                       aria-label="Đóng ghi chú từ"
-                      className="text-[#64748B] hover:text-[#CBD5E1] p-1 cursor-pointer"
+                      className="text-ink-subtle hover:text-ink p-1 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -599,48 +593,53 @@ export function SpeakingStudio({
 
               {/* Compact "AI nghe được" transcript line */}
               {lastResult.heardTranscript && (
-                <div className="bg-[#0F1219]/70 border border-[#262C3A]/80 rounded-lg px-3 py-2 text-xs text-[#94A3B8] flex items-start gap-2">
-                  <span className="font-semibold text-[#CBD5E1] shrink-0">AI nghe được:</span>
-                  <span className="italic whitespace-normal break-words leading-relaxed text-[#CBD5E1]">"{lastResult.heardTranscript}"</span>
+                <div className="bg-surface-inset border border-hairline rounded-2xl px-3.5 py-2.5 text-xs text-ink-muted flex items-start gap-2 shadow-xs">
+                  <span data-no-lookup="true" className="font-bold text-ink shrink-0 select-none">
+                    AI nghe được:
+                  </span>
+                  <span className="italic whitespace-normal break-words leading-relaxed text-ink select-text">
+                    "{lastResult.heardTranscript}"
+                  </span>
                 </div>
               )}
 
-              {/* 3-Tier Pronunciation Issue Analysis Cards (`wordIssues`) with fallback to feedbackItems */}
+              {/* 3-Tier Pronunciation Issue Analysis Cards (`wordIssues`) */}
               {lastResult.wordIssues && lastResult.wordIssues.length > 0 ? (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#E2E8F0]">
+                    <span className="text-xs font-bold text-ink">
                       Phân tích lỗi phát âm chi tiết (3 tầng)
                     </span>
-                    <span className="text-[11px] text-[#64748B]">Bẫy Việt–Anh &amp; Khẩu hình</span>
+                    <span className="text-[11px] text-ink-subtle font-medium">Bẫy Việt–Anh &amp; Khẩu hình</span>
                   </div>
                   <div className="space-y-2">
                     {lastResult.wordIssues.map((issue, issueIdx) => (
                       <div
                         key={issueIdx}
-                        className="bg-[#141821] border border-[#262A34] rounded-xl p-3 space-y-1.5 shadow-sm"
+                        className="bg-surface border border-hairline rounded-2xl p-3.5 space-y-1.5 shadow-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-white">{issue.word}</span>
+                            <span className="text-xs font-bold text-ink select-text">{issue.word}</span>
                             {issue.ipa && (
-                              <span className="text-xs font-mono text-[#A5B4FC]">/{issue.ipa}/</span>
+                              <span className="text-xs font-mono text-accent select-none">/{issue.ipa}/</span>
                             )}
                           </div>
                           {issue.heardAs && (
-                            <span className="text-[11px] font-mono text-[#FDA4AF] bg-[#F43F5E]/10 px-2 py-0.5 rounded border border-[#F43F5E]/20">
-                              Nghe thành: "{issue.heardAs}"
+                            <span className="text-[11px] font-mono text-pastel-rose-fg bg-pastel-rose px-2 py-0.5 rounded-lg border border-incorrect/30 font-bold">
+                              <span data-no-lookup="true" className="select-none">Nghe thành: </span>
+                              <span className="select-text">"{issue.heardAs}"</span>
                             </span>
                           )}
                         </div>
                         {issue.l1Trap && (
-                          <div className="text-xs text-[#CBD5E1] leading-relaxed">
-                            <span className="font-semibold text-[#FBBF24]">Bẫy Việt–Anh:</span> {issue.l1Trap}
+                          <div data-no-lookup="true" className="text-xs text-ink-muted leading-relaxed select-none">
+                            <span className="font-bold text-pastel-peach-fg">Bẫy Việt–Anh:</span> {issue.l1Trap}
                           </div>
                         )}
                         {issue.articulationTip && (
-                          <div className="text-xs text-[#CBD5E1] leading-relaxed">
-                            <span className="font-semibold text-[#A5B4FC]">Khẩu hình:</span> {issue.articulationTip}
+                          <div data-no-lookup="true" className="text-xs text-ink-muted leading-relaxed select-none">
+                            <span className="font-bold text-pastel-lavender-fg">Khẩu hình:</span> {issue.articulationTip}
                           </div>
                         )}
                       </div>
@@ -649,42 +648,42 @@ export function SpeakingStudio({
                 </div>
               ) : (
                 /* Fallback Feedback Panel (5 items) */
-                <div className="rounded-xl bg-[#12151B] border border-[#262A34] overflow-hidden">
+                <div data-no-lookup="true" className="rounded-2xl bg-surface border border-hairline overflow-hidden shadow-xs select-none">
                   {isMobile ? (
                     <>
                       <button
                         type="button"
                         onClick={() => setIsFeedbackExpanded((prev) => !prev)}
                         aria-expanded={isFeedbackExpanded}
-                        className="w-full min-h-[44px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-semibold text-[#E2E8F0] hover:bg-[#181B22] transition-colors cursor-pointer"
+                        className="w-full min-h-[44px] px-4 py-3 flex items-center justify-between gap-2 text-left text-xs font-bold text-ink hover:bg-surface-inset transition-colors cursor-pointer"
                       >
                         <span>Nhận xét chi tiết từ AI Coach (5 mục)</span>
                         <ChevronDown
-                          className={`w-4 h-4 text-[#94A3B8] transition-transform duration-150 ${
+                          className={`w-4 h-4 text-ink-subtle transition-transform duration-150 ${
                             isFeedbackExpanded ? 'rotate-180' : ''
                           }`}
                         />
                       </button>
 
                       {isFeedbackExpanded && (
-                        <div className="border-t border-[#262A34] divide-y divide-[#262A34]/70">
+                        <div className="border-t border-hairline divide-y divide-hairline">
                           {lastResult.feedbackItems.map((item) => {
                             const isPriority = item.key === 'top_priority_fix';
                             return (
                               <div
                                 key={item.key}
-                                className={`px-3.5 py-3 space-y-1 ${
-                                  isPriority ? 'bg-[#6366F1]/8' : ''
+                                className={`px-4 py-3 space-y-1 ${
+                                  isPriority ? 'bg-pastel-lavender/50' : ''
                                 }`}
                               >
                                 <p
-                                  className={`text-[11px] font-semibold ${
-                                    isPriority ? 'text-[#A5B4FC]' : 'text-[#94A3B8]'
+                                  className={`text-[11px] font-bold ${
+                                    isPriority ? 'text-pastel-lavender-fg' : 'text-ink-muted'
                                   }`}
                                 >
                                   {item.label}
                                 </p>
-                                <p className="text-xs leading-relaxed text-[#E2E8F0]">
+                                <p className="text-xs leading-relaxed text-ink font-medium">
                                   {item.comment}
                                 </p>
                               </div>
@@ -695,30 +694,30 @@ export function SpeakingStudio({
                     </>
                   ) : (
                     <>
-                      <div className="px-3.5 py-2.5 border-b border-[#262A34] flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#E2E8F0]">
+                      <div className="px-4 py-3 border-b border-hairline flex items-center justify-between">
+                        <span className="text-xs font-bold text-ink">
                           Bảng nhận xét phát âm (5 mục)
                         </span>
-                        <span className="text-[11px] text-[#64748B]">Chuẩn giọng Mỹ (US)</span>
+                        <span className="text-[11px] text-ink-subtle font-medium">Chuẩn giọng Mỹ (US)</span>
                       </div>
-                      <div className="divide-y divide-[#262A34]/70">
+                      <div className="divide-y divide-hairline">
                         {lastResult.feedbackItems.map((item) => {
                           const isPriority = item.key === 'top_priority_fix';
                           return (
                             <div
                               key={item.key}
-                              className={`px-3.5 py-2.5 grid grid-cols-12 gap-3 items-start ${
-                                isPriority ? 'bg-[#6366F1]/8' : ''
+                              className={`px-4 py-3 grid grid-cols-12 gap-3 items-start ${
+                                isPriority ? 'bg-pastel-lavender/50' : ''
                               }`}
                             >
                               <p
-                                className={`col-span-4 text-xs font-semibold leading-snug ${
-                                  isPriority ? 'text-[#A5B4FC]' : 'text-[#94A3B8]'
+                                className={`col-span-4 text-xs font-bold leading-snug ${
+                                  isPriority ? 'text-pastel-lavender-fg' : 'text-ink-muted'
                                 }`}
                               >
                                 {item.label}
                               </p>
-                              <p className="col-span-8 text-xs leading-relaxed text-[#E2E8F0]">
+                              <p className="col-span-8 text-xs leading-relaxed text-ink font-medium">
                                 {item.comment}
                               </p>
                             </div>

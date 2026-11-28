@@ -1,9 +1,28 @@
 <!doctype html>
-<html lang="vi" class="dark">
+<html lang="vi">
   <head>
+    <script>
+      try {
+        var t = localStorage.getItem('es_theme');
+        if (t === 'dark' || (!t && false)) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+      } catch (e) {}
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0B0E14" />
+    <meta name="theme-color" content="#F7F6F2" />
+    <script>
+      try {
+        var t = localStorage.getItem('es_theme');
+        if (t === 'dark') {
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', '#0B0E14');
+        }
+      } catch (e) {}
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -30,7 +49,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#0F1115] text-[#F1F5F9] antialiased selection:bg-[#6366F1]/30 selection:text-white">
+  <body class="bg-canvas text-ink antialiased selection:bg-[#6366F1]/30 selection:text-white">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,4 +1,5 @@
 import { SavedVocabItem } from '../types/dictionary';
+import { isRecord } from './idbUtils';
 
 export const GEMINI_API_KEY_STORAGE_KEY = 'english_studio_gemini_key';
 const LAST_LESSON_STORAGE_KEY = 'english_studio_last_lesson_id_v1';
@@ -59,9 +60,6 @@ export function resolveClientGeminiApiKey(): string {
   return viteKey;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isSavedVocabItem(value: unknown): value is SavedVocabItem {
   if (!isRecord(value)) return false;

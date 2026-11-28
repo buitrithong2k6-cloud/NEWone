@@ -1,5 +1,5 @@
 import { Languages, Pause, Play } from 'lucide-react';
-import { MouseEvent, useCallback, useEffect, useMemo, useRef } from 'react';
+import { KeyboardEvent, MouseEvent, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Segment, SelectedWordInfo } from '../types/lesson';
 import type { SentencePracticeRecord } from '../types/pronunciation';
 import { cleanWordText, getSegmentWords } from '../utils/syncEngine';
@@ -144,7 +144,7 @@ export function SentenceStage({
   }, [practiceRecord]);
 
   const handleWordClick = (
-    e: MouseEvent<HTMLButtonElement>,
+    e: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>,
     wordIndex: number,
     text: string,
     clean: string,
@@ -188,35 +188,31 @@ export function SentenceStage({
       onTouchEnd={scheduleResumeAutoScroll}
       onTouchCancel={scheduleResumeAutoScroll}
       onWheel={handleWheelInteraction}
-      className="bg-[#181B22] border border-[#262A34] rounded-2xl p-3 sm:p-5 lg:p-6 select-text"
+      className="bg-surface border border-hairline rounded-3xl p-4 sm:p-6 lg:p-7 shadow-sm select-text"
     >
       {/* Header metadata + Play button */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-2.5 sm:mb-5 select-none" data-no-lookup="true">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
-          <span className="font-mono font-semibold text-[#A5B4FC] tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6 select-none" data-no-lookup="true">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-3 py-1 rounded-full bg-pastel-lavender text-pastel-lavender-fg font-mono text-xs font-semibold tabular-nums">
             Câu #{segmentIndex + 1}
           </span>
           {cefrLevel && (
-            <>
-              <span aria-hidden="true" className="text-[#475569]">
-                ·
-              </span>
-              <span>CEFR {cefrLevel}</span>
-            </>
+            <span className="px-3 py-1 rounded-full bg-pastel-lavender text-pastel-lavender-fg font-mono text-xs font-semibold">
+              CEFR {cefrLevel}
+            </span>
           )}
-          <span aria-hidden="true" className="text-[#475569]">
-            ·
+          <span className="text-xs text-ink-subtle font-medium ml-1">
+            {hasExactWordTimestamps ? 'Khớp từng từ' : 'Ước lượng theo từ'}
           </span>
-          <span>{hasExactWordTimestamps ? 'Khớp từng từ' : 'Ước lượng theo từ'}</span>
         </div>
 
         <button
           type="button"
           onClick={onTogglePlay}
-          className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1] ${
+          className={`min-h-[40px] px-4 py-2 rounded-2xl border text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
             isPlaying
-              ? 'bg-[#6366F1]/15 border-[#6366F1] text-[#A5B4FC]'
-              : 'bg-[#12151B] border-[#262A34] text-[#E2E8F0] hover:border-[#3A4152] hover:text-white'
+              ? 'bg-accent/15 border-accent text-accent'
+              : 'bg-cta text-cta-fg hover:bg-cta-hover border-transparent'
           }`}
         >
           {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -225,7 +221,7 @@ export function SentenceStage({
       </div>
 
       {/* Interactive word-by-word karaoke highlight + IPA */}
-      <div className="flex flex-wrap items-start gap-x-1 sm:gap-x-2 gap-y-2 sm:gap-y-4 py-0.5">
+      <div className="flex flex-wrap items-start gap-x-1.5 sm:gap-x-2.5 gap-y-2.5 sm:gap-y-4 py-1">
         {words.map((word, wordIndex) => {
           const clean = cleanWordText(word.text);
           const isSelected =
@@ -248,37 +244,39 @@ export function SentenceStage({
               tabIndex={0}
               onClick={(e) => {
                 if (window.getSelection()?.toString().trim()) return;
-                handleWordClick(e as any, wordIndex, word.text, clean, word.ipa);
+                handleWordClick(e, wordIndex, word.text, clean, word.ipa);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  handleWordClick(e as any, wordIndex, word.text, clean, word.ipa);
+                  handleWordClick(e, wordIndex, word.text, clean, word.ipa);
                 }
               }}
-              className={`group flex flex-col items-center rounded-lg sm:rounded-xl px-1.5 sm:px-2 py-1 sm:py-1.5 min-h-[36px] sm:min-h-[44px] transition-colors duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6366F1] ${
+              className={`group flex flex-col items-center rounded-xl px-2 sm:px-2.5 py-1.5 sm:py-2 min-h-[38px] sm:min-h-[46px] transition-colors duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 isSelected
-                  ? 'bg-[#6366F1] text-white'
+                  ? 'bg-cta text-cta-fg'
                   : isKaraokeActive
-                    ? 'bg-[#6366F1]/25 text-white ring-1 ring-[#6366F1]/70'
+                    ? 'bg-pastel-lavender text-pastel-lavender-fg ring-1 ring-accent/40 font-bold'
                     : isKaraokePassed
-                      ? 'text-[#E2E8F0] hover:bg-[#262A34]/70'
-                      : 'text-[#F8FAFC] hover:bg-[#262A34]/70'
+                      ? 'text-ink hover:bg-surface-inset'
+                      : 'text-ink hover:bg-surface-inset'
               }`}
             >
-              <span className="text-[17px] sm:text-[24px] lg:text-[28px] font-semibold tracking-[0.01em] leading-snug sm:leading-tight select-text">
+              <span className="text-[18px] sm:text-[25px] lg:text-[29px] font-semibold tracking-[0.01em] leading-snug sm:leading-tight select-text">
                 {word.text}
               </span>
               {showIPA && word.ipa && (
                 <span
-                  className={`mt-0.5 sm:mt-1.5 font-mono text-[10.5px] sm:text-[13px] leading-none select-none ${
-                    isSelected || isKaraokeActive
-                      ? 'text-[#E0E7FF]'
-                      : isPoor
-                        ? 'text-[#FCA5A5]'
-                        : isFair
-                          ? 'text-[#FBBF24]'
-                          : 'text-[#8B95A7] group-hover:text-[#CBD5E1]'
+                  className={`mt-1 sm:mt-1.5 font-mono text-[11px] sm:text-[13px] leading-none select-none ${
+                    isSelected
+                      ? 'text-cta-fg/80'
+                      : isKaraokeActive
+                        ? 'text-pastel-lavender-fg font-semibold'
+                        : isPoor
+                          ? 'text-pastel-rose-fg'
+                          : isFair
+                            ? 'text-pastel-peach-fg'
+                            : 'text-ink-subtle group-hover:text-ink-muted'
                   }`}
                 >
                   {word.ipa}
@@ -291,18 +289,18 @@ export function SentenceStage({
 
       {/* Vietnamese contextual translation */}
       {showTranslation && (
-        <div data-no-lookup="true" className="mt-3 sm:mt-5 rounded-xl bg-[#12151B] border border-[#262A34] p-3 sm:p-4 flex items-start gap-3 select-none">
+        <div data-no-lookup="true" className="mt-4 sm:mt-6 rounded-2xl bg-surface-inset border border-hairline p-3.5 sm:p-5 flex items-start gap-3.5 select-none">
           <div
-            className="w-8 h-8 rounded-lg bg-[#181B22] border border-[#262A34] flex items-center justify-center text-[#94A3B8] shrink-0 mt-0.5"
+            className="w-8 h-8 rounded-xl bg-surface border border-hairline flex items-center justify-center text-ink-subtle shrink-0 mt-0.5 shadow-xs"
             aria-hidden="true"
           >
             <Languages className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#94A3B8] mb-1">
+            <p className="text-xs font-semibold text-ink-muted mb-1">
               Bản dịch tiếng Việt chuẩn ngữ cảnh
             </p>
-            <p className="text-[13.5px] sm:text-[15px] leading-relaxed text-[#E2E8F0]">
+            <p className="text-[14px] sm:text-[15.5px] leading-relaxed text-ink font-medium">
               {segment.translation || 'Chưa có bản dịch cho câu này.'}
             </p>
           </div>

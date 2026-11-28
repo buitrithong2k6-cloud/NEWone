@@ -9,6 +9,7 @@ import {
   dictionaryCache,
   normalizeLookupWord,
 } from './dictionaryCache';
+import { isRecord } from './idbUtils';
 
 import {
   clearStoredGeminiApiKey,
@@ -31,9 +32,6 @@ export {
 // In-flight deduplication map: rapid repeated clicks share a single Promise
 const inFlightLookups = new Map<string, Promise<WordLookupResult>>();
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isErrorCode(value: unknown): value is DictionaryErrorCode {
   return (

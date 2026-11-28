@@ -50,10 +50,10 @@ export function VocabWorkspace({
   return (
     <section
       aria-label="Không gian Từ vựng và Flashcard SRS"
-      className="flex-1 min-h-0 flex flex-col bg-[#0B0E14]"
+      className="flex-1 min-h-0 flex flex-col bg-canvas select-none"
     >
-      {/* Sub-navigation bar: Ôn tập (SRS) | Kho từ vựng (N) + Quick Domain Dropdown */}
-      <div className="shrink-0 border-b border-[#232938]/70 bg-[#0B0E14]">
+      {/* Sub-navigation bar */}
+      <div className="shrink-0 border-b border-hairline bg-canvas">
         <div
           className={`mx-auto w-full px-3.5 sm:px-6 flex items-center justify-between gap-2 ${
             subTab === 'srs' ? 'max-w-[820px]' : 'max-w-[1088px]'
@@ -63,29 +63,29 @@ export function VocabWorkspace({
             <button
               type="button"
               onClick={() => setSubTab('srs')}
-              className={`relative py-3 text-[13px] sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                subTab === 'srs' ? 'text-white' : 'text-[#8F99B2] hover:text-[#CBD5E1]'
+              className={`relative py-3 text-[13px] sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                subTab === 'srs' ? 'text-ink' : 'text-ink-muted hover:text-ink'
               }`}
             >
               <span>Ôn tập (SRS)</span>
               {subTab === 'srs' && (
-                <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#7C83FF]" />
+                <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-accent" />
               )}
             </button>
 
             <button
               type="button"
               onClick={() => setSubTab('vault')}
-              className={`relative py-3 text-[13px] sm:text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap ${
-                subTab === 'vault' ? 'text-white' : 'text-[#8F99B2] hover:text-[#CBD5E1]'
+              className={`relative py-3 text-[13px] sm:text-sm font-bold transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap ${
+                subTab === 'vault' ? 'text-ink' : 'text-ink-muted hover:text-ink'
               }`}
             >
               <span>Kho từ vựng</span>
-              <span className="px-1.5 py-0.5 rounded-md bg-[#1A1F2B] border border-[#262C3A] font-mono text-[11px] text-[#94A3B8] tabular-nums">
+              <span className="px-2 py-0.5 rounded-xl bg-surface border border-hairline font-mono text-[11px] font-bold text-ink-muted tabular-nums shadow-xs">
                 {vault.cards.length}
               </span>
               {subTab === 'vault' && (
-                <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#7C83FF]" />
+                <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-accent" />
               )}
             </button>
           </div>
@@ -96,14 +96,14 @@ export function VocabWorkspace({
               Lọc nhanh chuyên ngành
             </label>
             <span
-              className="pointer-events-none w-2 h-2 rounded-full bg-[#34D399] absolute left-3 top-1/2 -translate-y-1/2"
+              className="pointer-events-none w-2 h-2 rounded-full bg-correct absolute left-3.5 top-1/2 -translate-y-1/2 shadow-xs"
               aria-hidden="true"
             />
             <select
               id="vocab-domain-filter"
               value={activeDropdownValue}
               onChange={(e) => handleDropdownChange(e.target.value as VocabFilterKey)}
-              className="min-h-[34px] appearance-none rounded-full bg-[#161A23] border border-[#262C3A] hover:border-[#363E52] pl-7 pr-8 py-1 text-xs font-semibold text-[#E2E8F0] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7C83FF]"
+              className="min-h-[36px] appearance-none rounded-full bg-surface border border-hairline hover:border-accent/60 pl-8 pr-9 py-1 text-xs font-bold text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-accent shadow-xs"
             >
               {DOMAIN_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -112,41 +112,41 @@ export function VocabWorkspace({
               ))}
             </select>
             <ChevronDown
-              className="w-3.5 h-3.5 text-[#8F99B2] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+              className="w-3.5 h-3.5 text-ink-subtle pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
               aria-hidden="true"
             />
           </div>
         </div>
       </div>
 
-      {/* SRS Progress Bar + Independent Prev/Next Card Controls (shown in SRS tab) */}
+      {/* SRS Progress Bar + Independent Prev/Next Card Controls */}
       {subTab === 'srs' && (
         <div className="shrink-0 px-3.5 sm:px-6 pt-3 pb-1">
-          <div className="max-w-[780px] mx-auto w-full rounded-xl bg-[#161A23] border border-[#262C3A] px-3.5 py-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+          <div className="max-w-[780px] mx-auto w-full rounded-2xl bg-surface border border-hairline px-4 py-3 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2.5">
               <div className="flex items-center gap-2 sm:gap-3">
-                <div className="flex items-center gap-1.5 font-medium text-[#CBD5E1]">
-                  <Layers className="w-3.5 h-3.5 text-[#7C83FF]" />
+                <div className="flex items-center gap-1.5 font-bold text-ink">
+                  <Layers className="w-4 h-4 text-accent" />
                   <span>
                     Card{' '}
-                    <strong className="font-mono text-white tabular-nums">
+                    <strong className="font-mono text-ink tabular-nums font-bold">
                       {currentCardNumber}
                     </strong>{' '}
                     /{' '}
-                    <span className="font-mono text-[#8F99B2] tabular-nums">
+                    <span className="font-mono text-ink-muted tabular-nums font-semibold">
                       {activeQueueCount}
                     </span>
                   </span>
                 </div>
 
                 {activeQueueCount > 1 && (
-                  <div className="inline-flex items-center gap-1">
+                  <div className="inline-flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={vault.goPrevCard}
                       disabled={!vault.canGoPrev}
                       title="Xem thẻ trước (Phím ←)"
-                      className="min-h-[28px] px-2 py-0.5 rounded-lg bg-[#1D2230] hover:bg-[#252C3D] border border-[#2C3448] text-[11px] font-semibold text-[#CBD5E1] inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
+                      className="min-h-[30px] px-2.5 py-1 rounded-xl bg-surface-inset hover:bg-surface border border-hairline text-xs font-semibold text-ink inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-35 disabled:cursor-not-allowed shadow-xs"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
                       <span className="hidden xs:inline sm:inline">Thẻ trước</span>
@@ -156,7 +156,7 @@ export function VocabWorkspace({
                       onClick={vault.goNextCard}
                       disabled={!vault.canGoNext}
                       title="Xem thẻ sau (Phím →)"
-                      className="min-h-[28px] px-2 py-0.5 rounded-lg bg-[#1D2230] hover:bg-[#252C3D] border border-[#2C3448] text-[11px] font-semibold text-[#CBD5E1] inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
+                      className="min-h-[30px] px-2.5 py-1 rounded-xl bg-surface-inset hover:bg-surface border border-hairline text-xs font-semibold text-ink inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-35 disabled:cursor-not-allowed shadow-xs"
                     >
                       <span className="hidden xs:inline sm:inline">Thẻ sau</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -165,14 +165,14 @@ export function VocabWorkspace({
                 )}
               </div>
 
-              <span className="font-mono text-xs font-semibold text-[#34D399] tabular-nums ml-auto">
+              <span className="font-mono text-xs font-bold text-pastel-mint-fg tabular-nums ml-auto">
                 {progressPercent}%{' '}
-                <span className="font-sans font-normal text-[#8F99B2]">hoàn thành</span>
+                <span className="font-sans font-medium text-ink-muted">hoàn thành</span>
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#1F2533] overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-surface-inset overflow-hidden border border-hairline">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#10B981] to-[#34D399] transition-all duration-300"
+                className="h-full rounded-full bg-correct transition-all duration-300"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>

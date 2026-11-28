@@ -85,24 +85,24 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[1000] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="local-lesson-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-[#181B22] border border-[#262A34] rounded-2xl p-6 space-y-5"
+        className="w-full max-w-lg bg-surface border border-hairline rounded-3xl p-6 shadow-xl space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="local-lesson-modal-title" className="text-lg font-semibold text-white">
+            <h2 id="local-lesson-modal-title" className="text-lg font-semibold text-ink">
               Mở bài học từ bộ nhớ máy
             </h2>
-            <p className="text-xs text-[#94A3B8] mt-1 leading-relaxed">
-              Chọn cặp file <span className="font-mono text-[#CBD5E1]">.mp3 / .mp4</span> và{' '}
-              <span className="font-mono text-[#CBD5E1]">lesson.json</span> từ thư mục Files trên
+            <p className="text-xs text-ink-subtle mt-1 leading-relaxed">
+              Chọn cặp file <span className="font-mono text-ink-muted">.mp3 / .mp4</span> và{' '}
+              <span className="font-mono text-ink-muted">lesson.json</span> từ thư mục Files trên
               iPad hoặc máy tính. File được phát trực tiếp trên thiết bị, không tải lên máy chủ.
             </p>
           </div>
@@ -110,14 +110,14 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp thoại"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-[#262A34] shrink-0 cursor-pointer"
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Quick multi-select convenience for iPad Files */}
-        <label className="block rounded-xl border border-dashed border-[#363C4B] hover:border-[#6366F1] bg-[#12151B] px-4 py-3 text-center transition-colors cursor-pointer">
+        <label className="block rounded-2xl border border-dashed border-hairline hover:border-accent bg-surface-inset px-4 py-3 text-center transition-colors cursor-pointer">
           <input
             type="file"
             multiple
@@ -125,7 +125,7 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
             onChange={handleMultiPick}
             className="sr-only"
           />
-          <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#A5B4FC]">
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-accent">
             <FolderOpen className="w-4 h-4" />
             Chọn nhanh cùng lúc cả 2 file (.mp3/.mp4 + .json)
           </span>
@@ -134,10 +134,10 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
         {/* Individual pickers */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label
-            className={`rounded-xl border p-3.5 transition-colors cursor-pointer flex flex-col gap-2 ${
+            className={`rounded-2xl border p-3.5 transition-colors cursor-pointer flex flex-col gap-2 ${
               mediaFile
-                ? 'bg-[#10B981]/10 border-[#10B981]/40'
-                : 'bg-[#12151B] border-[#262A34] hover:border-[#363C4B]'
+                ? 'bg-pastel-mint border-pastel-mint/40 text-pastel-mint-fg'
+                : 'bg-surface-inset border-hairline hover:border-accent/40'
             }`}
           >
             <input
@@ -146,27 +146,27 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
               onChange={handleMediaChange}
               className="sr-only"
             />
-            <div className="flex items-center gap-2 text-xs font-semibold text-white">
-              <FileAudio className="w-4 h-4 text-[#818CF8]" />
+            <div className={`flex items-center gap-2 text-xs font-semibold ${mediaFile ? 'text-pastel-mint-fg' : 'text-ink'}`}>
+              <FileAudio className={`w-4 h-4 ${mediaFile ? 'text-pastel-mint-fg' : 'text-accent'}`} />
               <span>1. File Media</span>
             </div>
             {mediaFile ? (
               <div className="min-w-0">
-                <p className="text-xs text-[#10B981] font-medium truncate">{mediaFile.name}</p>
-                <p className="font-mono text-[11px] text-[#94A3B8] tabular-nums mt-0.5">
+                <p className="text-xs font-medium truncate">{mediaFile.name}</p>
+                <p className="font-mono text-[11px] opacity-80 tabular-nums mt-0.5">
                   {formatFileSize(mediaFile.size)}
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-[#94A3B8]">Chạm để chọn .mp3 hoặc .mp4</p>
+              <p className="text-xs text-ink-subtle">Chạm để chọn .mp3 hoặc .mp4</p>
             )}
           </label>
 
           <label
-            className={`rounded-xl border p-3.5 transition-colors cursor-pointer flex flex-col gap-2 ${
+            className={`rounded-2xl border p-3.5 transition-colors cursor-pointer flex flex-col gap-2 ${
               jsonFile
-                ? 'bg-[#10B981]/10 border-[#10B981]/40'
-                : 'bg-[#12151B] border-[#262A34] hover:border-[#363C4B]'
+                ? 'bg-pastel-mint border-pastel-mint/40 text-pastel-mint-fg'
+                : 'bg-surface-inset border-hairline hover:border-accent/40'
             }`}
           >
             <input
@@ -175,26 +175,26 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
               onChange={handleJsonChange}
               className="sr-only"
             />
-            <div className="flex items-center gap-2 text-xs font-semibold text-white">
-              <FileJson className="w-4 h-4 text-[#818CF8]" />
+            <div className={`flex items-center gap-2 text-xs font-semibold ${jsonFile ? 'text-pastel-mint-fg' : 'text-ink'}`}>
+              <FileJson className={`w-4 h-4 ${jsonFile ? 'text-pastel-mint-fg' : 'text-accent'}`} />
               <span>2. File Transcript</span>
             </div>
             {jsonFile ? (
               <div className="min-w-0">
-                <p className="text-xs text-[#10B981] font-medium truncate">{jsonFile.name}</p>
-                <p className="font-mono text-[11px] text-[#94A3B8] tabular-nums mt-0.5">
+                <p className="text-xs font-medium truncate">{jsonFile.name}</p>
+                <p className="font-mono text-[11px] opacity-80 tabular-nums mt-0.5">
                   {formatFileSize(jsonFile.size)}
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-[#94A3B8]">Chạm để chọn lesson.json</p>
+              <p className="text-xs text-ink-subtle">Chạm để chọn lesson.json</p>
             )}
           </label>
         </div>
 
         {error && (
-          <div className="rounded-xl bg-[#F43F5E]/12 border border-[#F43F5E]/35 px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#FDA4AF]">
-            <AlertCircle className="w-4 h-4 text-[#F43F5E] shrink-0 mt-0.5" />
+          <div className="rounded-2xl bg-pastel-rose border border-pastel-rose/40 px-3.5 py-2.5 flex items-start gap-2 text-xs text-pastel-rose-fg">
+            <AlertCircle className="w-4 h-4 text-pastel-rose-fg shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
@@ -203,7 +203,7 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#12151B] hover:bg-[#262A34] border border-[#262A34] text-xs font-semibold text-[#CBD5E1] transition-colors cursor-pointer"
+            className="min-h-[40px] px-4 py-2 rounded-2xl bg-surface-inset hover:bg-surface border border-hairline text-xs font-semibold text-ink-muted hover:text-ink transition-colors cursor-pointer"
           >
             Hủy
           </button>
@@ -211,7 +211,7 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
             type="button"
             disabled={!mediaFile || !jsonFile || isSubmitting}
             onClick={handleSubmit}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#6366F1] hover:bg-[#5457E5] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold transition-colors cursor-pointer"
+            className="min-h-[40px] px-4 py-2 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold transition-colors cursor-pointer shadow-sm"
           >
             {isSubmitting ? 'Đang nạp bài...' : 'Mở bài học'}
           </button>

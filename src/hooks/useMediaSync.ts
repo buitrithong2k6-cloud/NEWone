@@ -375,6 +375,14 @@ export function useMediaSync({
     setActiveWordIndex(-1);
   }, []);
 
+  const toggleRepeat = useCallback(() => {
+    setIsRepeat((prev) => !prev);
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setIsMuted((prev) => !prev);
+  }, []);
+
   return {
     mediaRef,
     segments,
@@ -389,11 +397,11 @@ export function useMediaSync({
     isRepeat,
     playbackMode,
     playbackSpeed,
-    toggleRepeat: useCallback(() => setIsRepeat((prev) => !prev), []),
+    toggleRepeat,
     setPlaybackMode,
     setPlaybackSpeed,
     togglePlay,
-    toggleMute: useCallback(() => setIsMuted((prev) => !prev), []),
+    toggleMute,
     pauseMedia,
     resetForLesson,
     selectSegment,

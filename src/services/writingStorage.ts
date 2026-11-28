@@ -1,4 +1,19 @@
-import type { WritingLesson, WritingMistakeItem, WritingSegment } from '../types/writing';
+import type {
+  WritingCefrLevel,
+  WritingHintItem,
+  WritingLesson,
+  WritingMistakeItem,
+  WritingSegment,
+  WritingSegmentIndex,
+} from '../types/writing';
+import {
+  createIdbConnection,
+  idbDelete,
+  idbGetAll,
+  idbPut,
+  idbPutBatch,
+  isRecord,
+} from './idbUtils';
 
 const WRITING_DB_NAME = 'english_studio_writing_db';
 const WRITING_DB_VERSION = 1;
@@ -7,31 +22,17 @@ const MAX_WRITING_LESSONS = 50;
 const MAX_MISTAKES_PER_SEGMENT = 5;
 const ACTIVE_WRITING_LESSON_KEY = 'english_studio_active_writing_lesson_id_v1';
 
-let writingDbPromise: Promise<IDBDatabase> | null = null;
-
-function openWritingDb(): Promise<IDBDatabase> {
-  if (writingDbPromise) return writingDbPromise;
-  writingDbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      reject(new Error('IndexedDB không khả dụng trên trình duyệt này.'));
-      return;
+const getWritingDb = createIdbConnection(
+  WRITING_DB_NAME,
+  WRITING_DB_VERSION,
+  (db) => {
+    if (!db.objectStoreNames.contains(WRITING_STORE_NAME)) {
+      const store = db.createObjectStore(WRITING_STORE_NAME, { keyPath: 'id' });
+      store.createIndex('updatedAt', 'updatedAt', { unique: false });
     }
-    const req = window.indexedDB.open(WRITING_DB_NAME, WRITING_DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(WRITING_STORE_NAME)) {
-        const store = db.createObjectStore(WRITING_STORE_NAME, { keyPath: 'id' });
-        store.createIndex('updatedAt', 'updatedAt', { unique: false });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => {
-      writingDbPromise = null;
-      reject(req.error ?? new Error('Không thể mở cơ sở dữ liệu luyện viết.'));
-    };
-  });
-  return writingDbPromise;
-}
+  },
+  'Không thể mở cơ sở dữ liệu luyện viết.',
+);
 
 function mistakeKey(item: WritingMistakeItem): string {
   return `${item.wrong.trim().toLowerCase()}::${item.fix.trim().toLowerCase()}`;
@@ -43,6 +44,7 @@ export function mergeSegmentMistakes(
 ): WritingMistakeItem[] {
   const map = new Map<string, WritingMistakeItem>();
   for (const list of [existing, incoming]) {
+    if (!Array.isArray(list)) continue;
     for (const item of list) {
       if (!item || typeof item.wrong !== 'string' || typeof item.fix !== 'string') continue;
       const key = mistakeKey(item);
@@ -55,38 +57,87 @@ export function mergeSegmentMistakes(
     : merged;
 }
 
-function isValidWritingLesson(raw: unknown): raw is WritingLesson {
-  if (!raw || typeof raw !== 'object') return false;
-  const item = raw as Partial<WritingLesson>;
+function isValidWritingSegment(raw: unknown): raw is WritingSegment {
   return (
-    typeof item.id === 'string' &&
-    item.id.trim().length > 0 &&
-    typeof item.topic === 'string' &&
-    typeof item.title === 'string' &&
-    Array.isArray(item.segments) &&
-    item.segments.length === 3 &&
-    Array.isArray(item.hints)
+    isRecord(raw) &&
+    typeof raw.vietnamese === 'string' &&
+    (raw.userDraft === undefined || typeof raw.userDraft === 'string')
   );
 }
 
-function sanitizeSegments(
-  segments: [WritingSegment, WritingSegment, WritingSegment],
-): [WritingSegment, WritingSegment, WritingSegment] {
-  return [
-    { ...segments[0], mistakeLog: mergeSegmentMistakes([], segments[0].mistakeLog ?? []) },
-    { ...segments[1], mistakeLog: mergeSegmentMistakes([], segments[1].mistakeLog ?? []) },
-    { ...segments[2], mistakeLog: mergeSegmentMistakes([], segments[2].mistakeLog ?? []) },
-  ];
+export function isValidWritingLesson(raw: unknown): raw is WritingLesson {
+  if (!isRecord(raw)) return false;
+  return (
+    typeof raw.id === 'string' &&
+    raw.id.trim().length > 0 &&
+    typeof raw.title === 'string' &&
+    Array.isArray(raw.segments) &&
+    raw.segments.length === 3 &&
+    raw.segments.every(isValidWritingSegment)
+  );
 }
 
-async function pruneOldLessons(db: IDBDatabase): Promise<void> {
-  const all = await new Promise<WritingLesson[]>((resolve, reject) => {
-    const req = db.transaction(WRITING_STORE_NAME, 'readonly').objectStore(WRITING_STORE_NAME).getAll();
-    req.onsuccess = () => resolve((req.result as WritingLesson[]) ?? []);
-    req.onerror = () => reject(req.error);
-  });
+function sanitizeSegment(raw: WritingSegment, index: WritingSegmentIndex): WritingSegment {
+  return {
+    ...raw,
+    index,
+    label: typeof raw.label === 'string' && raw.label.trim() ? raw.label : `Đoạn ${index + 1}`,
+    vietnamese: raw.vietnamese,
+    userDraft: typeof raw.userDraft === 'string' ? raw.userDraft : '',
+    mistakeLog: mergeSegmentMistakes([], Array.isArray(raw.mistakeLog) ? raw.mistakeLog : []),
+    tutorMessages: Array.isArray(raw.tutorMessages) ? raw.tutorMessages : undefined,
+  };
+}
+
+function sanitizeWritingLesson(raw: WritingLesson): WritingLesson {
+  const validLevels: readonly WritingCefrLevel[] = ['A2', 'B1', 'B2', 'C1'];
+  const level: WritingCefrLevel = validLevels.includes(raw.level) ? raw.level : 'B1';
+  const currentSegmentIndex: WritingSegmentIndex =
+    raw.currentSegmentIndex === 1 || raw.currentSegmentIndex === 2 ? raw.currentSegmentIndex : 0;
+  const status = raw.status === 'completed' ? 'completed' : 'in_progress';
+  const hints: WritingHintItem[] = Array.isArray(raw.hints)
+    ? raw.hints.filter(
+        (h): h is WritingHintItem =>
+          isRecord(h) && typeof h.vi === 'string' && typeof h.en === 'string',
+      )
+    : [];
+
+  return {
+    ...raw,
+    topic: typeof raw.topic === 'string' && raw.topic.trim() ? raw.topic : raw.title,
+    level,
+    status,
+    currentSegmentIndex,
+    hints,
+    readAloudCount:
+      typeof raw.readAloudCount === 'number' && Number.isFinite(raw.readAloudCount)
+        ? Math.max(0, raw.readAloudCount)
+        : 0,
+    overallScore:
+      typeof raw.overallScore === 'number' && Number.isFinite(raw.overallScore)
+        ? raw.overallScore
+        : null,
+    createdAt:
+      typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) && raw.createdAt > 0
+        ? raw.createdAt
+        : Date.now(),
+    updatedAt:
+      typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) && raw.updatedAt > 0
+        ? raw.updatedAt
+        : Date.now(),
+    segments: [
+      sanitizeSegment(raw.segments[0], 0),
+      sanitizeSegment(raw.segments[1], 1),
+      sanitizeSegment(raw.segments[2], 2),
+    ],
+  };
+}
+
+async function pruneOldLessons(): Promise<void> {
+  const all = await idbGetAll<WritingLesson>(getWritingDb, WRITING_STORE_NAME);
   if (all.length <= MAX_WRITING_LESSONS) return;
   const toDelete = [...all].sort((a, b) => b.updatedAt - a.updatedAt).slice(MAX_WRITING_LESSONS);
+  const db = await getWritingDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(WRITING_STORE_NAME, 'readwrite');
     const store = tx.objectStore(WRITING_STORE_NAME);
@@ -116,33 +167,25 @@ export function saveActiveWritingLessonId(lessonId: string | null): void {
 
 export async function getAllWritingLessons(): Promise<WritingLesson[]> {
   try {
-    const db = await openWritingDb();
-    const list = await new Promise<WritingLesson[]>((resolve, reject) => {
-      const req = db.transaction(WRITING_STORE_NAME, 'readonly').objectStore(WRITING_STORE_NAME).getAll();
-      req.onsuccess = () => resolve((req.result as WritingLesson[]) ?? []);
-      req.onerror = () => reject(req.error);
-    });
-    return list.filter(isValidWritingLesson).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_WRITING_LESSONS);
+    const list = await idbGetAll<unknown>(getWritingDb, WRITING_STORE_NAME);
+    return list
+      .filter(isValidWritingLesson)
+      .map(sanitizeWritingLesson)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_WRITING_LESSONS);
   } catch {
     return [];
   }
 }
 
 export async function saveWritingLesson(lesson: WritingLesson): Promise<WritingLesson> {
-  const sanitized: WritingLesson = {
+  const sanitized = sanitizeWritingLesson({
     ...lesson,
-    segments: sanitizeSegments(lesson.segments),
     updatedAt: Number.isFinite(lesson.updatedAt) && lesson.updatedAt > 0 ? lesson.updatedAt : Date.now(),
-  };
+  });
   try {
-    const db = await openWritingDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(WRITING_STORE_NAME, 'readwrite');
-      tx.objectStore(WRITING_STORE_NAME).put(sanitized);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    await pruneOldLessons(db);
+    await idbPut(getWritingDb, WRITING_STORE_NAME, sanitized);
+    await pruneOldLessons();
   } catch {
     // Return in-memory copy gracefully if IndexedDB blocks writes
   }
@@ -152,13 +195,7 @@ export async function saveWritingLesson(lesson: WritingLesson): Promise<WritingL
 export async function deleteWritingLesson(id: string): Promise<void> {
   if (!id.trim()) return;
   try {
-    const db = await openWritingDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(WRITING_STORE_NAME, 'readwrite');
-      tx.objectStore(WRITING_STORE_NAME).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    await idbDelete(getWritingDb, WRITING_STORE_NAME, id);
   } catch {
     // Ignore storage errors
   }
@@ -177,7 +214,7 @@ export async function bulkUpsertWritingLessons(
 
   for (const raw of incoming) {
     if (!isValidWritingLesson(raw)) continue;
-    const remote: WritingLesson = { ...raw, segments: sanitizeSegments(raw.segments) };
+    const remote = sanitizeWritingLesson(raw);
     const local = byId.get(remote.id);
 
     if (!local) {
@@ -212,15 +249,13 @@ export async function bulkUpsertWritingLessons(
   }
 
   if (toWrite.length > 0) {
-    const db = await openWritingDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(WRITING_STORE_NAME, 'readwrite');
-      const store = tx.objectStore(WRITING_STORE_NAME);
-      for (const item of toWrite) store.put(item);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Không thể gộp dữ liệu luyện viết.'));
-    });
-    await pruneOldLessons(db);
+    await idbPutBatch(
+      getWritingDb,
+      WRITING_STORE_NAME,
+      toWrite,
+      'Không thể gộp dữ liệu luyện viết.',
+    );
+    await pruneOldLessons();
   }
   return { added, updated };
 }

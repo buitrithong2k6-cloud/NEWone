@@ -54,6 +54,40 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
   const tutorAbortRef = useRef<AbortController | null>(null);
   const essayAbortRef = useRef<boolean>(false);
   const debounceTimerRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<WritingLesson | null>(null);
+
+  const clearPendingDraftForLesson = useCallback((lessonId: string) => {
+    if (pendingDraftRef.current?.id === lessonId) {
+      pendingDraftRef.current = null;
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      setIsDraftSaved(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (pendingDraftRef.current) {
+        void saveWritingLesson(pendingDraftRef.current);
+        pendingDraftRef.current = null;
+      }
+      if (evalAbortRef.current) {
+        evalAbortRef.current.abort();
+        evalAbortRef.current = null;
+      }
+      if (tutorAbortRef.current) {
+        tutorAbortRef.current.abort();
+        tutorAbortRef.current = null;
+      }
+      essayAbortRef.current = true;
+    };
+  }, []);
 
   useEffect(() => {
     getAllWritingLessons().then((list) => {
@@ -112,30 +146,36 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
   const updateDraft = useCallback(
     (segmentIndex: WritingSegmentIndex, text: string) => {
       if (!activeLessonId) return;
+
+      const baseLesson =
+        pendingDraftRef.current?.id === activeLessonId
+          ? pendingDraftRef.current
+          : lessonsRef.current.find((l) => l.id === activeLessonId);
+      if (!baseLesson) return;
+
       setIsDraftSaved(false);
 
-      let updatedLesson: WritingLesson | null = null;
-      setLessons((prev) =>
-        prev.map((l) => {
-          if (l.id !== activeLessonId) return l;
-          const segs = [...l.segments] as [
-            WritingLesson['segments'][0],
-            WritingLesson['segments'][1],
-            WritingLesson['segments'][2],
-          ];
-          segs[segmentIndex] = { ...segs[segmentIndex], userDraft: text };
-          updatedLesson = { ...l, segments: segs, updatedAt: Date.now() };
-          return updatedLesson;
-        }),
-      );
+      const segs = [...baseLesson.segments] as [
+        WritingLesson['segments'][0],
+        WritingLesson['segments'][1],
+        WritingLesson['segments'][2],
+      ];
+      segs[segmentIndex] = { ...segs[segmentIndex], userDraft: text };
+      const updatedLesson: WritingLesson = { ...baseLesson, segments: segs, updatedAt: Date.now() };
+      pendingDraftRef.current = updatedLesson;
+
+      setLessons((prev) => prev.map((l) => (l.id === activeLessonId ? updatedLesson : l)));
 
       if (debounceTimerRef.current !== null) {
         window.clearTimeout(debounceTimerRef.current);
       }
 
       debounceTimerRef.current = window.setTimeout(async () => {
-        if (updatedLesson) {
-          await saveWritingLesson(updatedLesson);
+        debounceTimerRef.current = null;
+        const toSave = pendingDraftRef.current;
+        pendingDraftRef.current = null;
+        if (toSave) {
+          await saveWritingLesson(toSave);
           setIsDraftSaved(true);
         }
       }, 500);
@@ -209,6 +249,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
         updatedAt: Date.now(),
       };
 
+      clearPendingDraftForLesson(updatedLesson.id);
       await saveWritingLesson(updatedLesson);
       setLessons((prev) => prev.map((l) => (l.id === updatedLesson.id ? updatedLesson : l)));
       onNotify(`Đã chấm xong đoạn ${segIdx + 1}! Điểm: ${evalResult.score}/100`);
@@ -216,9 +257,12 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
       if (err instanceof WritingApiError && err.code === 'ABORTED') return;
       onNotify(err instanceof Error ? err.message : 'Không thể chấm bài. Vui lòng thử lại.');
     } finally {
-      setIsEvaluating(false);
+      if (evalAbortRef.current === controller) {
+        evalAbortRef.current = null;
+        setIsEvaluating(false);
+      }
     }
-  }, [activeLesson, onNotify]);
+  }, [activeLesson, clearPendingDraftForLesson, onNotify]);
 
   const askTutor = useCallback(
     async (question: string) => {
@@ -396,10 +440,11 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
       segments: updatedSegments,
       updatedAt: Date.now(),
     };
-    await saveWritingLesson(updated);
-    setLessons((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
-    onNotify('Đã thiết lập lại đoạn để bạn chỉnh sửa và chấm lại.');
-  }, [activeLesson, onNotify]);
+      clearPendingDraftForLesson(updated.id);
+      await saveWritingLesson(updated);
+      setLessons((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+      onNotify('Đã thiết lập lại đoạn để bạn chỉnh sửa và chấm lại.');
+  }, [activeLesson, clearPendingDraftForLesson, onNotify]);
 
   const restartLesson = useCallback(
     async (lessonId?: string) => {
@@ -427,6 +472,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
         updatedAt: Date.now(),
       };
 
+      clearPendingDraftForLesson(updated.id);
       await saveWritingLesson(updated);
       setLessons((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       setActiveLessonId(updated.id);
@@ -434,11 +480,12 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
       setSubTab('practice');
       onNotify('Đã làm lại bài viết từ đầu.');
     },
-    [activeLessonId, lessons, onNotify],
+    [activeLessonId, lessons, clearPendingDraftForLesson, onNotify],
   );
 
   const deleteLesson = useCallback(
     async (lessonId: string) => {
+      clearPendingDraftForLesson(lessonId);
       await deleteWritingLesson(lessonId);
       const remaining = lessons.filter((l) => l.id !== lessonId);
       setLessons(remaining);
@@ -450,7 +497,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
       }
       onNotify('Đã xóa bài viết.');
     },
-    [activeLessonId, lessons, onNotify],
+    [activeLessonId, lessons, clearPendingDraftForLesson, onNotify],
   );
 
   const selectLesson = useCallback((lessonId: string) => {
@@ -481,12 +528,14 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
   }, []);
 
   const playSegmentModel = useCallback((text: string, speed?: number) => {
-    playUsSentence(text, speed as SentencePlaybackRate);
+    const safeRate: SentencePlaybackRate = speed === 0.8 ? 0.8 : 1.0;
+    playUsSentence(text, safeRate);
   }, []);
 
   const playFullEssay = useCallback(
     async (speed?: number) => {
       if (!activeLesson) return;
+      const safeRate: SentencePlaybackRate = speed === 0.8 ? 0.8 : 1.0;
       essayAbortRef.current = false;
       for (let i = 0; i < 3; i++) {
         if (essayAbortRef.current) break;
@@ -495,11 +544,13 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
         if (!textToPlay) continue;
 
         setPlayingSegmentIndex(i);
-        await playUsSentence(textToPlay, speed as SentencePlaybackRate);
+        await playUsSentence(textToPlay, safeRate);
         if (essayAbortRef.current) break;
         await new Promise((r) => window.setTimeout(r, 400));
       }
-      setPlayingSegmentIndex(null);
+      if (!essayAbortRef.current) {
+        setPlayingSegmentIndex(null);
+      }
     },
     [activeLesson],
   );

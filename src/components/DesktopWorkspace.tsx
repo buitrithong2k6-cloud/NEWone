@@ -25,6 +25,7 @@ interface DesktopWorkspaceProps {
   onReplaySegment: (segmentId: string) => void;
   onNextSegment: () => void;
   onOpenApiKeyModal: () => void;
+  onPauseMedia?: () => void;
 }
 
 export function DesktopWorkspace({
@@ -43,6 +44,7 @@ export function DesktopWorkspace({
   onReplaySegment,
   onNextSegment,
   onOpenApiKeyModal,
+  onPauseMedia,
 }: DesktopWorkspaceProps) {
   const activeRecord = practice.practiceMap[String(activeSegment.id)];
 
@@ -85,6 +87,7 @@ export function DesktopWorkspace({
           record={activeRecord}
           practice={practice}
           onOpenApiKeyModal={onOpenApiKeyModal}
+          onPauseMedia={onPauseMedia}
         />
       </section>
     </main>

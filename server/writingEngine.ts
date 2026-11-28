@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type, type Schema } from '@google/genai';
+import { Type, type Schema } from '@google/genai';
 import type {
   GeneratedWritingLessonResponse,
   GeneratedWritingSegmentDraft,
@@ -11,7 +11,7 @@ import type {
   WritingSegmentIndex,
 } from '../src/types/writing.ts';
 import { classifyPronunciationEvalError, sanitizeEvaluationApiKey } from './pronunciationEvaluator.ts';
-import { runWithFixedGeminiModels } from './geminiModels.ts';
+import { createGeminiClient, runWithFixedGeminiModels, withTimeout } from './geminiModels.ts';
 const GENERATE_TIMEOUT_MS = 25_000;
 const EVALUATE_TIMEOUT_MS = 20_000;
 const TUTOR_TIMEOUT_MS = 20_000;
@@ -90,13 +90,6 @@ function countMeaningfulWords(text: string): number {
     .filter((token) => token.length > 0).length;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`MODEL_TIMEOUT: ${label} exceeded ${ms}ms`)), ms);
-    promise.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
-  });
-}
-
 async function runGeminiText(
   apiKey: unknown,
   systemInstruction: string,
@@ -111,7 +104,7 @@ async function runGeminiText(
   if (!resolved.key) {
     throw new WritingServerError(401, 'MISSING_KEY', 'Chưa có Gemini API Key. Hãy nhập API Key cá nhân trong phần Cài đặt (biểu tượng bánh răng).');
   }
-  const ai = new GoogleGenAI({ apiKey: resolved.key, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+  const ai = createGeminiClient(resolved.key);
 
   const { data: res, usedModel } = await runWithFixedGeminiModels((model) =>
     withTimeout(

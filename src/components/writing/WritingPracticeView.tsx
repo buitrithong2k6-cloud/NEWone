@@ -64,7 +64,6 @@ export function WritingPracticeView({
   const segment = lesson.segments[segIdx];
   const evaluation = segment.lastEvaluation;
 
-  // Auto close tutor drawer when lesson or segment changes
   useEffect(() => {
     setIsTutorOpen(false);
   }, [lesson.id, segIdx]);
@@ -98,7 +97,7 @@ export function WritingPracticeView({
   };
 
   return (
-    <div className="max-w-[1120px] mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4">
+    <div className="max-w-[1120px] mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4 select-none">
       {/* Header & 3-Step Stepper */}
       <header className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -106,25 +105,25 @@ export function WritingPracticeView({
             <button
               type="button"
               onClick={onBackToLibrary}
-              className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#161A23] border border-[#262C3A] text-[#CBD5E1] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[32px] px-3 py-1.5 rounded-xl bg-surface border border-hairline text-ink hover:text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Kho bài</span>
             </button>
-            <span className="px-2 py-0.5 rounded-md bg-[#161A23] border border-[#262C3A] font-mono font-semibold text-[#A5B4FC]">
+            <span className="px-2.5 py-1 rounded-xl bg-surface border border-hairline font-mono font-bold text-accent shadow-xs">
               {lesson.level}
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-[#F59E0B]/15 text-[#FBBF24] font-mono">
+            <span className="px-2.5 py-1 rounded-xl bg-pastel-peach text-pastel-peach-fg font-mono font-bold shadow-xs">
               Đoạn {segIdx + 1}/3
             </span>
           </div>
 
-          <span className="font-mono text-[11px] text-[#64748B]">
+          <span className="font-mono text-[11px] text-ink-subtle font-medium">
             {isDraftSaved ? '✓ Đã lưu nháp' : 'Đang lưu...'}
           </span>
         </div>
 
-        <h1 className="font-editorial text-2xl sm:text-3xl text-white leading-snug">
+        <h1 className="font-editorial text-2xl sm:text-3xl text-ink leading-snug">
           {lesson.title}
         </h1>
 
@@ -135,12 +134,12 @@ export function WritingPracticeView({
             return (
               <div
                 key={label}
-                className={`px-2.5 py-1.5 rounded-xl border text-center font-mono text-[11px] font-semibold ${
+                className={`px-3 py-2 rounded-2xl border text-center font-mono text-xs font-bold shadow-xs ${
                   isCurrent
-                    ? 'bg-[#6366F1] border-[#6366F1] text-white'
+                    ? 'bg-cta border-transparent text-cta-fg'
                     : isDone
-                      ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#34D399]'
-                      : 'bg-[#161A23] border-[#262C3A] text-[#64748B]'
+                      ? 'bg-pastel-mint border-correct/30 text-pastel-mint-fg'
+                      : 'bg-surface border-hairline text-ink-subtle'
                 }`}
               >
                 {label}
@@ -153,31 +152,33 @@ export function WritingPracticeView({
       {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Column: Source Vietnamese + Collapsible Hints */}
-        <div className="lg:col-span-5 space-y-3">
-          <section data-no-lookup="true" className="rounded-2xl bg-[#161A23] border border-[#262C3A] p-4 space-y-2 select-none">
-            <div className="font-mono text-[11px] font-semibold text-[#A5B4FC] uppercase tracking-wider">
-              Đoạn {segIdx + 1} / 3 · Tiếng Việt
+        <div className="lg:col-span-5 space-y-3.5">
+          <section data-no-lookup="true" className="rounded-3xl bg-surface border border-hairline p-5 space-y-3 shadow-sm select-none">
+            <div className="flex items-center justify-between">
+              <span className="px-2.5 py-1 rounded-full bg-pastel-peach text-pastel-peach-fg font-mono text-xs font-bold uppercase tracking-wider shadow-xs">
+                Đoạn {segIdx + 1} / 3 · Tiếng Việt
+              </span>
             </div>
-            <p className="text-[15px] sm:text-base leading-relaxed text-[#F1F5F9]">
+            <p className="text-[15px] sm:text-base leading-relaxed text-ink font-medium">
               {segment.vietnamese}
             </p>
           </section>
 
-          {/* Collapsible Vocabulary Hints (Default Collapsed) */}
-          <section className="rounded-2xl bg-[#161A23] border border-[#262C3A] overflow-hidden">
-            <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+          {/* Collapsible Vocabulary Hints */}
+          <section className="rounded-2xl bg-surface border border-hairline overflow-hidden shadow-xs">
+            <div className="px-4 py-3 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setIsHintsOpen((prev) => !prev)}
-                className="flex-1 flex items-center justify-between gap-2 text-left text-xs font-semibold text-[#E2E8F0] cursor-pointer"
+                className="flex-1 flex items-center justify-between gap-2 text-left text-xs font-bold text-ink cursor-pointer"
               >
                 <span>
                   Gợi ý từ vựng {showAllHints ? `(${lesson.hints.length})` : `đoạn này (${visibleHints.length})`}
                 </span>
                 {isHintsOpen ? (
-                  <ChevronUp className="w-4 h-4 text-[#94A3B8]" />
+                  <ChevronUp className="w-4 h-4 text-ink-subtle" />
                 ) : (
-                  <ChevronDown className="w-4 h-4 text-[#94A3B8]" />
+                  <ChevronDown className="w-4 h-4 text-ink-subtle" />
                 )}
               </button>
 
@@ -185,7 +186,7 @@ export function WritingPracticeView({
                 <button
                   type="button"
                   onClick={() => setShowAllHints((prev) => !prev)}
-                  className="px-2 py-1 rounded-lg bg-[#0F1219] border border-[#262C3A] text-[11px] text-[#A5B4FC] hover:text-white whitespace-nowrap cursor-pointer"
+                  className="px-2.5 py-1 rounded-xl bg-surface-inset border border-hairline text-[11px] font-semibold text-accent hover:underline whitespace-nowrap cursor-pointer shadow-xs"
                 >
                   {showAllHints ? 'Chỉ đoạn này' : 'Cả 15 từ'}
                 </button>
@@ -193,25 +194,27 @@ export function WritingPracticeView({
             </div>
 
             {isHintsOpen && (
-              <div className="px-3.5 pb-3.5 pt-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2 border-t border-[#262C3A]/70">
+              <div className="px-4 pb-4 pt-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5 border-t border-hairline">
                 {visibleHints.map((hint) => {
                   const isSaved = Boolean(savedHintIds[hint.id]);
                   return (
                     <div
                       key={hint.id}
-                      className="rounded-xl bg-[#0F1219] border border-[#262C3A] px-3 py-2 flex items-center justify-between gap-2"
+                      className="rounded-xl bg-surface-inset border border-hairline px-3 py-2.5 flex items-center justify-between gap-2 shadow-xs"
                     >
                       <div className="min-w-0">
-                        <p className="text-[11px] text-[#94A3B8] truncate">{hint.vi}</p>
-                        <p className="text-xs font-semibold text-[#E2E8F0] truncate">{hint.en}</p>
+                        <p data-no-lookup="true" className="text-[11px] text-ink-subtle font-medium truncate select-none">
+                          {hint.vi}
+                        </p>
+                        <p className="text-xs font-bold text-ink truncate select-text">{hint.en}</p>
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => onPlayHintAudio(hint.en)}
                           aria-label={`Nghe phát âm Mỹ ${hint.en}`}
-                          className="w-7 h-7 rounded-lg bg-[#161A23] hover:bg-[#262C3A] text-[#A5B4FC] flex items-center justify-center cursor-pointer"
+                          className="w-7 h-7 rounded-xl bg-surface hover:bg-surface-inset border border-hairline text-accent flex items-center justify-center cursor-pointer shadow-xs"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
@@ -219,10 +222,10 @@ export function WritingPracticeView({
                           type="button"
                           onClick={() => void handleSaveHint(hint)}
                           aria-label={`Lưu ${hint.en} vào kho từ vựng`}
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer ${
+                          className={`w-7 h-7 rounded-xl border flex items-center justify-center cursor-pointer shadow-xs ${
                             isSaved
-                              ? 'bg-[#10B981]/20 text-[#34D399]'
-                              : 'bg-[#161A23] hover:bg-[#262C3A] text-[#CBD5E1]'
+                              ? 'bg-pastel-mint border-correct/30 text-pastel-mint-fg'
+                              : 'bg-surface border-hairline text-ink-muted hover:text-ink'
                           }`}
                         >
                           {isSaved ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
@@ -237,13 +240,13 @@ export function WritingPracticeView({
         </div>
 
         {/* Right Column: English Editor & Instant AI Feedback */}
-        <div className="lg:col-span-7 space-y-3.5">
-          <section className="rounded-2xl bg-[#161A23] border border-[#262C3A] p-4 space-y-3">
+        <div className="lg:col-span-7 space-y-4">
+          <section className="rounded-3xl bg-surface border border-hairline p-5 space-y-3.5 shadow-sm">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <label htmlFor="writing-draft-textarea" className="font-semibold text-[#F1F5F9]">
+              <label htmlFor="writing-draft-textarea" className="font-bold text-ink">
                 Bản dịch tiếng Anh của bạn
               </label>
-              <span className="font-mono text-[#94A3B8] tabular-nums">{wordCount} từ</span>
+              <span className="font-mono text-ink-muted tabular-nums font-semibold">{wordCount} từ</span>
             </div>
 
             <textarea
@@ -253,7 +256,7 @@ export function WritingPracticeView({
               onChange={(e) => onUpdateDraft(segIdx, e.target.value)}
               disabled={isEvaluating}
               placeholder="Gõ bản dịch tiếng Anh cho đoạn văn bên cạnh..."
-              className="w-full rounded-xl bg-[#0F1219] border border-[#262C3A] focus:border-[#6366F1] focus:outline-none p-3.5 text-[15px] leading-relaxed text-[#F1F5F9] placeholder:text-[#64748B] resize-y"
+              className="w-full rounded-2xl bg-surface-inset border border-hairline focus:border-accent focus:outline-none p-4 text-[15px] leading-relaxed text-ink placeholder:text-ink-subtle resize-y shadow-xs"
             />
 
             <div className="flex items-center justify-between gap-2.5">
@@ -261,7 +264,7 @@ export function WritingPracticeView({
                 type="button"
                 disabled={!segment.userDraft || isEvaluating}
                 onClick={() => onUpdateDraft(segIdx, '')}
-                className="min-h-[40px] px-3 py-2 rounded-xl bg-[#0F1219] border border-[#262C3A] text-xs font-semibold text-[#94A3B8] hover:text-white disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-surface-inset border border-hairline text-xs font-semibold text-ink-muted hover:text-ink disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Eraser className="w-3.5 h-3.5" />
                 <span>Xóa nháp</span>
@@ -271,7 +274,7 @@ export function WritingPracticeView({
                 type="button"
                 disabled={!segment.userDraft.trim() || isEvaluating}
                 onClick={() => void onEvaluateSegment()}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#6366F1] hover:bg-[#5457E5] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover disabled:opacity-50 text-cta-fg text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer shadow-sm"
               >
                 {isEvaluating ? (
                   <>
@@ -292,41 +295,41 @@ export function WritingPracticeView({
           {evaluation && (
             <section
               ref={feedbackRef}
-              className="rounded-2xl bg-[#161A23] border border-[#262C3A] p-4 space-y-3.5"
+              className="rounded-3xl bg-surface border border-hairline p-5 space-y-4 shadow-sm"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="px-2.5 py-1 rounded-lg bg-[#10B981]/15 text-[#34D399] font-mono text-xs font-semibold">
+                <span className="px-3 py-1 rounded-xl bg-pastel-mint border border-correct/30 text-pastel-mint-fg font-mono text-xs font-bold shadow-xs">
                   {evaluation.score}% Điểm AI · {evaluation.verdict}
                 </span>
-                <span className="px-2.5 py-1 rounded-lg bg-[#1E2330] text-[#CBD5E1] font-mono text-[11px]">
+                <span className="px-3 py-1 rounded-xl bg-surface-inset border border-hairline text-ink-muted font-mono text-xs font-semibold shadow-xs">
                   Đã lưu {segment.mistakeLog.length} lỗi vào Tổng kết
                 </span>
               </div>
 
               {/* Tense Analysis Box */}
               {evaluation.tenseAnalysis && (
-                <div className="rounded-xl bg-[#0F1219] border border-[#262C3A] px-3.5 py-2.5 space-y-1.5">
-                  <div className="text-[11px] font-semibold text-[#A5B4FC] uppercase tracking-wider">
+                <div data-no-lookup="true" className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-1.5 shadow-xs select-none">
+                  <div className="text-[11px] font-bold text-accent uppercase tracking-wider">
                     Phân tích thì &amp; mạch văn
                   </div>
-                  <p className="text-xs sm:text-[13px] leading-relaxed text-[#CBD5E1]">
+                  <p className="text-xs sm:text-[13.5px] leading-relaxed text-ink font-medium">
                     {evaluation.tenseAnalysis}
                   </p>
                 </div>
               )}
 
               {/* Inline Diff & Mistakes */}
-              <div className="rounded-xl bg-[#0F1219] border border-[#262C3A] p-3.5 space-y-2.5">
-                <p className="text-[11px] font-semibold text-[#94A3B8] uppercase">
+              <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-3 shadow-xs">
+                <p data-no-lookup="true" className="text-[11px] font-bold text-ink-muted uppercase tracking-wider select-none">
                   Đối chiếu sửa lỗi trực tiếp
                 </p>
-                <p className="text-sm leading-relaxed text-[#E2E8F0]">
+                <p className="text-sm leading-relaxed text-ink font-medium select-text">
                   {evaluation.diffParts.map((part, idx) => {
                     if (part.type === 'removed') {
                       return (
                         <del
                           key={idx}
-                          className="bg-[#F43F5E]/15 text-[#FDA4AF] px-1 rounded mx-0.5"
+                          className="bg-pastel-rose text-pastel-rose-fg px-1.5 py-0.5 rounded font-mono mx-0.5 border border-incorrect/30 font-semibold"
                         >
                           {part.text}
                         </del>
@@ -336,7 +339,7 @@ export function WritingPracticeView({
                       return (
                         <ins
                           key={idx}
-                          className="no-underline bg-[#10B981]/15 text-[#34D399] font-medium px-1 rounded mx-0.5"
+                          className="no-underline bg-pastel-mint text-pastel-mint-fg font-mono font-bold px-1.5 py-0.5 rounded mx-0.5 border border-correct/30"
                         >
                           {part.text}
                         </ins>
@@ -347,48 +350,48 @@ export function WritingPracticeView({
                 </p>
 
                 {evaluation.mistakes.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-[#262C3A]/70">
-                    <p className="text-[11px] font-semibold text-[#94A3B8] uppercase">Chi tiết lỗi &amp; sửa chữa</p>
-                    <div className="space-y-2">
+                  <div className="space-y-2.5 pt-2.5 border-t border-hairline">
+                    <p className="text-[11px] font-bold text-ink-muted uppercase tracking-wider">Chi tiết lỗi &amp; sửa chữa</p>
+                    <div className="space-y-2.5">
                       {evaluation.mistakes.map((m) => {
                         const hasThreeTier = Boolean(m.grammarRule || m.l1Trap || m.pattern);
                         return (
                           <div
                             key={m.id}
-                            className="bg-[#141821] border border-[#262C3A] rounded-xl p-3 space-y-1.5 text-xs"
+                            className="bg-surface border border-hairline rounded-2xl p-3.5 space-y-2 text-xs shadow-xs"
                           >
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-mono text-[#FDA4AF] line-through">{m.wrong}</span>
-                              <span className="text-[#64748B]">→</span>
-                              <span className="font-mono text-[#34D399] font-semibold">{m.fix}</span>
-                              <span className="ml-auto px-2 py-0.5 rounded bg-[#1E2330] text-[#94A3B8] text-[10px] font-mono">
+                              <span className="font-mono text-pastel-rose-fg line-through font-semibold select-text">{m.wrong}</span>
+                              <span className="text-ink-subtle select-none">→</span>
+                              <span className="font-mono text-pastel-mint-fg font-bold select-text">{m.fix}</span>
+                              <span data-no-lookup="true" className="ml-auto px-2.5 py-0.5 rounded-lg bg-surface-inset border border-hairline text-ink-muted text-[10px] font-mono font-bold select-none">
                                 {m.categoryLabel || m.category}
                               </span>
                             </div>
 
                             {hasThreeTier ? (
-                              <div className="space-y-1 pt-1 text-[11.5px] leading-relaxed">
+                              <div data-no-lookup="true" className="space-y-1.5 pt-1 text-[12px] leading-relaxed font-medium select-none">
                                 {m.grammarRule && (
-                                  <div className="text-[#CBD5E1]">
-                                    <span className="font-mono text-[#A5B4FC] mr-1.5">Ngữ pháp:</span>
+                                  <div className="text-ink">
+                                    <span className="font-mono text-accent font-bold mr-1.5">Ngữ pháp:</span>
                                     {m.grammarRule}
                                   </div>
                                 )}
                                 {m.l1Trap && (
-                                  <div className="text-[#CBD5E1]">
-                                    <span className="font-mono text-[#F43F5E] mr-1.5">Bẫy Việt–Anh:</span>
+                                  <div className="text-ink">
+                                    <span className="font-mono text-incorrect font-bold mr-1.5">Bẫy Việt–Anh:</span>
                                     {m.l1Trap}
                                   </div>
                                 )}
                                 {m.pattern && (
-                                  <div className="text-[#CBD5E1]">
-                                    <span className="font-mono text-[#34D399] mr-1.5">Mẫu câu:</span>
-                                    <span className="font-mono bg-[#0F1219] px-1 py-0.5 rounded text-[11px]">{m.pattern}</span>
+                                  <div className="text-ink">
+                                    <span className="font-mono text-correct font-bold mr-1.5">Mẫu câu:</span>
+                                    <span className="font-mono bg-surface-inset border border-hairline px-1.5 py-0.5 rounded text-[11px] select-text">{m.pattern}</span>
                                   </div>
                                 )}
                               </div>
                             ) : (
-                              <p className="text-[#94A3B8] text-[11.5px] leading-relaxed">{m.note}</p>
+                              <p data-no-lookup="true" className="text-ink-muted text-[12px] leading-relaxed select-none">{m.note}</p>
                             )}
                           </div>
                         );
@@ -399,21 +402,21 @@ export function WritingPracticeView({
               </div>
 
               {/* Natural Model Box */}
-              <div className="rounded-xl bg-[#0F1219] border border-[#262C3A] p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-[#A5B4FC] uppercase">
+              <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-2.5 shadow-xs">
+                <div data-no-lookup="true" className="flex items-center justify-between gap-2 select-none">
+                  <span className="text-[11px] font-bold text-accent uppercase tracking-wider">
                     Bản tự nhiên chuẩn
                   </span>
                   <button
                     type="button"
                     onClick={() => onPlaySegmentModel(evaluation.naturalVersion, 1)}
-                    className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#161A23] hover:bg-[#262C3A] border border-[#262C3A] text-xs font-medium text-[#E2E8F0] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[32px] px-3 py-1 rounded-xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
-                    <Volume2 className="w-3.5 h-3.5 text-[#A5B4FC]" />
+                    <Volume2 className="w-3.5 h-3.5 text-accent" />
                     <span>Nghe mẫu (US)</span>
                   </button>
                 </div>
-                <p className="text-sm leading-relaxed text-[#F1F5F9]">
+                <p className="text-sm leading-relaxed text-ink font-semibold select-text">
                   {evaluation.naturalVersion}
                 </p>
               </div>
@@ -423,7 +426,7 @@ export function WritingPracticeView({
                 <button
                   type="button"
                   onClick={() => void onRetrySegment()}
-                  className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0F1219] hover:bg-[#1E2330] border border-[#262C3A] text-xs font-semibold text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-2xl bg-surface-inset hover:bg-surface border border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Thử lại đoạn này</span>
@@ -434,18 +437,18 @@ export function WritingPracticeView({
                     type="button"
                     onClick={() => setIsTutorOpen(true)}
                     title="Hỏi AI Tutor về đoạn này"
-                    className="w-11 h-[42px] rounded-xl bg-[#161A23] hover:bg-[#1E2330] border border-[#6366F1]/60 text-[#A5B4FC] inline-flex items-center justify-center relative cursor-pointer shadow-sm transition-colors"
+                    className="w-11 h-[44px] rounded-2xl bg-pastel-lavender hover:bg-pastel-lavender/80 border border-accent/40 text-accent inline-flex items-center justify-center relative cursor-pointer shadow-xs transition-colors"
                   >
                     <Bot className="w-4 h-4" />
                     {(segment.tutorMessages?.length ?? 0) > 0 && (
-                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#6366F1] ring-2 ring-[#161A23]" />
+                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-accent ring-2 ring-surface" />
                     )}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => void onGoToNextSegment()}
-                    className="min-h-[42px] px-4 py-2 rounded-xl bg-[#6366F1] hover:bg-[#5457E5] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                    className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer shadow-sm"
                   >
                     <span>{segIdx < 2 ? `Sang đoạn ${segIdx + 2} →` : 'Hoàn thành & Tổng kết'}</span>
                     {segIdx >= 2 && <ArrowRight className="w-4 h-4" />}

@@ -6,6 +6,7 @@ import {
   VocabGeneratorError,
   VocabGeneratorErrorCode,
 } from '../types/vocab';
+import { isRecord } from './idbUtils';
 import { resolveClientGeminiApiKey } from './storageService';
 import {
   buildVocabCardId,
@@ -17,9 +18,6 @@ import {
 const CLIENT_GENERATE_TIMEOUT_MS = 30_000;
 const VALID_CEFR = new Set(['A2', 'B1', 'B2', 'C1', 'C2']);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isGeneratorErrorCode(value: unknown): value is VocabGeneratorErrorCode {
   return (
