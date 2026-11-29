@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const FALLBACK_URL = "https://uzvvodeanyhezajbykaz.supabase.co";
+const FALLBACK_URL = "https://uzvvodeanyhezsjbykaz.supabase.co";
 const FALLBACK_KEY = "sb_publishable_qEg_ezVA3mlKuwY4wJOrOQ__0hZbpK4";
 
 let rawUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/^['"]+|['"]+$/g, '');
