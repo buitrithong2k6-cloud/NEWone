@@ -13,13 +13,7 @@ import {
   isValidWritingLesson,
 } from './writingStorage';
 
-const SYNC_PIN_STORAGE_KEY = 'english_studio_sync_pin_v1';
-const SYNC_REQUEST_TIMEOUT_MS = 15_000;
 const MAX_BACKUP_FILE_BYTES = 2 * 1024 * 1024; // 2 MB client guard
-const PIN_PATTERN = /^[A-Z0-9-]{6,24}$/;
-
-// Unambiguous uppercase alphanumeric characters (excludes O, 0, I, 1)
-const FRIENDLY_PIN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export interface SyncBackupPayload {
   version: 1;
@@ -27,14 +21,6 @@ export interface SyncBackupPayload {
   vocabCards: VocabCard[];
   practiceRecords: SentencePracticeRecord[];
   writingLessons?: WritingLesson[];
-}
-
-export interface SyncPushSummary {
-  pin: string;
-  updatedAt: number;
-  vocabCount: number;
-  practiceCount: number;
-  writingCount: number;
 }
 
 export interface SyncMergeSummary {
@@ -59,52 +45,7 @@ export class SyncServiceError extends Error {
   }
 }
 
-export function normalizeClientPin(rawPin: string): string {
-  return rawPin.trim().toUpperCase().replace(/\s+/g, '');
-}
-
-export function isValidSyncPin(pin: string): boolean {
-  return PIN_PATTERN.test(normalizeClientPin(pin));
-}
-
-export function getSavedSyncPin(): string {
-  try {
-    return window.localStorage.getItem(SYNC_PIN_STORAGE_KEY)?.trim() ?? '';
-  } catch {
-    return '';
-  }
-}
-
-export function saveSyncPin(pin: string): void {
-  try {
-    const normalized = normalizeClientPin(pin);
-    if (!normalized) {
-      window.localStorage.removeItem(SYNC_PIN_STORAGE_KEY);
-    } else {
-      window.localStorage.setItem(SYNC_PIN_STORAGE_KEY, normalized);
-    }
-  } catch {
-    // Ignore storage restrictions gracefully
-  }
-}
-
-export function generateFriendlySyncPin(): string {
-  const bytes = new Uint8Array(5);
-  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
-    window.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i += 1) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  let suffix = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    suffix += FRIENDLY_PIN_ALPHABET[bytes[i] % FRIENDLY_PIN_ALPHABET.length];
-  }
-  return `ES-${suffix}`;
-}
-
-async function buildCleanSyncPayload(): Promise<SyncBackupPayload> {
+export async function buildCleanSyncPayload(): Promise<SyncBackupPayload> {
   const [vocabCards, practiceRecords, writingLessons] = await Promise.all([
     getAllVocabCards(),
     getAllPracticeRecords(),
@@ -120,7 +61,7 @@ async function buildCleanSyncPayload(): Promise<SyncBackupPayload> {
   };
 }
 
-function validateBackupPayload(raw: unknown): {
+export function validateBackupPayload(raw: unknown): {
   vocabCards: VocabCard[];
   practiceRecords: SentencePracticeRecord[];
   writingLessons: WritingLesson[];
@@ -171,7 +112,7 @@ function validateBackupPayload(raw: unknown): {
   return { vocabCards, practiceRecords, writingLessons };
 }
 
-async function executeMergeSummary(
+export async function executeMergeSummary(
   vocabCards: VocabCard[],
   practiceRecords: SentencePracticeRecord[],
   writingLessons: WritingLesson[],
@@ -200,125 +141,6 @@ async function executeMergeSummary(
       'Trình duyệt đang chặn lưu trữ IndexedDB (ví dụ chế độ Ẩn danh). Không thể lưu dữ liệu đồng bộ.',
     );
   }
-}
-
-async function fetchJsonWithTimeout(
-  url: string,
-  body: Record<string, unknown>,
-): Promise<{ status: number; ok: boolean; data: unknown }> {
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), SYNC_REQUEST_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    let data: unknown = null;
-    try {
-      data = await response.json();
-    } catch {
-      data = null;
-    }
-
-    return { status: response.status, ok: response.ok, data };
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new SyncServiceError(
-        'TIMEOUT',
-        'Kết nối đồng bộ quá thời gian chờ (15 giây). Vui lòng thử lại.',
-      );
-    }
-    throw new SyncServiceError(
-      'NETWORK_ERROR',
-      'Không thể kết nối máy chủ đồng bộ. Hãy kiểm tra kết nối mạng.',
-    );
-  } finally {
-    window.clearTimeout(timeoutId);
-  }
-}
-
-export async function pushSyncByPin(rawPin: string): Promise<SyncPushSummary> {
-  const pin = normalizeClientPin(rawPin);
-  if (!isValidSyncPin(pin)) {
-    throw new SyncServiceError(
-      'INVALID_PIN',
-      'Mã PIN phải dài 6–24 ký tự, chỉ gồm chữ in hoa, số và dấu gạch ngang (-).',
-    );
-  }
-
-  const payload = await buildCleanSyncPayload();
-  const response = await fetchJsonWithTimeout('/api/sync/push', {
-    pin,
-    payload,
-  });
-
-  if (!response.ok) {
-    const errMsg =
-      isRecord(response.data) && typeof response.data.error === 'string' && response.data.error.trim()
-        ? response.data.error.trim()
-        : `[HTTP ${response.status}] Không thể đẩy dữ liệu đồng bộ lên máy chủ.`;
-    const errCode =
-      isRecord(response.data) && typeof response.data.code === 'string'
-        ? response.data.code
-        : 'SYNC_PUSH_FAILED';
-    throw new SyncServiceError(errCode, errMsg);
-  }
-
-  saveSyncPin(pin);
-
-  const updatedAt =
-    isRecord(response.data) && typeof response.data.updatedAt === 'number'
-      ? response.data.updatedAt
-      : Date.now();
-
-  return {
-    pin,
-    updatedAt,
-    vocabCount: payload.vocabCards.length,
-    practiceCount: payload.practiceRecords.length,
-    writingCount: payload.writingLessons?.length ?? 0,
-  };
-}
-
-export async function pullAndMergeByPin(rawPin: string): Promise<SyncMergeSummary> {
-  const pin = normalizeClientPin(rawPin);
-  if (!isValidSyncPin(pin)) {
-    throw new SyncServiceError(
-      'INVALID_PIN',
-      'Mã PIN phải dài 6–24 ký tự, chỉ gồm chữ in hoa, số và dấu gạch ngang (-).',
-    );
-  }
-
-  const response = await fetchJsonWithTimeout('/api/sync/pull', { pin });
-
-  if (!response.ok) {
-    const errMsg =
-      isRecord(response.data) && typeof response.data.error === 'string' && response.data.error.trim()
-        ? response.data.error.trim()
-        : `[HTTP ${response.status}] Không thể kéo dữ liệu cho Mã PIN này.`;
-    const errCode =
-      isRecord(response.data) && typeof response.data.code === 'string'
-        ? response.data.code
-        : 'SYNC_PULL_FAILED';
-    throw new SyncServiceError(errCode, errMsg);
-  }
-
-  const rawPayload = isRecord(response.data) ? response.data.payload : null;
-  const validated = validateBackupPayload(rawPayload);
-
-  saveSyncPin(pin);
-
-  return executeMergeSummary(
-    validated.vocabCards,
-    validated.practiceRecords,
-    validated.writingLessons,
-  );
 }
 
 export async function exportBackupJsonFile(): Promise<{

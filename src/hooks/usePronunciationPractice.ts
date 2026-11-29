@@ -52,6 +52,7 @@ interface UsePronunciationPracticeOptions {
   isActive: boolean;
   onBeforeRecord: () => void;
   onNotify: (message: string) => void;
+  onMutated?: () => void;
 }
 
 export function usePronunciationPractice({
@@ -61,6 +62,7 @@ export function usePronunciationPractice({
   isActive,
   onBeforeRecord,
   onNotify,
+  onMutated,
 }: UsePronunciationPracticeOptions): PronunciationPracticeController {
   const [phase, setPhase] = useState<SpeakingStudioPhase>('idle');
   const [remainingSeconds, setRemainingSeconds] = useState<number>(MAX_RECORDING_SECONDS);
@@ -243,6 +245,7 @@ export function usePronunciationPractice({
           };
         } else {
           savedRecord = await savePracticeEvaluation(targetLessonId, targetSegmentId, result);
+          onMutated?.();
         }
 
         if (activeContextRef.current.lessonId === targetLessonId) {
@@ -286,7 +289,7 @@ export function usePronunciationPractice({
         }
       }
     },
-    [lessonId, activeSegment, abortInFlightEvaluation, onNotify],
+    [lessonId, activeSegment, abortInFlightEvaluation, onNotify, onMutated],
   );
 
   const startRecording = useCallback(async () => {

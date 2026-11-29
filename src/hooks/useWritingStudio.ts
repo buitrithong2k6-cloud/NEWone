@@ -35,9 +35,10 @@ function countMeaningfulWords(text: string): number {
 interface UseWritingStudioProps {
   onNotify: (msg: string) => void;
   onSaveHintToVocab: (hint: WritingHintItem, contextSentence: string) => void | Promise<void>;
+  onMutated?: () => void;
 }
 
-export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
+export function useWritingStudio({ onNotify, onMutated }: UseWritingStudioProps) {
   const [lessons, setLessons] = useState<WritingLesson[]>([]);
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [subTab, setSubTab] = useState<'practice' | 'library'>('practice');
@@ -128,6 +129,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
       try {
         const newLesson = await requestGenerateWritingLesson(topic, level, signal);
         await saveWritingLesson(newLesson);
+        onMutated?.();
         setLessons((prev) => [newLesson, ...prev.filter((l) => l.id !== newLesson.id)]);
         setActiveLessonId(newLesson.id);
         saveActiveWritingLessonId(newLesson.id);
@@ -140,7 +142,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
         setIsGenerating(false);
       }
     },
-    [onNotify],
+    [onNotify, onMutated],
   );
 
   const updateDraft = useCallback(
@@ -176,11 +178,12 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
         pendingDraftRef.current = null;
         if (toSave) {
           await saveWritingLesson(toSave);
+          onMutated?.();
           setIsDraftSaved(true);
         }
       }, 500);
     },
-    [activeLessonId],
+    [activeLessonId, onMutated],
   );
 
   const evaluateCurrentSegment = useCallback(async () => {
@@ -251,6 +254,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
 
       clearPendingDraftForLesson(updatedLesson.id);
       await saveWritingLesson(updatedLesson);
+      onMutated?.();
       setLessons((prev) => prev.map((l) => (l.id === updatedLesson.id ? updatedLesson : l)));
       onNotify(`Đã chấm xong đoạn ${segIdx + 1}! Điểm: ${evalResult.score}/100`);
     } catch (err) {
@@ -262,7 +266,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
         setIsEvaluating(false);
       }
     }
-  }, [activeLesson, clearPendingDraftForLesson, onNotify]);
+  }, [activeLesson, clearPendingDraftForLesson, onNotify, onMutated]);
 
   const askTutor = useCallback(
     async (question: string) => {
@@ -374,6 +378,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
         };
 
         await saveWritingLesson(updatedLesson);
+        onMutated?.();
         setLessons((prev) => prev.map((l) => (l.id === targetLessonId ? updatedLesson : l)));
       } catch (err) {
         if (err instanceof WritingApiError && err.code === 'ABORTED') return;
@@ -385,7 +390,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
         }
       }
     },
-    [activeLesson, onNotify],
+    [activeLesson, onNotify, onMutated],
   );
 
   const goToNextSegment = useCallback(async () => {
@@ -405,6 +410,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
         updatedAt: Date.now(),
       };
       await saveWritingLesson(updated);
+      onMutated?.();
       setLessons((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
     } else {
       const scores = activeLesson.segments.map((s) => s.lastEvaluation?.score ?? 0);
@@ -416,11 +422,12 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
         updatedAt: Date.now(),
       };
       await saveWritingLesson(updated);
+      onMutated?.();
       setLessons((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       onNotify(`Chúc mừng! Bạn đã hoàn thành bài viết với điểm trung bình ${overallScore}/100.`);
       setSubTab('library');
     }
-  }, [activeLesson, onNotify]);
+  }, [activeLesson, onNotify, onMutated]);
 
   const retryCurrentSegment = useCallback(async () => {
     if (!activeLesson) return;
@@ -442,9 +449,10 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
     };
       clearPendingDraftForLesson(updated.id);
       await saveWritingLesson(updated);
+      onMutated?.();
       setLessons((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       onNotify('Đã thiết lập lại đoạn để bạn chỉnh sửa và chấm lại.');
-  }, [activeLesson, clearPendingDraftForLesson, onNotify]);
+  }, [activeLesson, clearPendingDraftForLesson, onNotify, onMutated]);
 
   const restartLesson = useCallback(
     async (lessonId?: string) => {
@@ -474,19 +482,21 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
 
       clearPendingDraftForLesson(updated.id);
       await saveWritingLesson(updated);
+      onMutated?.();
       setLessons((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       setActiveLessonId(updated.id);
       saveActiveWritingLessonId(updated.id);
       setSubTab('practice');
       onNotify('Đã làm lại bài viết từ đầu.');
     },
-    [activeLessonId, lessons, clearPendingDraftForLesson, onNotify],
+    [activeLessonId, lessons, clearPendingDraftForLesson, onNotify, onMutated],
   );
 
   const deleteLesson = useCallback(
     async (lessonId: string) => {
       clearPendingDraftForLesson(lessonId);
       await deleteWritingLesson(lessonId);
+      onMutated?.();
       const remaining = lessons.filter((l) => l.id !== lessonId);
       setLessons(remaining);
       if (activeLessonId === lessonId) {
@@ -497,7 +507,7 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
       }
       onNotify('Đã xóa bài viết.');
     },
-    [activeLessonId, lessons, clearPendingDraftForLesson, onNotify],
+    [activeLessonId, lessons, clearPendingDraftForLesson, onNotify, onMutated],
   );
 
   const selectLesson = useCallback((lessonId: string) => {
@@ -514,8 +524,9 @@ export function useWritingStudio({ onNotify }: UseWritingStudioProps) {
       updatedAt: Date.now(),
     };
     await saveWritingLesson(updated);
+    onMutated?.();
     setLessons((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
-  }, [activeLesson]);
+  }, [activeLesson, onMutated]);
 
   const stopAudio = useCallback(() => {
     essayAbortRef.current = true;

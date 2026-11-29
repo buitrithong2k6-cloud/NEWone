@@ -65,5 +65,8 @@
   - **AI Tutor (`WritingTutorDrawer`):** Render qua `createPortal(..., document.body)` với `z-[999]` (đồng bộ tầng hiển thị với `SpeakingCoachDrawer`), lưu tối đa 12 tin nhắn (6 lượt hỏi–đáp) mỗi đoạn, render Markdown sạch (bold/code/list) và cung cấp 4 chip gợi ý 1 chạm.
 - **Backend & Đồng bộ:**
   - Route backend: `POST /api/writing/generate`, `POST /api/writing/evaluate`, `POST /api/writing/tutor`.
-  - `server/syncStore.ts` và `src/services/syncService.ts`: Đồng bộ trọn bộ dữ liệu (từ vựng SRS, câu luyện nói, `writingLessons` kèm lịch sử `tutorMessages`) qua Mã PIN và tệp sao lưu JSON có kiểm tra cấu trúc đầu vào & chống lỗi IndexedDB (chế độ ẩn danh).
+  - **Onboarding Guide & Supabase Google Cloud Sync (`src/components/OnboardingGuideModal.tsx`, `src/services/supabaseClient.ts`, `src/services/cloudSyncService.ts`, `src/hooks/useAuthSync.ts`):**
+    - Hướng dẫn thao tác nhanh Guest-First 4 bước qua `OnboardingGuideModal` (`z-[999]`, Warm Pastel Bento, lưu cờ `es_onboarding_seen`).
+    - Kiến trúc xác thực Google OAuth (chuẩn PKCE, tương thích tuyệt đối Safari iPadOS PWA) qua Supabase.
+    - Dịch vụ đồng bộ ngầm Local-First 2 chiều với bảng `user_cloud_states` (`pullAndMergeCloudState`, `pushLocalStateToCloud`), tự động đồng bộ debounce 2000ms sau thao tác học và kéo lại khi `visibilitychange` trên iPad; kết hợp xuất/nhập tệp JSON sao lưu ngoại tuyến làm phương án dự phòng offline.
   - App Icon `ES` mới (`/icons/app-icon.png`) được cập nhật đồng bộ trong `index.html`, `manifest.webmanifest`, `AppModeNav.tsx` và `public/sw.js`.

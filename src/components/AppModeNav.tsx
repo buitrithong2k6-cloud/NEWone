@@ -6,22 +6,28 @@ import {
   ChevronDown,
   Cloud,
   Headphones,
+  HelpCircle,
   Moon,
   PenLine,
   Settings,
   Sun,
 } from 'lucide-react';
+import type { User } from '@supabase/supabase-js';
 import { AppMode } from '../types/vocab';
 import type { ThemeMode } from '../hooks/useTheme';
+import type { CloudSyncStatus } from '../hooks/useAuthSync';
 
 interface AppModeNavProps {
   activeMode: AppMode;
   dueCount: number;
   hasCustomApiKey: boolean;
   theme: ThemeMode;
+  user: User | null;
+  syncStatus: CloudSyncStatus;
   onChangeMode: (mode: AppMode) => void;
   onOpenSyncModal: () => void;
   onOpenApiKeyModal: () => void;
+  onOpenOnboarding: () => void;
   onToggleTheme: () => void;
 }
 
@@ -56,15 +62,53 @@ export function AppModeNav({
   dueCount,
   hasCustomApiKey,
   theme,
+  user,
+  syncStatus,
   onChangeMode,
   onOpenSyncModal,
   onOpenApiKeyModal,
+  onOpenOnboarding,
   onToggleTheme,
 }: AppModeNavProps) {
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
+  const [avatarFailed, setAvatarFailed] = useState<boolean>(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [menuStyle, setMenuStyle] = useState<{ top: number; left: number; width?: number }>({ top: 0, left: 0 });
+
+  const avatarUrl =
+    typeof user?.user_metadata?.avatar_url === 'string'
+      ? user.user_metadata.avatar_url
+      : typeof user?.user_metadata?.picture === 'string'
+        ? user.user_metadata.picture
+        : null;
+  const displayName =
+    typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+      ? user.user_metadata.full_name.trim()
+      : user?.email || 'U';
+  const avatarInitial = displayName.charAt(0).toUpperCase();
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUrl]);
+
+  const syncDotClass =
+    syncStatus === 'syncing'
+      ? 'bg-amber-400 animate-pulse'
+      : syncStatus === 'offline'
+        ? 'bg-zinc-400'
+        : syncStatus === 'error'
+          ? 'bg-rose-500'
+          : 'bg-emerald-500';
+
+  const syncTitle =
+    syncStatus === 'syncing'
+      ? 'Đang đồng bộ đám mây...'
+      : syncStatus === 'offline'
+        ? 'Đang ngoại tuyến (lưu trên máy)'
+        : syncStatus === 'error'
+          ? 'Đồng bộ gặp sự cố — bấm để kiểm tra'
+          : 'Đã đồng bộ với Google Cloud';
 
   const currentOption =
     MODE_OPTIONS.find((item) => item.id === activeMode) ?? MODE_OPTIONS[0];
@@ -257,6 +301,16 @@ export function AppModeNav({
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
+            onClick={onOpenOnboarding}
+            aria-label="Hướng dẫn sử dụng"
+            title="Hướng dẫn sử dụng"
+            className="w-10 h-10 rounded-xl border bg-surface border-hairline text-ink-subtle hover:text-ink hover:border-ink-subtle flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-xs"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Chuyển sang chế độ Sáng' : 'Chuyển sang chế độ Tối'}
             title={theme === 'dark' ? 'Chế độ Sáng' : 'Chế độ Tối'}
@@ -265,15 +319,52 @@ export function AppModeNav({
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenSyncModal}
-            aria-label="Đồng bộ Mã PIN, Sao lưu và Cài đặt App"
-            title="Đồng bộ Mã PIN & Sao lưu"
-            className="w-10 h-10 rounded-xl border bg-surface border-hairline text-ink-subtle hover:text-ink hover:border-ink-subtle flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-xs"
-          >
-            <Cloud className="w-4 h-4" />
-          </button>
+          {user ? (
+            <button
+              type="button"
+              onClick={onOpenSyncModal}
+              aria-label={`Tài khoản ${user.email ?? ''} — ${syncTitle}`}
+              title={`${user.email ?? displayName} · ${syncTitle}`}
+              className="relative w-10 h-10 rounded-xl border bg-surface border-hairline hover:border-accent/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-xs"
+            >
+              {avatarUrl && !avatarFailed ? (
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarFailed(true)}
+                  className="w-7 h-7 rounded-full object-cover"
+                />
+              ) : (
+                <span className="w-7 h-7 rounded-full bg-pastel-lavender text-pastel-lavender-fg text-xs font-bold flex items-center justify-center">
+                  {avatarInitial}
+                </span>
+              )}
+              <span
+                aria-hidden="true"
+                className={`absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full ring-2 ring-surface ${syncDotClass}`}
+              />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenSyncModal}
+              aria-label="Đăng nhập Google & Đồng bộ đám mây"
+              title="Đăng nhập Google & Đồng bộ"
+              className="relative h-10 px-2.5 sm:px-3 rounded-xl border bg-surface border-hairline text-ink hover:border-accent/60 hover:bg-surface-inset flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-xs"
+            >
+              <Cloud className="w-4 h-4 text-accent shrink-0" />
+              <span className="hidden min-[400px]:inline text-xs font-semibold whitespace-nowrap">
+                Đăng nhập
+              </span>
+              {syncStatus === 'offline' && (
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-zinc-400"
+                />
+              )}
+            </button>
+          )}
 
           <button
             type="button"

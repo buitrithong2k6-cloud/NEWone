@@ -23,6 +23,7 @@ import { SrsRating, VocabCard, VocabCardInput, VocabFilterKey } from '../types/v
 
 interface UseVocabVaultOptions {
   onNotify: (message: string) => void;
+  onMutated?: () => void;
 }
 
 export interface UseVocabVaultReturn {
@@ -83,7 +84,7 @@ function matchesFilter(card: VocabCard, filter: VocabFilterKey, now: number): bo
   }
 }
 
-export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVaultReturn {
+export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): UseVocabVaultReturn {
   const [cards, setCards] = useState<VocabCard[]>([]);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
   const [srsFilter, setSrsFilterState] = useState<VocabFilterKey>('all');
@@ -234,6 +235,7 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
 
       const updated = applySrsRating(currentCard, rating);
       await putVocabCard(updated);
+      onMutated?.();
 
       setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
 
@@ -256,7 +258,7 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
         setSessionCompleted((prev) => prev + 1);
       }
     },
-    [currentCard, sessionQueue.length, resetCardViewState],
+    [currentCard, sessionQueue.length, resetCardViewState, onMutated],
   );
 
   const isTermInContextSaved = useCallback(
@@ -276,6 +278,7 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
       const id = buildVocabCardId(result.word, contextSentence);
       if (cardById.has(id)) {
         await deleteVocabCard(id);
+        onMutated?.();
         setCards((prev) => prev.filter((c) => c.id !== id));
         setQueueIds((prev) => prev.filter((qId) => qId !== id));
         onNotify(`Đã bỏ lưu từ "${result.word}" khỏi kho từ vựng.`);
@@ -294,6 +297,7 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
         isMedicalTerm: result.isMedicalTerm,
         medicalBreakdown: result.medicalBreakdown,
       });
+      onMutated?.();
 
       setCards((prev) => [saved, ...prev.filter((c) => c.id !== saved.id)]);
       setQueueIds((prev) => {
@@ -304,7 +308,7 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
       onNotify(`Đã lưu "${saved.term}" vào Kho từ vựng (SRS).`);
       return true;
     },
-    [cardById, onNotify],
+    [cardById, onNotify, onMutated],
   );
 
   const addManualTerm = useCallback(
@@ -325,6 +329,7 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
         isMedicalTerm: lookup.isMedicalTerm,
         medicalBreakdown: lookup.medicalBreakdown,
       });
+      onMutated?.();
 
       setCards((prev) => [saved, ...prev.filter((c) => c.id !== saved.id)]);
       setQueueIds((prev) => {
@@ -335,7 +340,7 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
       onNotify(`Đã thêm "${saved.term}" vào Kho từ vựng.`);
       return saved;
     },
-    [onNotify],
+    [onNotify, onMutated],
   );
 
   const saveGeneratedCards = useCallback(
@@ -343,6 +348,7 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
       if (inputs.length === 0) return [];
       const savedList = await upsertVocabCardsPreserveSRS(inputs);
       if (savedList.length === 0) return [];
+      onMutated?.();
 
       const savedIds = new Set(savedList.map((card) => card.id));
       const now = Date.now();
@@ -369,20 +375,21 @@ export function useVocabVault({ onNotify }: UseVocabVaultOptions): UseVocabVault
       onNotify(`Đã lưu ${savedList.length} thẻ từ vựng vào Kho (SRS).`);
       return savedList;
     },
-    [srsFilter, onNotify],
+    [srsFilter, onNotify, onMutated],
   );
 
   const removeCard = useCallback(
     async (cardId: string) => {
       const target = cardById.get(cardId);
       await deleteVocabCard(cardId);
+      onMutated?.();
       setCards((prev) => prev.filter((c) => c.id !== cardId));
       setQueueIds((prev) => prev.filter((id) => id !== cardId));
       if (target) {
         onNotify(`Đã xóa "${target.term}" khỏi kho từ vựng.`);
       }
     },
-    [cardById, onNotify],
+    [cardById, onNotify, onMutated],
   );
 
   const playCardUsAudio = useCallback(async (card: VocabCard) => {

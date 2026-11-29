@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiKeyModal } from './components/ApiKeyModal';
+import { OnboardingGuideModal } from './components/OnboardingGuideModal';
 import { AppModeNav } from './components/AppModeNav';
 import { DesktopWorkspace } from './components/DesktopWorkspace';
 import { LessonStatusFallback } from './components/LessonStatusFallback';
@@ -12,6 +13,7 @@ import { VocabWorkspace } from './components/vocab/VocabWorkspace';
 import { WordLookupPopover } from './components/WordLookupPopover';
 import { SelectionLookupPill } from './components/SelectionLookupPill';
 import { WritingWorkspace } from './components/writing/WritingWorkspace';
+import { useAuthSync } from './hooks/useAuthSync';
 import { useIsMobile } from './hooks/useIsMobile';
 import { useGlobalTextSelection } from './hooks/useGlobalTextSelection';
 import { useLessonLibrary } from './hooks/useLessonLibrary';
@@ -36,7 +38,8 @@ export default function App() {
   const [isLocalModalOpen, setIsLocalModalOpen] = useState<boolean>(false);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
-  const hasModalOpen = isApiKeyModalOpen || isLocalModalOpen || isSyncModalOpen;
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => !localStorage.getItem('es_onboarding_seen'));
+  const hasModalOpen = isApiKeyModalOpen || isLocalModalOpen || isSyncModalOpen || isOnboardingOpen;
   const globalSelection = useGlobalTextSelection(
     (appMode === 'shadowing' || appMode === 'vocab' || appMode === 'writing') && !hasModalOpen,
   );
@@ -48,13 +51,27 @@ export default function App() {
 
   const showToast = useCallback((message: string) => setToastMessage(message), []);
 
+  const isApplyingCloudRef = useRef<boolean>(false);
+  const triggerSyncRef = useRef<() => void>(() => {});
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+
+  const scheduleCloudSync = useCallback(() => {
+    if (!isApplyingCloudRef.current) {
+      triggerSyncRef.current();
+    }
+  }, []);
+
   useEffect(() => {
     if (!toastMessage) return;
     const timer = window.setTimeout(() => setToastMessage(null), 3200);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  const vocabVault = useVocabVault({ onNotify: showToast });
+  const vocabVault = useVocabVault({
+    onNotify: showToast,
+    onMutated: scheduleCloudSync,
+  });
 
   const handleSaveWritingHintToVocab = useCallback(
     async (hint: WritingHintItem, contextSentence: string) => {
@@ -78,6 +95,7 @@ export default function App() {
   const writing = useWritingStudio({
     onNotify: showToast,
     onSaveHintToVocab: handleSaveWritingHintToVocab,
+    onMutated: scheduleCloudSync,
   });
 
   const mediaControlsRef = useRef<{
@@ -132,7 +150,62 @@ export default function App() {
       wordLookup.closeLookup();
     },
     onNotify: showToast,
+    onMutated: scheduleCloudSync,
   });
+
+  const handleCloudMerged = useCallback(
+    async (summary: SyncMergeSummary) => {
+      isApplyingCloudRef.current = true;
+      try {
+        await Promise.all([vocabVault.reload(), practice.reload(), writing.reload()]);
+        setHasCustomApiKey(hasCustomGeminiApiKey());
+        const totalChanges =
+          summary.vocabAdded +
+          summary.vocabUpdated +
+          summary.practiceAdded +
+          summary.practiceUpdated +
+          summary.writingAdded +
+          summary.writingUpdated;
+        if (totalChanges > 0) {
+          showToast(
+            `Đã đồng bộ Cloud: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết.`,
+          );
+        }
+      } finally {
+        isApplyingCloudRef.current = false;
+      }
+    },
+    [vocabVault.reload, practice.reload, writing.reload, showToast],
+  );
+
+  const handleCloudThemeApplied = useCallback(
+    (cloudTheme: 'light' | 'dark') => {
+      if (cloudTheme !== themeRef.current) {
+        isApplyingCloudRef.current = true;
+        toggleTheme();
+        window.setTimeout(() => {
+          isApplyingCloudRef.current = false;
+        }, 0);
+      }
+    },
+    [toggleTheme],
+  );
+
+  const authSync = useAuthSync({
+    theme,
+    onDataMerged: handleCloudMerged,
+    onThemeApplied: handleCloudThemeApplied,
+    onNotify: showToast,
+  });
+
+  triggerSyncRef.current = authSync.triggerDebouncedSync;
+
+  const handleToggleTheme = useCallback(() => {
+    toggleTheme();
+    if (!isApplyingCloudRef.current) {
+      authSync.triggerDebouncedSync();
+    }
+  }, [toggleTheme, authSync.triggerDebouncedSync]);
 
   const handleChangeAppMode = useCallback(
     (nextMode: AppMode) => {
@@ -156,8 +229,9 @@ export default function App() {
       showToast(
         `Đã gộp từ ${sourceLabel}: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết.`,
       );
+      authSync.triggerDebouncedSync();
     },
-    [vocabVault.reload, practice.reload, writing.reload, showToast],
+    [vocabVault.reload, practice.reload, writing.reload, showToast, authSync.triggerDebouncedSync],
   );
 
   const mediaPlayerProps: SharedMediaPlayerProps | null =
@@ -225,10 +299,13 @@ export default function App() {
         dueCount={vocabVault.dueCount}
         hasCustomApiKey={hasCustomApiKey}
         theme={theme}
+        user={authSync.user}
+        syncStatus={authSync.syncStatus}
         onChangeMode={handleChangeAppMode}
         onOpenSyncModal={() => setIsSyncModalOpen(true)}
         onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
-        onToggleTheme={toggleTheme}
+        onOpenOnboarding={() => setIsOnboardingOpen(true)}
+        onToggleTheme={handleToggleTheme}
       />
 
       {/* Shadowing Workspace: kept mounted via CSS hidden to preserve media & sentence state */}
@@ -343,12 +420,16 @@ export default function App() {
         onSaved={(hasKey) => {
           setHasCustomApiKey(hasKey);
           showToast(hasKey ? 'Đã lưu Gemini API Key cá nhân.' : 'Đã xóa API Key cá nhân.');
+          if (authSync.syncApiKeyEnabled) {
+            authSync.triggerDebouncedSync();
+          }
         }}
       />
 
       <SyncBackupModal
         isOpen={isSyncModalOpen}
         pwa={pwa}
+        authSync={authSync}
         onClose={() => setIsSyncModalOpen(false)}
         onDataMerged={handleSyncDataMerged}
         onNotify={showToast}
@@ -358,6 +439,11 @@ export default function App() {
         isOpen={isLocalModalOpen}
         onClose={() => setIsLocalModalOpen(false)}
         onLoaded={library.addOrUpdateLocalLesson}
+      />
+
+      <OnboardingGuideModal
+        isOpen={isOnboardingOpen}
+        onClose={() => setIsOnboardingOpen(false)}
       />
 
       {toastMessage && (
