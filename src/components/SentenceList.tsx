@@ -70,7 +70,7 @@ export function SentenceList({
       )}
 
       {/* Scrollable segment items */}
-      <div className="flex-1 min-h-0 overflow-y-auto studio-scroll space-y-2.5 pr-1">
+      <div className="flex-1 min-h-0 overflow-y-auto studio-scroll space-y-2.5 pr-1 pb-[env(safe-area-inset-bottom)]">
         {segments.map((segment, idx) => {
           const isActive = segment.id === activeSegmentId;
           const record = practiceMap[String(segment.id)];
@@ -98,8 +98,8 @@ export function SentenceList({
               aria-current={isActive ? 'true' : undefined}
               className={`w-full text-left rounded-2xl p-3.5 border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-xs ${
                 isActive
-                  ? 'bg-pastel-lavender/60 border-accent/60 shadow-sm'
-                  : 'bg-surface border-hairline hover:border-accent/40'
+                  ? 'bg-pastel-lavender/45 dark:bg-pastel-lavender border-accent/40 shadow-sm'
+                  : 'bg-surface border-border-hairline hover:border-accent/40'
               }`}
             >
               <div className="flex items-start gap-3">
@@ -113,7 +113,7 @@ export function SentenceList({
                           ? 'bg-pastel-mint text-pastel-mint-fg border border-correct/30'
                           : needsWork
                             ? 'bg-pastel-peach text-pastel-peach-fg border border-amber-500/30'
-                            : 'bg-surface-inset border border-hairline text-ink-muted'
+                            : 'bg-surface-inset border border-border-hairline text-ink-muted'
                     }`}
                   >
                     {isActive ? (
@@ -187,7 +187,7 @@ export function SentenceList({
                             onReplaySegment(segment.id);
                           }}
                           aria-label={`Phát lại câu ${idx + 1}`}
-                          className="w-7 h-7 rounded-xl bg-surface border border-hairline hover:bg-cta hover:text-cta-fg text-ink-muted flex items-center justify-center transition-colors cursor-pointer shadow-xs"
+                          className="w-7 h-7 rounded-xl bg-surface border border-border-hairline hover:bg-cta hover:text-cta-fg text-ink-muted flex items-center justify-center transition-all duration-150 cursor-pointer shadow-xs"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                         </button>
@@ -215,7 +215,7 @@ export function SentenceList({
           type="button"
           data-no-lookup="true"
           onClick={onNextSegment}
-          className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-cta text-cta-fg hover:bg-cta-hover text-xs font-bold transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-sm"
+          className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-cta text-cta-fg hover:bg-cta-hover text-xs font-bold transition-all duration-150 flex items-center justify-center gap-2 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-sm"
         >
           <span>Chuyển sang câu #{nextIdx + 1}</span>
           <ArrowRight className="w-4 h-4" />

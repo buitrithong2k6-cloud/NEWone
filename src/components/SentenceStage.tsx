@@ -188,7 +188,7 @@ export function SentenceStage({
       onTouchEnd={scheduleResumeAutoScroll}
       onTouchCancel={scheduleResumeAutoScroll}
       onWheel={handleWheelInteraction}
-      className="bg-surface border border-hairline rounded-3xl p-4 sm:p-6 lg:p-7 shadow-sm select-text"
+      className="bg-surface border border-border-hairline rounded-3xl p-4 sm:p-6 lg:p-7 shadow-[var(--es-shadow-card)] select-text"
     >
       {/* Header metadata + Play button */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6 select-none" data-no-lookup="true">
@@ -209,14 +209,20 @@ export function SentenceStage({
         <button
           type="button"
           onClick={onTogglePlay}
-          className={`min-h-[40px] px-4 py-2 rounded-2xl border text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+          className={`es-pressable relative min-h-[44px] min-w-[40px] px-4 py-2 rounded-2xl border text-xs font-semibold transition-all duration-150 flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)] ${
             isPlaying
-              ? 'bg-accent/15 border-accent text-accent'
+              ? 'bg-accent/15 border-accent text-accent ring-2 ring-[var(--es-accent)]/25'
               : 'bg-cta text-cta-fg hover:bg-cta-hover border-transparent'
           }`}
         >
-          {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-          <span>{isPlaying ? 'Đang phát' : 'Nghe câu này'}</span>
+          {isPlaying && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-1 rounded-2xl ring-2 ring-[var(--es-accent)]/40 animate-pulse"
+            />
+          )}
+          {isPlaying ? <Pause className="w-3.5 h-3.5 relative z-10" /> : <Play className="w-3.5 h-3.5 relative z-10" />}
+          <span className="relative z-10">{isPlaying ? 'Đang phát' : 'Nghe câu này'}</span>
         </button>
       </div>
 
@@ -252,7 +258,7 @@ export function SentenceStage({
                   handleWordClick(e, wordIndex, word.text, clean, word.ipa);
                 }
               }}
-              className={`group flex flex-col items-center rounded-xl px-2 sm:px-2.5 py-1.5 sm:py-2 min-h-[38px] sm:min-h-[46px] transition-colors duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              className={`group flex flex-col items-center rounded-xl px-2 sm:px-2.5 py-1.5 sm:py-2 min-h-[40px] sm:min-h-[46px] transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                 isSelected
                   ? 'bg-cta text-cta-fg'
                   : isKaraokeActive
@@ -262,12 +268,12 @@ export function SentenceStage({
                       : 'text-ink hover:bg-surface-inset'
               }`}
             >
-              <span className="text-[18px] sm:text-[25px] lg:text-[29px] font-semibold tracking-[0.01em] leading-snug sm:leading-tight select-text">
+              <span className="font-en text-[18px] sm:text-[25px] lg:text-[29px] font-semibold leading-snug select-text">
                 {word.text}
               </span>
               {showIPA && word.ipa && (
                 <span
-                  className={`mt-1 sm:mt-1.5 font-mono text-[11px] sm:text-[13px] leading-none select-none ${
+                  className={`mt-1 sm:mt-1.5 font-mono text-[11px] sm:text-[13px] leading-tight select-none ${
                     isSelected
                       ? 'text-cta-fg/80'
                       : isKaraokeActive
@@ -289,9 +295,9 @@ export function SentenceStage({
 
       {/* Vietnamese contextual translation */}
       {showTranslation && (
-        <div data-no-lookup="true" className="mt-4 sm:mt-6 rounded-2xl bg-surface-inset border border-hairline p-3.5 sm:p-5 flex items-start gap-3.5 select-none">
+        <div data-no-lookup="true" className="mt-4 sm:mt-6 rounded-2xl bg-surface-inset/70 border border-border-hairline p-3.5 sm:p-5 flex items-start gap-3.5 select-none">
           <div
-            className="w-8 h-8 rounded-xl bg-surface border border-hairline flex items-center justify-center text-ink-subtle shrink-0 mt-0.5 shadow-xs"
+            className="w-8 h-8 rounded-xl bg-surface border border-border-hairline flex items-center justify-center text-ink-subtle shrink-0 mt-0.5 shadow-[var(--es-shadow-card)]"
             aria-hidden="true"
           >
             <Languages className="w-4 h-4" />

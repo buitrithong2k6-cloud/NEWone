@@ -51,12 +51,12 @@ export function ApiKeyModal({ isOpen, onClose, onSaved }: ApiKeyModalProps) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-surface border border-hairline rounded-3xl p-5 sm:p-6 shadow-xl space-y-4"
+        className="w-full max-w-md mx-3 sm:mx-auto bg-surface border border-border-hairline rounded-2xl p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[var(--es-shadow-float)] space-y-4 max-h-[85dvh] overflow-y-auto studio-scroll"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-pastel-lavender text-pastel-lavender-fg flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-pastel-lavender text-pastel-lavender-fg flex items-center justify-center shrink-0">
               <KeyRound className="w-4 h-4" />
             </div>
             <div>
@@ -71,7 +71,7 @@ export function ApiKeyModal({ isOpen, onClose, onSaved }: ApiKeyModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Đóng cài đặt API Key"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset shrink-0 cursor-pointer"
+            className="es-pressable min-h-[40px] min-w-[40px] w-10 h-10 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset/70 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             <X className="w-4 h-4" />
           </button>
@@ -96,20 +96,20 @@ export function ApiKeyModal({ isOpen, onClose, onSaved }: ApiKeyModalProps) {
               placeholder="Dán API Key cá nhân tại đây..."
               autoComplete="off"
               spellCheck={false}
-              className="w-full min-h-[42px] rounded-2xl bg-surface-inset border border-hairline focus:border-accent pl-3.5 pr-11 py-2 text-xs font-mono text-ink placeholder:text-ink-subtle focus:outline-none"
+              className="w-full min-h-[42px] rounded-xl bg-surface-inset/70 border border-border-hairline focus:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 pl-3.5 pr-12 py-2 text-xs font-mono text-ink placeholder:text-ink-subtle"
             />
             <button
               type="button"
               onClick={() => setShowKey((prev) => !prev)}
               aria-label={showKey ? 'Ẩn API Key' : 'Hiện API Key'}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+              className="es-pressable min-h-[40px] min-w-[40px] w-10 h-10 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset/70 absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
           </div>
 
           {hasExistingKey && (
-            <p className="flex items-center gap-1.5 text-[11px] text-pastel-mint-fg bg-pastel-mint px-2.5 py-1.5 rounded-xl">
+            <p className="flex items-center gap-1.5 text-[11px] text-pastel-mint-fg bg-pastel-mint border border-border-hairline px-2.5 py-1.5 rounded-xl">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span>Đang sử dụng API Key cá nhân đã lưu trong trình duyệt.</span>
             </p>
@@ -121,7 +121,7 @@ export function ApiKeyModal({ isOpen, onClose, onSaved }: ApiKeyModalProps) {
             <button
               type="button"
               onClick={handleClear}
-              className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-pastel-rose text-pastel-rose-fg hover:opacity-90 border border-pastel-rose/40 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="es-pressable min-h-[40px] px-3.5 py-2 rounded-xl bg-pastel-rose text-pastel-rose-fg hover:opacity-90 border border-pastel-rose/40 text-xs font-semibold flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Xóa Key</span>
@@ -134,14 +134,14 @@ export function ApiKeyModal({ isOpen, onClose, onSaved }: ApiKeyModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-4 py-2 rounded-2xl bg-surface-inset hover:bg-surface border border-hairline text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
+              className="es-pressable min-h-[40px] px-4 py-2 rounded-xl bg-surface-inset/70 hover:bg-surface border border-border-hairline text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               Hủy
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="min-h-[40px] px-4 py-2 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-xs font-semibold cursor-pointer shadow-sm"
+              className="es-pressable min-h-[40px] px-4 py-2 rounded-xl bg-cta hover:bg-cta-hover text-cta-fg text-xs font-semibold cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               Lưu Key
             </button>

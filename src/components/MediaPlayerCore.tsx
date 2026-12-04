@@ -152,21 +152,29 @@ export function MediaTransportBar({
       className={
         isMobile
           ? 'min-h-[64px] px-3 py-2 flex items-center gap-3 select-none'
-          : 'px-4 py-3 bg-surface border-b border-hairline flex items-center gap-3 select-none'
+          : 'px-4 py-3 bg-surface border-b border-border-hairline flex items-center gap-3 select-none'
       }
     >
       <button
         type="button"
         onClick={onTogglePlay}
         aria-label={isPlaying ? 'Tạm dừng' : 'Phát câu hiện tại'}
-        className={`${
-          isMobile ? 'w-11 h-11' : 'w-10 h-10'
-        } rounded-full bg-cta hover:bg-cta-hover active:scale-[0.96] text-cta-fg flex items-center justify-center shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-sm`}
+        className={`es-pressable relative w-11 h-11 min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)] ${
+          isPlaying
+            ? 'bg-accent text-cta-fg ring-4 ring-[var(--es-accent)]/25'
+            : 'bg-cta hover:bg-cta-hover text-cta-fg'
+        }`}
       >
+        {isPlaying && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-1 rounded-full ring-2 ring-[var(--es-accent)]/45 animate-pulse"
+          />
+        )}
         {isPlaying ? (
-          <Pause className="w-4 h-4 fill-current" />
+          <Pause className="w-4 h-4 fill-current relative z-10" />
         ) : (
-          <Play className="w-4 h-4 fill-current ml-0.5" />
+          <Play className="w-4 h-4 fill-current ml-0.5 relative z-10" />
         )}
       </button>
 
@@ -196,14 +204,12 @@ export function MediaTransportBar({
         />
       </div>
 
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
           onClick={onToggleMute}
           aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-          className={`${
-            isMobile ? 'w-10 h-10 rounded-xl' : 'w-9 h-9 rounded-xl'
-          } flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset shrink-0 transition-colors cursor-pointer shadow-xs`}
+          className="es-pressable min-h-[40px] min-w-[40px] w-10 h-10 rounded-xl border border-border-hairline bg-surface flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
         >
           {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
         </button>

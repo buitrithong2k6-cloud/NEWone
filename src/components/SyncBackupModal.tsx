@@ -219,7 +219,7 @@ export function SyncBackupModal({
         return {
           label: 'Ngoại tuyến',
           dotClass: 'bg-zinc-400',
-          pillClass: 'bg-surface text-ink-muted border border-hairline',
+          pillClass: 'bg-surface text-ink-muted border border-border-hairline',
         };
       case 'error':
         return {
@@ -239,14 +239,14 @@ export function SyncBackupModal({
   return (
     <div
       data-no-lookup="true"
-      className="fixed inset-0 z-[1000] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[1000] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="sync-backup-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto studio-scroll bg-surface border border-hairline rounded-3xl p-4 sm:p-6 shadow-xl space-y-4"
+        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto studio-scroll bg-surface border border-border-hairline rounded-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6 shadow-xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -269,7 +269,7 @@ export function SyncBackupModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp thoại đồng bộ"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset shrink-0 cursor-pointer"
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset transition-all duration-150 shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -295,7 +295,7 @@ export function SyncBackupModal({
         )}
 
         {/* ==================== PHẦN 1 (CHÍNH): GOOGLE ACCOUNT & CLOUD SYNC ==================== */}
-        <section className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-3.5">
+        <section className="rounded-2xl bg-surface-inset border border-border-hairline p-4 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-ink">
               Tài khoản Google &amp; Đồng bộ đám mây
@@ -321,7 +321,7 @@ export function SyncBackupModal({
                 type="button"
                 disabled={isBusy || authSync.isAuthLoading}
                 onClick={() => void handleGoogleSignIn()}
-                className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.99] text-cta-fg text-sm font-semibold transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 shadow-sm"
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.99] text-cta-fg text-sm font-semibold transition-all duration-150 flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 shadow-sm"
               >
                 {busyAction === 'google' || authSync.isAuthLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -346,14 +346,14 @@ export function SyncBackupModal({
           ) : (
             <div className="space-y-3.5">
               {/* User profile card */}
-              <div className="rounded-2xl bg-surface border border-hairline p-3 flex items-center gap-3">
+              <div className="rounded-2xl bg-surface border border-border-hairline p-3 flex items-center gap-3">
                 {avatarUrl && !avatarFailed ? (
                   <img
                     src={avatarUrl}
                     alt={displayName}
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarFailed(true)}
-                    className="w-10 h-10 rounded-full object-cover shrink-0 border border-hairline"
+                    className="w-10 h-10 rounded-full object-cover shrink-0 border border-border-hairline"
                   />
                 ) : (
                   <div className="w-10 h-10 rounded-full bg-pastel-lavender text-pastel-lavender-fg font-bold text-sm flex items-center justify-center shrink-0">
@@ -371,7 +371,7 @@ export function SyncBackupModal({
               </div>
 
               {/* Optional API Key sync toggle (default OFF) */}
-              <div className="rounded-2xl bg-surface border border-hairline p-3 space-y-1.5">
+              <div className="rounded-2xl bg-surface border border-border-hairline p-3 space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 min-w-0">
                     <KeyRound className="w-4 h-4 text-accent shrink-0" />
@@ -386,12 +386,12 @@ export function SyncBackupModal({
                     aria-checked={authSync.syncApiKeyEnabled}
                     aria-label="Đồng bộ kèm Gemini API Key cá nhân"
                     onClick={() => authSync.setSyncApiKeyEnabled(!authSync.syncApiKeyEnabled)}
-                    className={`relative w-11 h-6 rounded-full transition-colors shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                      authSync.syncApiKeyEnabled ? 'bg-accent' : 'bg-hairline'
+                    className={`relative w-11 h-6 rounded-full transition-all duration-150 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      authSync.syncApiKeyEnabled ? 'bg-accent' : 'bg-border-hairline'
                     }`}
                   >
                     <span
-                      className={`block w-5 h-5 rounded-full bg-white shadow-xs transform transition-transform mt-0.5 ${
+                      className={`block w-5 h-5 rounded-full bg-white shadow-xs transform transition-transform duration-150 mt-0.5 ${
                         authSync.syncApiKeyEnabled ? 'translate-x-5.5' : 'translate-x-0.5'
                       }`}
                     />
@@ -410,7 +410,7 @@ export function SyncBackupModal({
                   type="button"
                   disabled={isBusy}
                   onClick={() => void handleSyncNow()}
-                  className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm"
+                  className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-xs sm:text-sm font-semibold transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm"
                 >
                   {busyAction === 'sync' || isSyncingCloud ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -424,7 +424,7 @@ export function SyncBackupModal({
                   type="button"
                   disabled={isBusy}
                   onClick={() => void handleSignOut()}
-                  className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs sm:text-sm font-semibold text-ink-muted hover:text-ink transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs sm:text-sm font-semibold text-ink-muted hover:text-ink transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {busyAction === 'signout' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -444,12 +444,12 @@ export function SyncBackupModal({
         </section>
 
         {/* ==================== PHẦN 2 (PHỤ): JSON BACKUP & PWA INSTALL ==================== */}
-        <section className="rounded-2xl bg-surface-inset border border-hairline overflow-hidden">
+        <section className="rounded-2xl bg-surface-inset border border-border-hairline overflow-hidden">
           <button
             type="button"
             onClick={() => setShowOfflineSection((prev) => !prev)}
             aria-expanded={showOfflineSection}
-            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-surface/40 transition-colors cursor-pointer"
+            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-surface/40 transition-all duration-150 cursor-pointer"
           >
             <div>
               <h3 className="text-xs sm:text-sm font-semibold text-ink">
@@ -467,7 +467,7 @@ export function SyncBackupModal({
           </button>
 
           {showOfflineSection && (
-            <div className="px-4 pb-4 pt-1 space-y-3.5 border-t border-hairline/60">
+            <div className="px-4 pb-4 pt-1 space-y-3.5 border-t border-border-hairline/60">
               <div className="space-y-2.5 pt-2">
                 <p className="text-[11px] text-ink-subtle leading-relaxed">
                   Xuất file để cất lên iCloud / Google Drive bảo vệ vĩnh viễn kho thẻ SRS, điểm
@@ -480,7 +480,7 @@ export function SyncBackupModal({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleExportJson()}
-                    className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-semibold text-ink transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     {busyAction === 'export' ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -494,7 +494,7 @@ export function SyncBackupModal({
                     type="button"
                     disabled={isBusy}
                     onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-semibold text-ink transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     {busyAction === 'import' ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -515,7 +515,7 @@ export function SyncBackupModal({
               </div>
 
               {!pwa.isStandalone && (
-                <div className="rounded-2xl bg-surface border border-hairline p-3 space-y-2">
+                <div className="rounded-2xl bg-surface border border-border-hairline p-3 space-y-2">
                   <div className="flex items-center gap-2">
                     <Smartphone className="w-4 h-4 text-accent shrink-0" />
                     <h4 className="text-xs font-semibold text-ink">
@@ -533,7 +533,7 @@ export function SyncBackupModal({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleTriggerInstall()}
-                        className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm"
+                        className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-xs font-semibold transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm"
                       >
                         {busyAction === 'install' ? (
                           <Loader2 className="w-4 h-4 animate-spin" />

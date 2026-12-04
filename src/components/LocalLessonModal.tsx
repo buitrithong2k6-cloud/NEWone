@@ -92,7 +92,7 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-surface border border-hairline rounded-3xl p-6 shadow-xl space-y-5"
+        className="w-full max-w-lg mx-3 sm:mx-auto bg-surface border border-border-hairline rounded-2xl p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[var(--es-shadow-float)] space-y-5 max-h-[85dvh] overflow-y-auto studio-scroll"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -110,14 +110,14 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp thoại"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset shrink-0 cursor-pointer"
+            className="es-pressable min-h-[40px] min-w-[40px] w-10 h-10 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset/70 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Quick multi-select convenience for iPad Files */}
-        <label className="block rounded-2xl border border-dashed border-hairline hover:border-accent bg-surface-inset px-4 py-3 text-center transition-colors cursor-pointer">
+        <label className="es-pressable min-h-[44px] flex items-center justify-center rounded-xl border border-dashed border-border-hairline hover:border-accent bg-surface-inset/70 px-4 py-3 text-center transition-colors cursor-pointer focus-within:outline-none focus-within:ring-2 focus-within:ring-accent/40">
           <input
             type="file"
             multiple
@@ -134,10 +134,10 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
         {/* Individual pickers */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label
-            className={`rounded-2xl border p-3.5 transition-colors cursor-pointer flex flex-col gap-2 ${
+            className={`es-pressable min-h-[40px] rounded-xl border p-3.5 transition-colors cursor-pointer flex flex-col gap-2 focus-within:outline-none focus-within:ring-2 focus-within:ring-accent/40 ${
               mediaFile
                 ? 'bg-pastel-mint border-pastel-mint/40 text-pastel-mint-fg'
-                : 'bg-surface-inset border-hairline hover:border-accent/40'
+                : 'bg-surface-inset/70 border-border-hairline hover:border-accent/40'
             }`}
           >
             <input
@@ -163,10 +163,10 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
           </label>
 
           <label
-            className={`rounded-2xl border p-3.5 transition-colors cursor-pointer flex flex-col gap-2 ${
+            className={`es-pressable min-h-[40px] rounded-xl border p-3.5 transition-colors cursor-pointer flex flex-col gap-2 focus-within:outline-none focus-within:ring-2 focus-within:ring-accent/40 ${
               jsonFile
                 ? 'bg-pastel-mint border-pastel-mint/40 text-pastel-mint-fg'
-                : 'bg-surface-inset border-hairline hover:border-accent/40'
+                : 'bg-surface-inset/70 border-border-hairline hover:border-accent/40'
             }`}
           >
             <input
@@ -193,7 +193,7 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
         </div>
 
         {error && (
-          <div className="rounded-2xl bg-pastel-rose border border-pastel-rose/40 px-3.5 py-2.5 flex items-start gap-2 text-xs text-pastel-rose-fg">
+          <div className="rounded-xl bg-pastel-rose border border-pastel-rose/40 px-3.5 py-2.5 flex items-start gap-2 text-xs text-pastel-rose-fg">
             <AlertCircle className="w-4 h-4 text-pastel-rose-fg shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
@@ -203,7 +203,7 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 py-2 rounded-2xl bg-surface-inset hover:bg-surface border border-hairline text-xs font-semibold text-ink-muted hover:text-ink transition-colors cursor-pointer"
+            className="es-pressable min-h-[40px] px-4 py-2 rounded-xl bg-surface-inset/70 hover:bg-surface border border-border-hairline text-xs font-semibold text-ink-muted hover:text-ink transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             Hủy
           </button>
@@ -211,7 +211,7 @@ export function LocalLessonModal({ isOpen, onClose, onLoaded }: LocalLessonModal
             type="button"
             disabled={!mediaFile || !jsonFile || isSubmitting}
             onClick={handleSubmit}
-            className="min-h-[40px] px-4 py-2 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold transition-colors cursor-pointer shadow-sm"
+            className="es-pressable min-h-[40px] px-4 py-2 rounded-xl bg-cta hover:bg-cta-hover text-cta-fg disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold transition-colors cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             {isSubmitting ? 'Đang nạp bài...' : 'Mở bài học'}
           </button>

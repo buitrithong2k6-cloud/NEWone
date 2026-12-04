@@ -5,14 +5,14 @@
   --es-canvas: #F7F6F2;
   --es-surface: #FFFFFF;
   --es-surface-inset: #F1EFEA;
-  --es-border: #E5E2DC;
+  --es-border: #E7E5E0;
   --es-ink: #111827;
   --es-ink-muted: #4B5563;
   --es-ink-subtle: #6B7280;
-  --es-cta-bg: #141417;
+  --es-cta-bg: #18181B;
   --es-cta-hover: #27272A;
   --es-cta-fg: #FFFFFF;
-  --es-accent: #6366F1;
+  --es-accent: #4F46E5;
   --es-pastel-lavender: #EDE9FE;
   --es-pastel-lavender-fg: #5B21B6;
   --es-pastel-peach: #FFEDD5;
@@ -22,6 +22,8 @@
   --es-pastel-rose: #FFE4E6;
   --es-pastel-rose-fg: #BE123C;
   --es-scroll-thumb: #D6D3CD;
+  --es-shadow-card: 0 1px 2px rgba(17, 24, 39, 0.04), 0 4px 12px rgba(17, 24, 39, 0.03);
+  --es-shadow-float: 0 8px 24px rgba(17, 24, 39, 0.08);
 }
 
 .dark {
@@ -35,7 +37,7 @@
   --es-cta-bg: #6366F1;
   --es-cta-hover: #5457E5;
   --es-cta-fg: #FFFFFF;
-  --es-accent: #7C83FF;
+  --es-accent: #6366F1;
   --es-pastel-lavender: rgba(99, 102, 241, 0.16);
   --es-pastel-lavender-fg: #A5B4FC;
   --es-pastel-peach: rgba(245, 158, 11, 0.14);
@@ -45,6 +47,8 @@
   --es-pastel-rose: rgba(244, 63, 94, 0.14);
   --es-pastel-rose-fg: #FDA4AF;
   --es-scroll-thumb: #262C3A;
+  --es-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.25);
+  --es-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
 @theme inline {
@@ -74,6 +78,9 @@
   --color-pastel-mint-fg: var(--es-pastel-mint-fg);
   --color-pastel-rose: var(--es-pastel-rose);
   --color-pastel-rose-fg: var(--es-pastel-rose-fg);
+
+  --shadow-card: var(--es-shadow-card);
+  --shadow-float: var(--es-shadow-float);
 }
 
 @layer base {
@@ -130,7 +137,22 @@
   display: none;
 }
 
-.font-editorial {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-style: italic;
+.font-en {
+  font-family: "Satoshi", "Plus Jakarta Sans", sans-serif;
+  letter-spacing: -0.015em;
 }
+
+.es-pressable {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, box-shadow 150ms ease;
+}
+.es-pressable:active {
+  transform: scale(0.97);
+}
+
+@supports (padding-top: env(safe-area-inset-top)) {
+  body {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+

@@ -69,14 +69,14 @@ export function VocabVaultList({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm từ, cụm từ, nghĩa tiếng Việt hoặc câu ngữ cảnh..."
               aria-label="Tìm kiếm trong kho từ vựng"
-              className="w-full min-h-[44px] rounded-2xl bg-surface border border-hairline focus:border-accent pl-10 pr-9 py-2 text-sm text-ink placeholder:text-ink-subtle focus:outline-none shadow-xs"
+              className="w-full min-h-[44px] rounded-2xl bg-surface-inset/70 border border-border-hairline focus:bg-surface focus:border-accent pl-10 pr-9 py-2 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Xóa từ khóa tìm kiếm"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-xl text-ink-subtle hover:text-ink flex items-center justify-center cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-xl text-ink-subtle hover:text-ink flex items-center justify-center cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -86,7 +86,7 @@ export function VocabVaultList({
           <button
             type="button"
             onClick={onOpenAddModal}
-            className="min-h-[44px] px-5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-all"
+            className="min-h-[44px] px-5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-sm font-bold shadow-[var(--es-shadow-card)] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             <Plus className="w-4 h-4" />
             <span>Thêm từ / cụm từ</span>
@@ -102,10 +102,10 @@ export function VocabVaultList({
                 key={chip.key}
                 type="button"
                 onClick={() => onChangeFilter(chip.key)}
-                className={`min-h-[36px] px-4 py-1.5 rounded-full border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer shadow-xs ${
+                className={`min-h-[36px] px-4 py-1.5 rounded-full border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                   isActive
-                    ? 'bg-pastel-lavender border-accent text-pastel-lavender-fg'
-                    : 'bg-surface border-hairline text-ink-muted hover:text-ink hover:border-accent/40'
+                    ? 'bg-pastel-lavender border-accent/60 text-pastel-lavender-fg'
+                    : 'bg-surface border-border-hairline text-ink-muted hover:text-ink hover:border-accent/40'
                 }`}
               >
                 {chip.label}
@@ -116,7 +116,7 @@ export function VocabVaultList({
 
         {/* Card Grid or Empty State */}
         {filteredCards.length === 0 ? (
-          <div className="rounded-3xl bg-surface border border-hairline p-8 text-center shadow-sm">
+          <div className="rounded-3xl bg-surface border border-border-hairline p-8 text-center shadow-[var(--es-shadow-card)]">
             <p className="text-sm font-bold text-ink">
               {cards.length === 0
                 ? 'Chưa có từ vựng nào được lưu'
@@ -141,13 +141,13 @@ export function VocabVaultList({
               return (
                 <article
                   key={card.id}
-                  className="rounded-3xl bg-surface border border-hairline hover:border-accent/40 p-4.5 flex flex-col justify-between gap-3.5 transition-all shadow-sm"
+                  className="rounded-3xl bg-surface border border-border-hairline hover:border-accent/40 p-4.5 flex flex-col justify-between gap-3.5 transition-colors shadow-[var(--es-shadow-card)]"
                 >
                   <div>
                     {/* Card Top: Domain Badge + Due Status + Delete */}
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold truncate shadow-xs ${catStyle.badgeClass}`}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold truncate ${catStyle.badgeClass}`}
                       >
                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${catStyle.dotClass}`} />
                         <span className="truncate">{card.domainLabel}</span>
@@ -155,10 +155,10 @@ export function VocabVaultList({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold shadow-xs ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold ${
                             due
                               ? 'bg-pastel-mint border border-correct/30 text-pastel-mint-fg'
-                              : 'bg-surface-inset border border-hairline text-ink-muted'
+                              : 'bg-surface-inset/70 border border-border-hairline text-ink-muted'
                           }`}
                         >
                           <Clock className="w-3 h-3" />
@@ -170,7 +170,7 @@ export function VocabVaultList({
                           onClick={() => onDeleteCard(card.id)}
                           aria-label={`Xóa thẻ ${card.term}`}
                           title="Xóa thẻ từ"
-                          className="w-8 h-8 rounded-xl bg-surface-inset hover:bg-incorrect/15 border border-hairline hover:border-incorrect/40 text-ink-subtle hover:text-incorrect flex items-center justify-center transition-colors cursor-pointer shadow-xs"
+                          className="w-8 h-8 rounded-xl bg-surface-inset/70 hover:bg-incorrect/15 border border-border-hairline hover:border-incorrect/40 text-ink-subtle hover:text-incorrect flex items-center justify-center cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -180,7 +180,7 @@ export function VocabVaultList({
                     {/* Term + IPA + POS */}
                     <div className="mt-3">
                       <div className="flex items-baseline justify-between gap-2">
-                        <h3 className="text-lg font-bold text-ink leading-snug break-words select-text">
+                        <h3 className="font-en text-lg font-bold text-ink leading-snug break-words select-text">
                           {card.term}
                         </h3>
                         <span
@@ -218,18 +218,18 @@ export function VocabVaultList({
                   </div>
 
                   {/* Card Footer: US Speaker + Context snippet */}
-                  <div className="pt-3 border-t border-hairline flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+                  <div className="pt-3 border-t border-border-hairline flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         disabled={isLoadingUs}
                         onClick={() => onPlayUsWord(card)}
-                        className={`min-h-[34px] px-3.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:cursor-wait shadow-xs ${
+                        className={`min-h-[34px] px-3.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                           isPlayingUs
                             ? 'bg-cta border-transparent text-cta-fg'
                             : isLoadingUs
-                              ? 'bg-surface-inset border-accent/60 text-ink'
-                              : 'bg-surface-inset hover:bg-surface border-hairline text-ink'
+                              ? 'bg-surface-inset/70 border-accent/60 text-ink'
+                              : 'bg-surface-inset/70 hover:bg-surface border-border-hairline text-ink'
                         }`}
                         aria-label={`Nghe giọng Mỹ ${card.term}`}
                       >
@@ -244,7 +244,7 @@ export function VocabVaultList({
 
                     {card.contextSentence && (
                       <span
-                        className="text-[11px] text-ink-subtle truncate max-w-[170px] font-medium select-text"
+                        className="text-[11px] text-ink-subtle truncate min-w-0 flex-1 text-right font-medium select-text"
                         title={card.contextSentence}
                       >
                         “{card.contextSentence}”

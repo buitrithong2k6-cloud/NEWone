@@ -38,7 +38,7 @@ function renderFormattedTutorText(text: string) {
           return (
             <div
               key={idx}
-              className="text-xs font-bold uppercase tracking-wider text-pastel-lavender-fg pt-2 first:pt-0 border-t border-hairline first:border-t-0"
+              className="text-xs font-bold uppercase tracking-wider text-pastel-lavender-fg pt-2 first:pt-0 border-t border-border-hairline first:border-t-0"
             >
               {cleanHeader}
             </div>
@@ -72,9 +72,14 @@ function renderFormattedTutorText(text: string) {
                 </span>
               );
             } else if (matchStr.startsWith('`') && matchStr.endsWith('`')) {
+              const inner = matchStr.slice(1, -1);
+              const isIpa = inner.startsWith('/') && inner.endsWith('/');
               parts.push(
-                <span key={`${idx}-${match.index}`} className="text-pastel-lavender-fg font-semibold">
-                  {matchStr.slice(1, -1)}
+                <span
+                  key={`${idx}-${match.index}`}
+                  className={`${isIpa ? 'font-mono' : 'font-en'} px-1.5 py-0.5 rounded-md bg-pastel-lavender text-pastel-lavender-fg font-semibold`}
+                >
+                  {inner}
                 </span>
               );
             }
@@ -171,17 +176,17 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
 
       <div
         className="
-          relative z-10 bg-canvas flex flex-col w-full h-[78dvh] md:h-full md:w-[440px] md:max-w-[90vw]
-          shadow-2xl transition-transform duration-300 ease-out rounded-t-3xl md:rounded-none
-          border-t md:border-t-0 md:border-l border-hairline pt-[env(safe-area-inset-top)] select-text
+          relative z-10 bg-surface flex flex-col w-full h-[78dvh] md:h-full md:w-[440px] md:max-w-[90vw]
+          shadow-[var(--es-shadow-float)] transition-transform duration-300 ease-out rounded-t-2xl md:rounded-none
+          border-t md:border-t-0 md:border-l border-border-hairline pt-[env(safe-area-inset-top)] select-text
         "
         role="dialog"
         aria-modal="true"
       >
         {/* Header */}
-        <div data-no-lookup="true" className="flex items-center justify-between px-4 py-3.5 border-b border-hairline bg-surface select-none">
+        <div data-no-lookup="true" className="shrink-0 flex items-center justify-between px-4 py-3.5 border-b border-border-hairline bg-surface select-none">
           <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-xl bg-pastel-lavender border border-accent/30 flex items-center justify-center text-accent shadow-xs">
+            <div className="w-8 h-8 rounded-xl bg-pastel-lavender border border-border-hairline flex items-center justify-center text-pastel-lavender-fg shadow-xs">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
@@ -189,7 +194,7 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
                 <h3 className="text-sm font-bold text-ink">
                   AI Tutor · Đoạn {segmentIndex + 1}/3
                 </h3>
-                <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded-lg bg-surface-inset border border-hairline text-ink-muted">
+                <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded-lg bg-pastel-lavender border border-border-hairline text-pastel-lavender-fg">
                   {lessonLevel}
                 </span>
               </div>
@@ -197,8 +202,9 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-inset transition-colors cursor-pointer"
+            className="es-pressable min-h-[40px] min-w-[40px] flex items-center justify-center p-1.5 rounded-xl text-ink-subtle hover:text-ink hover:bg-surface-inset/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             aria-label="Đóng"
           >
             <X className="w-5 h-5" />
@@ -209,7 +215,7 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto studio-scroll p-4 space-y-4">
           {messages.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 text-ink-subtle">
-              <div className="w-12 h-12 rounded-2xl bg-surface border border-hairline flex items-center justify-center text-accent mb-3 shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-surface-inset/70 border border-border-hairline flex items-center justify-center text-accent mb-3 shadow-[var(--es-shadow-card)]">
                 <Bot className="w-6 h-6" />
               </div>
               <h4 className="text-sm font-bold text-ink mb-1">
@@ -228,14 +234,14 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
                   className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-4 py-3 text-[13.5px] leading-relaxed shadow-sm ${
+                    className={`max-w-[85%] rounded-2xl px-4 py-3 text-[13.5px] leading-relaxed shadow-[var(--es-shadow-card)] ${
                       isUser
                         ? 'bg-cta text-cta-fg rounded-tr-sm font-medium'
-                        : 'bg-surface border border-hairline text-ink rounded-tl-sm'
+                        : 'bg-surface-inset/70 border border-border-hairline text-ink rounded-tl-sm'
                     }`}
                   >
                     {!isUser && (
-                      <div className="flex items-center space-x-1.5 mb-1.5 text-[11px] font-bold text-accent">
+                      <div className="inline-flex items-center space-x-1.5 mb-2 px-2 py-0.5 rounded-lg bg-pastel-lavender text-pastel-lavender-fg text-[11px] font-bold">
                         <Sparkles className="w-3 h-3" />
                         <span>AI Tutor</span>
                       </div>
@@ -253,7 +259,7 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
 
           {isAsking && (
             <div className="flex justify-start">
-              <div className="bg-surface border border-hairline rounded-2xl rounded-tl-sm px-4 py-3 text-ink flex items-center space-x-2.5 shadow-sm">
+              <div className="bg-surface-inset/70 border border-border-hairline rounded-2xl rounded-tl-sm px-4 py-3 text-ink flex items-center space-x-2.5 shadow-[var(--es-shadow-card)]">
                 <Loader2 className="w-4 h-4 animate-spin text-accent" />
                 <span className="text-xs text-ink-muted font-medium">AI Tutor đang phân tích & trả lời...</span>
               </div>
@@ -264,14 +270,15 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
         </div>
 
         {/* 4 Suggested Chips */}
-        <div className="px-4 py-2 border-t border-hairline bg-surface select-none">
+        <div className="shrink-0 px-4 py-2 border-t border-border-hairline bg-surface select-none">
           <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar py-1">
             {SUGGESTED_QUESTIONS.map((chip, idx) => (
               <button
                 key={idx}
+                type="button"
                 disabled={isAsking}
                 onClick={() => handleSend(chip)}
-                className="whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-inset border border-hairline text-ink-muted hover:text-ink hover:border-accent/50 hover:bg-surface transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
+                className="es-pressable min-h-[36px] whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-semibold bg-pastel-lavender/80 border border-border-hairline text-pastel-lavender-fg hover:bg-pastel-lavender transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
                 {chip}
               </button>
@@ -280,7 +287,7 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
         </div>
 
         {/* Input Area */}
-        <div className="p-4 border-t border-hairline bg-surface pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div className="shrink-0 p-4 border-t border-border-hairline bg-surface pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <div className="flex items-center space-x-2">
             <input
               ref={inputRef}
@@ -290,12 +297,13 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
               onKeyDown={handleKeyDown}
               disabled={isAsking}
               placeholder="Nhập câu hỏi cho AI Tutor..."
-              className="flex-1 bg-surface-inset border border-hairline rounded-2xl px-4 py-3 text-sm text-ink placeholder-ink-subtle/60 focus:outline-none focus:border-accent transition-colors disabled:opacity-50 shadow-xs"
+              className="flex-1 min-h-[42px] bg-surface-inset/70 border border-border-hairline rounded-xl px-4 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 transition-colors disabled:opacity-50"
             />
             <button
+              type="button"
               onClick={() => handleSend()}
               disabled={isAsking || !inputText.trim()}
-              className="p-3 rounded-2xl bg-cta text-cta-fg hover:bg-cta-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center shrink-0 shadow-sm cursor-pointer"
+              className="es-pressable min-h-[42px] min-w-[42px] p-2.5 rounded-xl bg-cta text-cta-fg hover:bg-cta-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center shrink-0 shadow-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               aria-label="Gửi câu hỏi"
             >
               {isAsking ? (

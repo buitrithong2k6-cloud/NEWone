@@ -120,7 +120,7 @@ export function WordLookupPopover({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-baseline gap-2">
-            <h3 className="text-lg font-bold text-ink tracking-tight break-words">
+            <h3 className="font-en text-lg font-bold text-ink tracking-tight break-words">
               {displayWord}
             </h3>
             {phraseResult ? (
@@ -129,13 +129,13 @@ export function WordLookupPopover({
               </span>
             ) : (
               result?.partOfSpeech && (
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-inset border border-hairline text-accent">{result.partOfSpeech}</span>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-surface-inset/70 border border-border-hairline text-accent">{result.partOfSpeech}</span>
               )
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink-subtle">
-            {displayIpa && <span className="font-mono text-ink-muted">{displayIpa}</span>}
+            {displayIpa && <span className="font-mono text-ink-subtle">{displayIpa}</span>}
             {!phraseResult && (
               <a
                 href={cambridgeUrl}
@@ -157,10 +157,10 @@ export function WordLookupPopover({
               onClick={onToggleSave}
               aria-label={isSaved ? 'Bỏ lưu từ' : 'Lưu từ vào danh sách ôn tập'}
               title={isSaved ? 'Đã lưu từ' : 'Lưu từ'}
-              className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shadow-xs ${
+              className={`w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                 isSaved
-                  ? 'bg-pastel-lavender border-accent text-pastel-lavender-fg'
-                  : 'bg-surface-inset border-hairline text-ink-subtle hover:text-ink hover:border-hairline'
+                  ? 'bg-pastel-lavender border-accent/60 text-pastel-lavender-fg'
+                  : 'bg-surface-inset/70 border-border-hairline text-ink-subtle hover:text-ink hover:bg-surface'
               }`}
             >
               <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
@@ -170,7 +170,7 @@ export function WordLookupPopover({
             type="button"
             onClick={onClose}
             aria-label="Đóng khung tra từ"
-            className="w-9 h-9 rounded-xl bg-surface-inset hover:bg-surface border border-hairline text-ink-subtle hover:text-ink flex items-center justify-center transition-colors cursor-pointer shadow-xs"
+            className="w-9 h-9 rounded-xl bg-surface-inset/70 hover:bg-surface border border-border-hairline text-ink-subtle hover:text-ink flex items-center justify-center cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             <X className="w-4 h-4" />
           </button>
@@ -184,12 +184,12 @@ export function WordLookupPopover({
           onClick={onPlayUs}
           disabled={audioStatus === 'loading'}
           aria-label={`Nghe phát âm của ${displayWord}`}
-          className={`min-h-[38px] px-4 py-1.5 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:cursor-wait shadow-xs ${
+          className={`min-h-[38px] px-4 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:cursor-wait es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
             audioStatus === 'playing'
               ? 'bg-cta text-cta-fg border-transparent'
               : audioStatus === 'loading'
-                ? 'bg-surface-inset border-accent/60 text-ink'
-                : 'bg-surface-inset border-hairline text-ink hover:border-accent/60'
+                ? 'bg-surface-inset/70 border-accent/60 text-ink'
+                : 'bg-surface-inset/70 border-border-hairline text-ink hover:bg-surface hover:border-accent/60'
           }`}
         >
           {audioStatus === 'loading' ? (
@@ -207,7 +207,7 @@ export function WordLookupPopover({
 
       {/* Body: Loading / Error / Phrase Result / Dictionary Result */}
       {isLoading ? (
-        <div className="rounded-2xl bg-surface-inset border border-hairline p-4 flex items-center gap-3 text-xs text-ink-muted">
+        <div className="rounded-xl bg-surface-inset/70 border border-border-hairline p-4 flex items-center gap-3 text-xs text-ink-muted">
           <Loader2 className="w-4 h-4 animate-spin text-accent shrink-0" />
           <span>{phraseResult ? 'Đang phân tích cụm từ theo ngữ cảnh...' : 'Đang phân tích nghĩa theo ngữ cảnh câu...'}</span>
         </div>
@@ -227,7 +227,7 @@ export function WordLookupPopover({
             <button
               type="button"
               onClick={onRetry}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-cta text-cta-fg hover:bg-cta-hover text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-cta text-cta-fg hover:bg-cta-hover text-xs font-semibold flex items-center gap-1.5 cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Thử lại</span>
@@ -236,7 +236,7 @@ export function WordLookupPopover({
             <button
               type="button"
               onClick={onOpenApiKeyModal}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-surface border border-hairline text-xs font-semibold text-ink flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-surface border border-border-hairline text-xs font-semibold text-ink flex items-center gap-1.5 cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <KeyRound className="w-3.5 h-3.5 text-accent" />
               <span>Cài đặt API Key</span>
@@ -246,7 +246,7 @@ export function WordLookupPopover({
       ) : phraseResult ? (
         <div className="space-y-3">
           {/* Phrase Contextual Meaning */}
-          <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-1">
+          <div className="rounded-xl bg-surface-inset/70 border border-border-hairline p-4 space-y-1">
             <p className="text-[11px] font-semibold text-ink-muted">Nghĩa tiếng Việt</p>
             <p className="text-sm font-bold text-ink leading-relaxed">
               {phraseResult.meaningVi}
@@ -255,7 +255,7 @@ export function WordLookupPopover({
 
           {/* Explanation / Nuance */}
           {phraseResult.explanationVi && (
-            <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-1">
+            <div className="rounded-xl bg-surface-inset/70 border border-border-hairline p-4 space-y-1">
               <p className="text-[11px] font-semibold text-ink-muted">Giải thích cách dùng & sắc thái</p>
               <p className="text-xs text-ink-muted leading-relaxed">
                 {phraseResult.explanationVi}
@@ -265,7 +265,7 @@ export function WordLookupPopover({
 
           {/* Example Sentence */}
           {phraseResult.exampleEn && (
-            <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-1">
+            <div className="rounded-xl bg-surface-inset/70 border border-border-hairline p-4 space-y-1">
               <p className="text-[11px] font-semibold text-ink-muted">Ví dụ</p>
               <p className="text-xs text-ink font-semibold leading-relaxed">{phraseResult.exampleEn}</p>
               {phraseResult.exampleVi && (
@@ -277,7 +277,7 @@ export function WordLookupPopover({
       ) : result ? (
         <div className="space-y-3">
           {/* Contextual Vietnamese Meaning */}
-          <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-1">
+          <div className="rounded-xl bg-surface-inset/70 border border-border-hairline p-4 space-y-1">
             <p className="text-[11px] font-semibold text-ink-muted">Nghĩa theo ngữ cảnh câu</p>
             <p className="text-sm font-bold text-ink leading-relaxed">
               {result.contextualMeaning}
@@ -286,7 +286,7 @@ export function WordLookupPopover({
 
           {/* Medical Etymology Breakdown */}
           {result.isMedicalTerm && result.medicalBreakdown && (
-            <div className="rounded-2xl bg-surface-inset border border-correct/30 p-4 space-y-3">
+            <div className="rounded-xl bg-surface-inset/70 border border-correct/30 p-4 space-y-3">
               <div className="flex items-center gap-2 text-xs font-bold text-correct">
                 <Stethoscope className="w-4 h-4 shrink-0" />
                 <span>Bóc tách thuật ngữ Y khoa</span>
@@ -329,7 +329,7 @@ export function WordLookupPopover({
 
           {/* Short Example Sentence */}
           {result.example && (
-            <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-1">
+            <div className="rounded-xl bg-surface-inset/70 border border-border-hairline p-4 space-y-1">
               <p className="text-[11px] font-semibold text-ink-muted">Ví dụ</p>
               <p className="text-xs text-ink-muted leading-relaxed">{result.example}</p>
             </div>
@@ -350,7 +350,7 @@ export function WordLookupPopover({
         onClick={onClose}
       >
         <div
-          className="w-full bg-surface border-t border-hairline rounded-t-3xl px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-h-[82dvh] overflow-y-auto studio-scroll shadow-2xl"
+          className="w-full border border-border-hairline bg-surface rounded-t-2xl px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-h-[82dvh] overflow-y-auto studio-scroll shadow-[var(--es-shadow-float)]"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="w-10 h-1 rounded-full bg-ink-subtle/30 mx-auto mb-4" aria-hidden="true" />
@@ -371,7 +371,7 @@ export function WordLookupPopover({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="fixed bg-surface border border-hairline rounded-3xl p-5 overflow-y-auto studio-scroll shadow-2xl"
+        className="fixed border border-border-hairline bg-surface rounded-2xl shadow-[var(--es-shadow-float)] p-5 overflow-y-auto studio-scroll"
         style={
           desktopPosition
             ? {

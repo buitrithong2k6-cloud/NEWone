@@ -16,17 +16,17 @@ const STEPS = [
     badgeColor: 'bg-blue-500/15 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300',
     illustration: (
       <div className="grid grid-cols-3 gap-3 my-4">
-        <div className="p-3 rounded-2xl bg-surface-inset border border-hairline flex flex-col items-center text-center">
+        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
           <Headphones className="w-6 h-6 text-blue-500 mb-1.5" />
           <span className="text-xs font-bold text-ink">Shadowing</span>
           <span className="text-[10px] text-ink-muted mt-0.5">Nghe nhại US</span>
         </div>
-        <div className="p-3 rounded-2xl bg-surface-inset border border-hairline flex flex-col items-center text-center">
+        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
           <BookOpen className="w-6 h-6 text-emerald-500 mb-1.5" />
           <span className="text-xs font-bold text-ink">Từ vựng SRS</span>
           <span className="text-[10px] text-ink-muted mt-0.5">Kho từ & flashcard</span>
         </div>
-        <div className="p-3 rounded-2xl bg-surface-inset border border-hairline flex flex-col items-center text-center">
+        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
           <PenLine className="w-6 h-6 text-purple-500 mb-1.5" />
           <span className="text-xs font-bold text-ink">Writing Lab</span>
           <span className="text-[10px] text-ink-muted mt-0.5">Dịch 3 đoạn</span>
@@ -41,11 +41,11 @@ const STEPS = [
     icon: Sparkles,
     badgeColor: 'bg-amber-500/15 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
     illustration: (
-      <div className="p-4 rounded-2xl bg-surface-inset border border-hairline my-4 text-xs space-y-2">
+      <div className="p-4 rounded-xl bg-surface-inset/70 border border-border-hairline my-4 text-xs space-y-2">
         <div className="text-ink font-medium leading-relaxed">
           "The patient presented with acute <span className="bg-amber-200/80 dark:bg-amber-900/60 px-1.5 py-0.5 rounded font-bold underline decoration-amber-500 text-ink">respiratory distress</span> requiring immediate intervention."
         </div>
-        <div className="text-[11px] text-ink-muted flex items-center gap-1.5 pt-1 border-t border-hairline/60">
+        <div className="text-[11px] text-ink-muted flex items-center gap-1.5 pt-1 border-t border-border-hairline">
           <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
           <span>Thanh tra từ xuất hiện tức thì khi bạn tô đen văn bản</span>
         </div>
@@ -60,13 +60,13 @@ const STEPS = [
     badgeColor: 'bg-purple-500/15 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300',
     illustration: (
       <div className="grid grid-cols-2 gap-3 my-4">
-        <div className="p-3 rounded-2xl bg-surface-inset border border-hairline">
+        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline">
           <div className="text-xs font-bold text-ink mb-1 flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Chấm phát âm
           </div>
           <p className="text-[11px] text-ink-muted">Phân tích nhịp điệu, trọng âm & độ chính xác âm vị.</p>
         </div>
-        <div className="p-3 rounded-2xl bg-surface-inset border border-hairline">
+        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline">
           <div className="text-xs font-bold text-ink mb-1 flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-purple-500"></span> AI Tutor
           </div>
@@ -82,7 +82,7 @@ const STEPS = [
     icon: Cloud,
     badgeColor: 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
     illustration: (
-      <div className="p-4 rounded-2xl bg-surface-inset border border-hairline my-4 flex items-center justify-between gap-3">
+      <div className="p-4 rounded-xl bg-surface-inset/70 border border-border-hairline my-4 flex items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="text-xs font-bold text-ink flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Guest-First & Đồng bộ PIN
@@ -137,11 +137,11 @@ export function OnboardingGuideModal({ isOpen, onClose }: OnboardingGuideModalPr
       className="fixed inset-0 z-[999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 select-none animate-in fade-in duration-200"
     >
       <div
-        className="w-full max-w-lg rounded-3xl bg-surface border border-hairline shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]"
+        className="w-full max-w-lg mx-3 sm:mx-auto rounded-2xl bg-surface border border-border-hairline shadow-[var(--es-shadow-float)] flex flex-col max-h-[85dvh] overflow-y-auto studio-scroll pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header with Skip button always clickable */}
-        <div className="px-6 pt-5 pb-3 flex items-center justify-between border-b border-hairline bg-surface">
+        <div className="px-6 pt-5 pb-3 flex items-center justify-between border-b border-border-hairline bg-surface">
           <div className="flex items-center gap-2">
             <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${step.badgeColor}`}>
               {step.subtitle}
@@ -150,15 +150,15 @@ export function OnboardingGuideModal({ isOpen, onClose }: OnboardingGuideModalPr
           <button
             type="button"
             onClick={handleFinish}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface-inset transition-colors cursor-pointer"
+            className="es-pressable min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface-inset/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             Bỏ qua
           </button>
         </div>
 
         {/* Content body */}
-        <div className="p-6 overflow-y-auto space-y-3 flex-1">
-          <div className="w-12 h-12 rounded-2xl bg-surface-inset border border-hairline flex items-center justify-center text-accent mb-2">
+        <div className="p-6 overflow-y-auto studio-scroll space-y-3 flex-1">
+          <div className="w-12 h-12 rounded-xl bg-surface-inset/70 border border-border-hairline flex items-center justify-center text-accent mb-2">
             <StepIcon className="w-6 h-6" />
           </div>
           <h2 className="text-lg sm:text-xl font-bold text-ink tracking-tight">
@@ -172,20 +172,24 @@ export function OnboardingGuideModal({ isOpen, onClose }: OnboardingGuideModalPr
         </div>
 
         {/* Footer with steps dots & Navigation buttons */}
-        <div className="px-6 py-4 bg-surface-inset border-t border-hairline flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5">
+        <div className="px-6 py-4 bg-surface-inset/70 border-t border-border-hairline flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1">
             {STEPS.map((_, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={() => setCurrentStep(idx)}
                 aria-label={`Chuyển đến bước ${idx + 1}`}
-                className={`h-2 rounded-full transition-all cursor-pointer ${
-                  currentStep === idx
-                    ? 'w-6 bg-accent'
-                    : 'w-2 bg-hairline hover:bg-ink-subtle'
-                }`}
-              />
+                className="es-pressable min-h-[40px] px-1 rounded-lg flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              >
+                <span
+                  className={`h-2 rounded-full transition-all ${
+                    currentStep === idx
+                      ? 'w-6 bg-accent'
+                      : 'w-2 bg-border-hairline hover:bg-ink-subtle'
+                  }`}
+                />
+              </button>
             ))}
           </div>
 
@@ -194,7 +198,7 @@ export function OnboardingGuideModal({ isOpen, onClose }: OnboardingGuideModalPr
               <button
                 type="button"
                 onClick={handlePrev}
-                className="px-3.5 py-2 rounded-xl border border-hairline bg-surface hover:bg-surface-inset text-xs font-semibold text-ink transition-colors flex items-center gap-1 cursor-pointer"
+                className="es-pressable min-h-[40px] px-3.5 py-2 rounded-xl border border-border-hairline bg-surface hover:bg-surface-inset/70 text-xs font-semibold text-ink transition-colors flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Trước</span>
@@ -204,7 +208,7 @@ export function OnboardingGuideModal({ isOpen, onClose }: OnboardingGuideModalPr
             <button
               type="button"
               onClick={handleNext}
-              className="px-5 py-2 rounded-xl bg-cta text-cta-fg text-xs sm:text-sm font-semibold shadow-md hover:opacity-95 transition-all flex items-center gap-1.5 cursor-pointer"
+              className="es-pressable min-h-[40px] px-5 py-2 rounded-xl bg-cta text-cta-fg text-xs sm:text-sm font-semibold shadow-md hover:opacity-95 transition-all flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <span>{currentStep === STEPS.length - 1 ? 'Bắt đầu học ngay' : 'Tiếp theo'}</span>
               {currentStep < STEPS.length - 1 && <ChevronRight className="w-4 h-4" />}

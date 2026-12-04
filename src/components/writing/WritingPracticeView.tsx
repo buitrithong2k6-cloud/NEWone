@@ -105,12 +105,12 @@ export function WritingPracticeView({
             <button
               type="button"
               onClick={onBackToLibrary}
-              className="min-h-[32px] px-3 py-1.5 rounded-xl bg-surface border border-hairline text-ink hover:text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="es-pressable min-h-[32px] px-3 py-1.5 rounded-xl bg-surface border border-border-hairline text-ink hover:text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-[var(--es-shadow-card)]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Kho bài</span>
             </button>
-            <span className="px-2.5 py-1 rounded-xl bg-surface border border-hairline font-mono font-bold text-accent shadow-xs">
+            <span className="px-2.5 py-1 rounded-xl bg-surface border border-border-hairline font-mono font-bold text-accent shadow-[var(--es-shadow-card)]">
               {lesson.level}
             </span>
             <span className="px-2.5 py-1 rounded-xl bg-pastel-peach text-pastel-peach-fg font-mono font-bold shadow-xs">
@@ -134,12 +134,12 @@ export function WritingPracticeView({
             return (
               <div
                 key={label}
-                className={`px-3 py-2 rounded-2xl border text-center font-mono text-xs font-bold shadow-xs ${
+                className={`px-3 py-2 rounded-2xl border text-center font-mono text-xs font-bold shadow-[var(--es-shadow-card)] ${
                   isCurrent
                     ? 'bg-cta border-transparent text-cta-fg'
                     : isDone
                       ? 'bg-pastel-mint border-correct/30 text-pastel-mint-fg'
-                      : 'bg-surface border-hairline text-ink-subtle'
+                      : 'bg-surface border-border-hairline text-ink-subtle'
                 }`}
               >
                 {label}
@@ -153,7 +153,7 @@ export function WritingPracticeView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Column: Source Vietnamese + Collapsible Hints */}
         <div className="lg:col-span-5 space-y-3.5">
-          <section data-no-lookup="true" className="rounded-3xl bg-surface border border-hairline p-5 space-y-3 shadow-sm select-none">
+          <section data-no-lookup="true" className="rounded-3xl bg-surface border border-border-hairline p-5 space-y-3 shadow-[var(--es-shadow-card)] select-none">
             <div className="flex items-center justify-between">
               <span className="px-2.5 py-1 rounded-full bg-pastel-peach text-pastel-peach-fg font-mono text-xs font-bold uppercase tracking-wider shadow-xs">
                 Đoạn {segIdx + 1} / 3 · Tiếng Việt
@@ -165,7 +165,7 @@ export function WritingPracticeView({
           </section>
 
           {/* Collapsible Vocabulary Hints */}
-          <section className="rounded-2xl bg-surface border border-hairline overflow-hidden shadow-xs">
+          <section className="rounded-2xl bg-surface border border-border-hairline overflow-hidden shadow-[var(--es-shadow-card)]">
             <div className="px-4 py-3 flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -186,7 +186,7 @@ export function WritingPracticeView({
                 <button
                   type="button"
                   onClick={() => setShowAllHints((prev) => !prev)}
-                  className="px-2.5 py-1 rounded-xl bg-surface-inset border border-hairline text-[11px] font-semibold text-accent hover:underline whitespace-nowrap cursor-pointer shadow-xs"
+                  className="es-pressable px-2.5 py-1 rounded-xl bg-surface-inset/70 border border-border-hairline text-[11px] font-semibold text-accent hover:underline whitespace-nowrap cursor-pointer shadow-xs"
                 >
                   {showAllHints ? 'Chỉ đoạn này' : 'Cả 15 từ'}
                 </button>
@@ -194,13 +194,13 @@ export function WritingPracticeView({
             </div>
 
             {isHintsOpen && (
-              <div className="px-4 pb-4 pt-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5 border-t border-hairline">
+              <div className="px-4 pb-4 pt-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5 border-t border-border-hairline">
                 {visibleHints.map((hint) => {
                   const isSaved = Boolean(savedHintIds[hint.id]);
                   return (
                     <div
                       key={hint.id}
-                      className="rounded-xl bg-surface-inset border border-hairline px-3 py-2.5 flex items-center justify-between gap-2 shadow-xs"
+                      className="rounded-xl bg-surface-inset/70 border border-border-hairline px-3 py-2.5 flex items-center justify-between gap-2 shadow-xs"
                     >
                       <div className="min-w-0">
                         <p data-no-lookup="true" className="text-[11px] text-ink-subtle font-medium truncate select-none">
@@ -214,7 +214,7 @@ export function WritingPracticeView({
                           type="button"
                           onClick={() => onPlayHintAudio(hint.en)}
                           aria-label={`Nghe phát âm Mỹ ${hint.en}`}
-                          className="w-7 h-7 rounded-xl bg-surface hover:bg-surface-inset border border-hairline text-accent flex items-center justify-center cursor-pointer shadow-xs"
+                          className="es-pressable w-7 h-7 rounded-xl bg-surface hover:bg-surface-inset border border-border-hairline text-accent flex items-center justify-center cursor-pointer shadow-xs"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
@@ -222,10 +222,10 @@ export function WritingPracticeView({
                           type="button"
                           onClick={() => void handleSaveHint(hint)}
                           aria-label={`Lưu ${hint.en} vào kho từ vựng`}
-                          className={`w-7 h-7 rounded-xl border flex items-center justify-center cursor-pointer shadow-xs ${
+                          className={`es-pressable w-7 h-7 rounded-xl border flex items-center justify-center cursor-pointer shadow-xs ${
                             isSaved
                               ? 'bg-pastel-mint border-correct/30 text-pastel-mint-fg'
-                              : 'bg-surface border-hairline text-ink-muted hover:text-ink'
+                              : 'bg-surface border-border-hairline text-ink-muted hover:text-ink'
                           }`}
                         >
                           {isSaved ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
@@ -241,7 +241,7 @@ export function WritingPracticeView({
 
         {/* Right Column: English Editor & Instant AI Feedback */}
         <div className="lg:col-span-7 space-y-4">
-          <section className="rounded-3xl bg-surface border border-hairline p-5 space-y-3.5 shadow-sm">
+          <section className="rounded-3xl bg-surface border border-border-hairline p-5 space-y-3.5 shadow-[var(--es-shadow-card)]">
             <div className="flex items-center justify-between gap-2 text-xs">
               <label htmlFor="writing-draft-textarea" className="font-bold text-ink">
                 Bản dịch tiếng Anh của bạn
@@ -256,7 +256,7 @@ export function WritingPracticeView({
               onChange={(e) => onUpdateDraft(segIdx, e.target.value)}
               disabled={isEvaluating}
               placeholder="Gõ bản dịch tiếng Anh cho đoạn văn bên cạnh..."
-              className="w-full rounded-2xl bg-surface-inset border border-hairline focus:border-accent focus:outline-none p-4 text-[15px] leading-relaxed text-ink placeholder:text-ink-subtle resize-y shadow-xs"
+              className="w-full rounded-2xl bg-surface-inset/70 border border-border-hairline focus:border-accent focus:outline-none p-4 text-[15px] leading-relaxed text-ink placeholder:text-ink-subtle resize-y shadow-xs"
             />
 
             <div className="flex items-center justify-between gap-2.5">
@@ -264,7 +264,7 @@ export function WritingPracticeView({
                 type="button"
                 disabled={!segment.userDraft || isEvaluating}
                 onClick={() => onUpdateDraft(segIdx, '')}
-                className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-surface-inset border border-hairline text-xs font-semibold text-ink-muted hover:text-ink disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                className="es-pressable min-h-[40px] px-3.5 py-2 rounded-2xl bg-surface-inset/70 border border-border-hairline text-xs font-semibold text-ink-muted hover:text-ink disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Eraser className="w-3.5 h-3.5" />
                 <span>Xóa nháp</span>
@@ -274,7 +274,7 @@ export function WritingPracticeView({
                 type="button"
                 disabled={!segment.userDraft.trim() || isEvaluating}
                 onClick={() => void onEvaluateSegment()}
-                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover disabled:opacity-50 text-cta-fg text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer shadow-sm"
+                className="es-pressable min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover disabled:opacity-50 text-cta-fg text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer shadow-[var(--es-shadow-card)]"
               >
                 {isEvaluating ? (
                   <>
@@ -295,20 +295,20 @@ export function WritingPracticeView({
           {evaluation && (
             <section
               ref={feedbackRef}
-              className="rounded-3xl bg-surface border border-hairline p-5 space-y-4 shadow-sm"
+              className="rounded-3xl bg-surface border border-border-hairline p-5 space-y-4 shadow-[var(--es-shadow-card)]"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="px-3 py-1 rounded-xl bg-pastel-mint border border-correct/30 text-pastel-mint-fg font-mono text-xs font-bold shadow-xs">
                   {evaluation.score}% Điểm AI · {evaluation.verdict}
                 </span>
-                <span className="px-3 py-1 rounded-xl bg-surface-inset border border-hairline text-ink-muted font-mono text-xs font-semibold shadow-xs">
+                <span className="px-3 py-1 rounded-xl bg-surface-inset/70 border border-border-hairline text-ink-muted font-mono text-xs font-semibold shadow-xs">
                   Đã lưu {segment.mistakeLog.length} lỗi vào Tổng kết
                 </span>
               </div>
 
               {/* Tense Analysis Box */}
               {evaluation.tenseAnalysis && (
-                <div data-no-lookup="true" className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-1.5 shadow-xs select-none">
+                <div data-no-lookup="true" className="rounded-2xl bg-surface-inset/70 border border-border-hairline p-4 space-y-1.5 shadow-xs select-none">
                   <div className="text-[11px] font-bold text-accent uppercase tracking-wider">
                     Phân tích thì &amp; mạch văn
                   </div>
@@ -319,7 +319,7 @@ export function WritingPracticeView({
               )}
 
               {/* Inline Diff & Mistakes */}
-              <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-3 shadow-xs">
+              <div className="rounded-2xl bg-surface-inset/70 border border-border-hairline p-4 space-y-3 shadow-xs">
                 <p data-no-lookup="true" className="text-[11px] font-bold text-ink-muted uppercase tracking-wider select-none">
                   Đối chiếu sửa lỗi trực tiếp
                 </p>
@@ -350,7 +350,7 @@ export function WritingPracticeView({
                 </p>
 
                 {evaluation.mistakes.length > 0 && (
-                  <div className="space-y-2.5 pt-2.5 border-t border-hairline">
+                  <div className="space-y-2.5 pt-2.5 border-t border-border-hairline">
                     <p className="text-[11px] font-bold text-ink-muted uppercase tracking-wider">Chi tiết lỗi &amp; sửa chữa</p>
                     <div className="space-y-2.5">
                       {evaluation.mistakes.map((m) => {
@@ -358,13 +358,13 @@ export function WritingPracticeView({
                         return (
                           <div
                             key={m.id}
-                            className="bg-surface border border-hairline rounded-2xl p-3.5 space-y-2 text-xs shadow-xs"
+                            className="bg-surface border border-border-hairline rounded-2xl p-3.5 space-y-2 text-xs shadow-xs"
                           >
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-mono text-pastel-rose-fg line-through font-semibold select-text">{m.wrong}</span>
                               <span className="text-ink-subtle select-none">→</span>
                               <span className="font-mono text-pastel-mint-fg font-bold select-text">{m.fix}</span>
-                              <span data-no-lookup="true" className="ml-auto px-2.5 py-0.5 rounded-lg bg-surface-inset border border-hairline text-ink-muted text-[10px] font-mono font-bold select-none">
+                              <span data-no-lookup="true" className="ml-auto px-2.5 py-0.5 rounded-lg bg-surface-inset border border-border-hairline text-ink-muted text-[10px] font-mono font-bold select-none">
                                 {m.categoryLabel || m.category}
                               </span>
                             </div>
@@ -386,7 +386,7 @@ export function WritingPracticeView({
                                 {m.pattern && (
                                   <div className="text-ink">
                                     <span className="font-mono text-correct font-bold mr-1.5">Mẫu câu:</span>
-                                    <span className="font-mono bg-surface-inset border border-hairline px-1.5 py-0.5 rounded text-[11px] select-text">{m.pattern}</span>
+                                    <span className="font-mono bg-surface-inset border border-border-hairline px-1.5 py-0.5 rounded text-[11px] select-text">{m.pattern}</span>
                                   </div>
                                 )}
                               </div>
@@ -402,7 +402,7 @@ export function WritingPracticeView({
               </div>
 
               {/* Natural Model Box */}
-              <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-2.5 shadow-xs">
+              <div className="rounded-2xl bg-surface-inset/70 border border-border-hairline p-4 space-y-2.5 shadow-xs">
                 <div data-no-lookup="true" className="flex items-center justify-between gap-2 select-none">
                   <span className="text-[11px] font-bold text-accent uppercase tracking-wider">
                     Bản tự nhiên chuẩn
@@ -410,7 +410,7 @@ export function WritingPracticeView({
                   <button
                     type="button"
                     onClick={() => onPlaySegmentModel(evaluation.naturalVersion, 1)}
-                    className="min-h-[32px] px-3 py-1 rounded-xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="es-pressable min-h-[32px] px-3 py-1 rounded-xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
                     <Volume2 className="w-3.5 h-3.5 text-accent" />
                     <span>Nghe mẫu (US)</span>
@@ -426,7 +426,7 @@ export function WritingPracticeView({
                 <button
                   type="button"
                   onClick={() => void onRetrySegment()}
-                  className="min-h-[44px] px-4 py-2 rounded-2xl bg-surface-inset hover:bg-surface border border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="es-pressable min-h-[44px] px-4 py-2 rounded-2xl bg-surface-inset/70 hover:bg-surface border border-border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Thử lại đoạn này</span>
@@ -437,7 +437,7 @@ export function WritingPracticeView({
                     type="button"
                     onClick={() => setIsTutorOpen(true)}
                     title="Hỏi AI Tutor về đoạn này"
-                    className="w-11 h-[44px] rounded-2xl bg-pastel-lavender hover:bg-pastel-lavender/80 border border-accent/40 text-accent inline-flex items-center justify-center relative cursor-pointer shadow-xs transition-colors"
+                    className="es-pressable w-11 h-[44px] rounded-2xl bg-pastel-lavender hover:bg-pastel-lavender/80 border border-accent/40 text-accent inline-flex items-center justify-center relative cursor-pointer shadow-xs transition-colors"
                   >
                     <Bot className="w-4 h-4" />
                     {(segment.tutorMessages?.length ?? 0) > 0 && (
@@ -448,7 +448,7 @@ export function WritingPracticeView({
                   <button
                     type="button"
                     onClick={() => void onGoToNextSegment()}
-                    className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer shadow-sm"
+                    className="es-pressable min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer shadow-[var(--es-shadow-card)]"
                   >
                     <span>{segIdx < 2 ? `Sang đoạn ${segIdx + 2} →` : 'Hoàn thành & Tổng kết'}</span>
                     {segIdx >= 2 && <ArrowRight className="w-4 h-4" />}

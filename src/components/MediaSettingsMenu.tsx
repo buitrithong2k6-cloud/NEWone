@@ -29,8 +29,8 @@ const ESTIMATED_HEIGHT = 216;
 const MARGIN = 12;
 const GAP = 8;
 const INACTIVE_TOGGLE =
-  'bg-surface-inset text-ink-muted border border-hairline hover:text-ink hover:bg-surface';
-const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+  'bg-surface-inset/70 text-ink-muted border border-border-hairline hover:text-ink hover:bg-surface';
+const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40';
 
 export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
   const {
@@ -104,7 +104,7 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
       data-no-lookup="true"
       aria-label="Cài đặt luyện đọc"
       style={menuStyle}
-      className="fixed z-[999] w-[280px] max-w-[calc(100vw-24px)] bg-surface border border-hairline rounded-2xl p-3 shadow-2xl space-y-2.5 select-none"
+      className="fixed z-[999] w-[280px] max-w-[calc(100vw-24px)] max-h-[85dvh] overflow-y-auto studio-scroll bg-surface border border-border-hairline rounded-2xl p-3 shadow-[var(--es-shadow-float)] space-y-2.5 select-none"
     >
       <div className="flex items-center gap-1.5">
         {toggleItems.map(({ label, active, onClick, icon: Icon, activeCls, flex }) => (
@@ -113,7 +113,7 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
             type="button"
             aria-pressed={active}
             onClick={onClick}
-            className={`${flex} min-h-[40px] px-2 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${FOCUS_RING} ${active ? activeCls : INACTIVE_TOGGLE}`}
+            className={`es-pressable ${flex} min-h-[40px] px-2 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${FOCUS_RING} ${active ? activeCls : INACTIVE_TOGGLE}`}
           >
             <Icon className="w-3.5 h-3.5 shrink-0" />
             <span>{label}</span>
@@ -121,16 +121,16 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-1 bg-surface-inset border border-hairline rounded-xl p-1" role="group" aria-label="Chế độ phát câu">
+      <div className="grid grid-cols-2 gap-1 bg-surface-inset/70 border border-border-hairline rounded-xl p-1" role="group" aria-label="Chế độ phát câu">
         {MODE_OPTIONS.map(({ value, label }) => (
           <button
             key={value}
             type="button"
             aria-pressed={playbackMode === value}
             onClick={() => onChangePlaybackMode(value)}
-            className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`es-pressable min-h-[40px] px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer ${FOCUS_RING} ${
               playbackMode === value
-                ? 'bg-surface text-ink border border-hairline shadow-xs'
+                ? 'bg-surface text-ink border border-border-hairline shadow-[var(--es-shadow-card)]'
                 : 'text-ink-muted hover:text-ink'
             }`}
           >
@@ -139,7 +139,7 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
         ))}
       </div>
 
-      <div className="grid grid-cols-5 gap-1 bg-surface-inset border border-hairline rounded-xl p-1" role="group" aria-label="Tốc độ phát">
+      <div className="grid grid-cols-5 gap-1 bg-surface-inset/70 border border-border-hairline rounded-xl p-1" role="group" aria-label="Tốc độ phát">
         {SPEED_OPTIONS.map((speed) => {
           const isSelected = playbackSpeed === speed;
           return (
@@ -148,9 +148,9 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
               type="button"
               aria-pressed={isSelected}
               onClick={() => onChangeSpeed(speed)}
-              className={`min-h-[34px] px-1 py-1 rounded-lg font-mono text-xs font-medium tabular-nums transition-colors whitespace-nowrap cursor-pointer ${FOCUS_RING} ${
+              className={`es-pressable min-h-[40px] px-1 py-1 rounded-lg font-mono text-xs font-medium tabular-nums whitespace-nowrap cursor-pointer ${FOCUS_RING} ${
                 isSelected
-                  ? 'bg-cta text-cta-fg shadow-xs'
+                  ? 'bg-cta text-cta-fg shadow-[var(--es-shadow-card)]'
                   : 'text-ink-muted hover:text-ink hover:bg-surface/70'
               }`}
             >
@@ -171,10 +171,10 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
         aria-label="Tùy chọn luyện đọc"
         aria-expanded={isOpen}
         aria-haspopup="dialog"
-        className={`relative ${isMobile ? 'w-10 h-10 rounded-xl' : 'w-9 h-9 rounded-lg'} flex items-center justify-center shrink-0 transition-colors cursor-pointer ${FOCUS_RING} ${
+        className={`es-pressable relative min-h-[40px] min-w-[40px] ${isMobile ? 'w-10 h-10 rounded-xl' : 'w-10 h-10 rounded-xl'} border flex items-center justify-center shrink-0 cursor-pointer ${FOCUS_RING} ${
           isOpen
-            ? 'bg-surface-inset text-ink border border-hairline shadow-xs'
-            : 'text-ink-subtle hover:text-ink hover:bg-surface-inset'
+            ? 'bg-surface-inset/70 text-ink border-accent/50 shadow-[var(--es-shadow-card)]'
+            : 'bg-surface text-ink-subtle border-border-hairline hover:text-ink hover:bg-surface-inset/70 shadow-[var(--es-shadow-card)]'
         }`}
       >
         <Menu className="w-4 h-4" />

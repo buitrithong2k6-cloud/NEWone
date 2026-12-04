@@ -51,15 +51,15 @@ export function WritingWorkspace({
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden select-none">
       {/* Secondary Sub-tab Bar */}
-      <div className="shrink-0 bg-canvas border-b border-hairline px-3 sm:px-5 py-2">
+      <div className="shrink-0 bg-canvas border-b border-border-hairline px-3 sm:px-5 py-2">
         <div className="max-w-[1120px] mx-auto flex items-center gap-2">
           <button
             type="button"
             onClick={() => handleSwitchSubTab('practice')}
-            className={`min-h-[38px] px-4 py-2 rounded-2xl text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-xs ${
+            className={`es-pressable min-h-[38px] px-4 py-2 rounded-2xl text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-[var(--es-shadow-card)] ${
               subTab === 'practice'
-                ? 'bg-cta text-cta-fg'
-                : 'bg-surface text-ink-muted border border-hairline hover:text-ink'
+                ? 'bg-cta text-cta-fg border border-transparent'
+                : 'bg-surface text-ink-muted border border-border-hairline hover:text-ink'
             }`}
           >
             <PenLine className="w-3.5 h-3.5" />
@@ -69,10 +69,10 @@ export function WritingWorkspace({
           <button
             type="button"
             onClick={() => handleSwitchSubTab('library')}
-            className={`min-h-[38px] px-4 py-2 rounded-2xl text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-xs ${
+            className={`es-pressable min-h-[38px] px-4 py-2 rounded-2xl text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-[var(--es-shadow-card)] ${
               subTab === 'library'
-                ? 'bg-cta text-cta-fg'
-                : 'bg-surface text-ink-muted border border-hairline hover:text-ink'
+                ? 'bg-cta text-cta-fg border border-transparent'
+                : 'bg-surface text-ink-muted border border-border-hairline hover:text-ink'
             }`}
           >
             <FolderPlus className="w-3.5 h-3.5" />
@@ -94,7 +94,7 @@ export function WritingWorkspace({
           />
         ) : !activeLesson ? (
           <div className="max-w-md mx-auto px-4 py-16 text-center space-y-4">
-            <div className="w-14 h-14 rounded-3xl bg-surface border border-hairline flex items-center justify-center mx-auto text-accent shadow-sm">
+            <div className="w-14 h-14 rounded-3xl bg-surface border border-border-hairline flex items-center justify-center mx-auto text-accent shadow-[var(--es-shadow-card)]">
               <Sparkles className="w-6 h-6" />
             </div>
             <div className="space-y-1">
@@ -106,7 +106,7 @@ export function WritingWorkspace({
             <button
               type="button"
               onClick={() => handleSwitchSubTab('library')}
-              className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-xs font-bold inline-flex items-center gap-2 cursor-pointer shadow-sm"
+              className="es-pressable min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-xs font-bold inline-flex items-center gap-2 cursor-pointer shadow-[var(--es-shadow-card)]"
             >
               <Sparkles className="w-4 h-4" />
               <span>Tạo bài viết mới</span>

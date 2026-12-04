@@ -129,7 +129,7 @@ export function SpeakingStudio({
   return (
     <section
       aria-label="Phòng luyện phát âm Speaking Studio"
-      className="bg-surface border border-hairline rounded-3xl p-4 sm:p-6 shadow-sm space-y-4"
+      className="bg-surface border border-border-hairline rounded-3xl p-4 sm:p-6 shadow-[var(--es-shadow-card)] space-y-4"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -146,7 +146,7 @@ export function SpeakingStudio({
           <button
             type="button"
             onClick={handleOpenCoach}
-            className="min-h-[34px] px-3 py-1 rounded-2xl bg-pastel-lavender border border-accent/40 text-xs font-semibold text-pastel-lavender-fg hover:bg-pastel-lavender/80 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+            className="es-pressable min-h-[40px] min-w-[40px] px-3 py-1.5 rounded-2xl bg-pastel-lavender border border-accent/40 text-xs font-semibold text-pastel-lavender-fg hover:bg-pastel-lavender/80 flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
             title="Mở AI Coach hướng dẫn phát âm"
           >
             <Bot className="w-3.5 h-3.5 text-accent" />
@@ -159,7 +159,7 @@ export function SpeakingStudio({
                 className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl border font-bold ${
                   record.completed
                     ? 'bg-pastel-mint border-correct/30 text-pastel-mint-fg'
-                    : 'bg-surface-inset border-hairline text-ink'
+                    : 'bg-surface-inset border-border-hairline text-ink'
                 }`}
               >
                 <Award className="w-3.5 h-3.5" />
@@ -183,14 +183,14 @@ export function SpeakingStudio({
 
       {/* ==================== STATE 1: IDLE ==================== */}
       {practice.phase === 'idle' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface-inset border border-hairline p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface-inset border border-border-hairline p-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => void practice.startRecording()}
-              className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-sm"
+              className="es-pressable min-h-[44px] min-w-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
             >
-              <Mic className="w-4 h-4" />
+              <Mic className="w-4 h-4 shrink-0" />
               <span>{hasSavedResult ? 'Thu âm lại' : 'Thu âm'}</span>
             </button>
 
@@ -211,7 +211,7 @@ export function SpeakingStudio({
               <button
                 type="button"
                 onClick={() => void practice.submitEvaluation()}
-                className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                className="es-pressable min-h-[40px] min-w-[40px] px-3.5 py-2 rounded-2xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-semibold text-ink whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
               >
                 Chấm lại bản vừa thu
               </button>
@@ -222,22 +222,22 @@ export function SpeakingStudio({
 
       {/* ==================== STATE 2: RECORDING ==================== */}
       {practice.phase === 'recording' && (
-        <div className="rounded-2xl bg-surface-inset border border-incorrect/40 p-4 space-y-3.5">
+        <div className="rounded-2xl bg-surface-inset border border-[var(--es-accent)]/40 ring-2 ring-[var(--es-accent)]/15 p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span
-                className="w-2.5 h-2.5 rounded-full bg-incorrect animate-pulse shrink-0"
+                className="w-2.5 h-2.5 rounded-full bg-[var(--es-accent)] animate-pulse shrink-0"
                 aria-hidden="true"
               />
               <span className="text-xs font-bold text-pastel-rose-fg">Đang thu âm giọng nói...</span>
-              <span className="font-mono text-sm font-bold text-ink tabular-nums px-2.5 py-1 rounded-xl bg-surface border border-hairline shadow-xs">
+              <span className="font-mono text-sm font-bold text-ink tabular-nums px-2.5 py-1 rounded-xl bg-surface border border-border-hairline shadow-[var(--es-shadow-card)]">
                 {formatCountdown(practice.remainingSeconds)}
               </span>
             </div>
 
             {/* Live reactive waveform bars */}
             <div
-              className="flex items-center gap-1 h-7 px-3 rounded-xl bg-surface border border-hairline shadow-xs"
+              className="flex items-center gap-1 h-7 px-3 rounded-xl bg-surface border border-border-hairline shadow-[var(--es-shadow-card)]"
               aria-hidden="true"
             >
               {WAVE_WEIGHTS.map((weight, idx) => {
@@ -260,16 +260,20 @@ export function SpeakingStudio({
             <button
               type="button"
               onClick={() => void practice.stopAndEvaluate()}
-              className="min-h-[44px] flex-1 sm:flex-none px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-sm font-bold transition-all flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-sm"
+              className="es-pressable relative min-h-[44px] min-w-[44px] flex-1 sm:flex-none px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)] ring-2 ring-[var(--es-accent)]/35"
             >
-              <Sparkles className="w-4 h-4 shrink-0" />
-              <span>Dừng &amp; Chấm ngay</span>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-1 rounded-2xl ring-2 ring-[var(--es-accent)]/45 animate-pulse"
+              />
+              <Sparkles className="w-4 h-4 shrink-0 relative z-10" />
+              <span className="relative z-10">Dừng &amp; Chấm ngay</span>
             </button>
 
             <button
               type="button"
               onClick={() => void practice.stopForReview()}
-              className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-xs"
+              className="es-pressable min-h-[44px] min-w-[40px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-semibold text-ink flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
             >
               <Headphones className="w-3.5 h-3.5 shrink-0" />
               <span>Nghe thử</span>
@@ -278,7 +282,7 @@ export function SpeakingStudio({
             <button
               type="button"
               onClick={practice.cancelRecording}
-              className="min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink-muted hover:text-ink transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-xs"
+              className="es-pressable min-h-[44px] min-w-[40px] px-3.5 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-semibold text-ink-muted hover:text-ink flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
             >
               <X className="w-4 h-4 shrink-0" />
               <span>Hủy</span>
@@ -320,7 +324,7 @@ export function SpeakingStudio({
                 <button
                   type="button"
                   onClick={() => void practice.submitEvaluation()}
-                  className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="es-pressable min-h-[40px] min-w-[40px] px-3.5 py-2 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-xs font-bold flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Thử lại</span>
@@ -328,7 +332,7 @@ export function SpeakingStudio({
                 <button
                   type="button"
                   onClick={onOpenApiKeyModal}
-                  className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="es-pressable min-h-[40px] min-w-[40px] px-3.5 py-2 rounded-2xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-semibold text-ink flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>Cài đặt API Key</span>
@@ -341,7 +345,7 @@ export function SpeakingStudio({
             <button
               type="button"
               onClick={() => void practice.submitEvaluation()}
-              className="min-h-[44px] flex-1 sm:flex-none px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover active:scale-[0.98] text-cta-fg text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-sm"
+              className="es-pressable min-h-[44px] min-w-[44px] flex-1 sm:flex-none px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-sm font-bold flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
             >
               <Sparkles className="w-4 h-4" />
               <span>Chấm điểm AI</span>
@@ -350,7 +354,7 @@ export function SpeakingStudio({
             <button
               type="button"
               onClick={() => void practice.startRecording()}
-              className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-hairline text-xs font-semibold text-ink transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+              className="es-pressable min-h-[44px] min-w-[40px] px-4 py-2.5 rounded-2xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-semibold text-ink flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Thu lại</span>
@@ -359,7 +363,7 @@ export function SpeakingStudio({
             <button
               type="button"
               onClick={practice.discardTake}
-              className="min-h-[44px] px-3 py-2.5 rounded-2xl bg-transparent hover:bg-surface-inset text-xs font-medium text-ink-subtle hover:text-ink transition-colors cursor-pointer"
+              className="es-pressable min-h-[44px] min-w-[40px] px-3 py-2.5 rounded-2xl bg-transparent hover:bg-surface-inset text-xs font-medium text-ink-subtle hover:text-ink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               Bỏ qua
             </button>
@@ -390,14 +394,14 @@ export function SpeakingStudio({
       {showResultSection && record && lastResult && (
         <div className="space-y-4 pt-1">
           {/* Score summary header */}
-          <div className="rounded-2xl bg-surface-inset border border-hairline p-4 space-y-3 shadow-xs">
+          <div className="rounded-2xl bg-surface-inset border border-border-hairline p-4 space-y-3 shadow-[var(--es-shadow-card)]">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-3">
                 {(() => {
                   const colors = getScoreColorClasses(lastResult.accuracyPercent);
                   return (
                     <div
-                      className={`px-3.5 py-1.5 rounded-2xl border font-mono text-lg font-bold tabular-nums shadow-xs ${colors.badgeBg} ${colors.badgeBorder} ${colors.text}`}
+                      className={`px-3.5 py-1.5 rounded-2xl border font-mono text-lg font-bold tabular-nums shadow-[var(--es-shadow-card)] ${colors.badgeBg} ${colors.badgeBorder} ${colors.text}`}
                     >
                       {lastResult.accuracyPercent}%
                     </div>
@@ -424,7 +428,7 @@ export function SpeakingStudio({
 
             {/* Inline mini "Nghe lại giọng mình" player */}
             {practice.recordedTake && practice.phase === 'idle' && (
-              <div className="pt-3 border-t border-hairline space-y-1.5">
+              <div className="pt-3 border-t border-border-hairline space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-[11px] text-ink-subtle">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
                     <Headphones className="w-3.5 h-3.5 text-accent" />
@@ -521,7 +525,7 @@ export function SpeakingStudio({
                           type="button"
                           onClick={() => handleChipClick(chip, chipKey)}
                           title={chip.note ? `${chip.note} — Chạm để nghe US` : 'Chạm để nghe phát âm US'}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-subtle line-through decoration-ink-subtle/70 bg-surface-inset border border-dashed border-hairline hover:bg-surface transition-colors cursor-pointer shadow-xs"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-subtle line-through decoration-ink-subtle/70 bg-surface-inset border border-dashed border-border-hairline hover:bg-surface transition-colors cursor-pointer shadow-[var(--es-shadow-card)]"
                         >
                           <span>{chip.word}</span>
                           {isLoadingThis ? (
@@ -574,7 +578,7 @@ export function SpeakingStudio({
                 </div>
 
                 {selectedChipNote && (
-                  <div className="rounded-2xl bg-surface-inset border border-hairline px-3.5 py-2.5 text-xs text-ink flex items-center justify-between gap-2 shadow-xs">
+                  <div className="rounded-2xl bg-surface-inset border border-border-hairline px-3.5 py-2.5 text-xs text-ink flex items-center justify-between gap-2 shadow-[var(--es-shadow-card)]">
                     <p className="min-w-0">
                       <span className="font-bold text-ink">{selectedChipNote.word}:</span>{' '}
                       {selectedChipNote.note}
@@ -593,7 +597,7 @@ export function SpeakingStudio({
 
               {/* Compact "AI nghe được" transcript line */}
               {lastResult.heardTranscript && (
-                <div className="bg-surface-inset border border-hairline rounded-2xl px-3.5 py-2.5 text-xs text-ink-muted flex items-start gap-2 shadow-xs">
+                <div className="bg-surface-inset border border-border-hairline rounded-2xl px-3.5 py-2.5 text-xs text-ink-muted flex items-start gap-2 shadow-[var(--es-shadow-card)]">
                   <span data-no-lookup="true" className="font-bold text-ink shrink-0 select-none">
                     AI nghe được:
                   </span>
@@ -616,7 +620,7 @@ export function SpeakingStudio({
                     {lastResult.wordIssues.map((issue, issueIdx) => (
                       <div
                         key={issueIdx}
-                        className="bg-surface border border-hairline rounded-2xl p-3.5 space-y-1.5 shadow-xs"
+                        className="bg-surface border border-border-hairline rounded-2xl p-3.5 space-y-1.5 shadow-[var(--es-shadow-card)]"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
@@ -648,7 +652,7 @@ export function SpeakingStudio({
                 </div>
               ) : (
                 /* Fallback Feedback Panel (5 items) */
-                <div data-no-lookup="true" className="rounded-2xl bg-surface border border-hairline overflow-hidden shadow-xs select-none">
+                <div data-no-lookup="true" className="rounded-2xl bg-surface border border-border-hairline overflow-hidden shadow-[var(--es-shadow-card)] select-none">
                   {isMobile ? (
                     <>
                       <button
@@ -666,7 +670,7 @@ export function SpeakingStudio({
                       </button>
 
                       {isFeedbackExpanded && (
-                        <div className="border-t border-hairline divide-y divide-hairline">
+                        <div className="border-t border-border-hairline divide-y divide-border-hairline">
                           {lastResult.feedbackItems.map((item) => {
                             const isPriority = item.key === 'top_priority_fix';
                             return (
@@ -694,13 +698,13 @@ export function SpeakingStudio({
                     </>
                   ) : (
                     <>
-                      <div className="px-4 py-3 border-b border-hairline flex items-center justify-between">
+                      <div className="px-4 py-3 border-b border-border-hairline flex items-center justify-between">
                         <span className="text-xs font-bold text-ink">
                           Bảng nhận xét phát âm (5 mục)
                         </span>
                         <span className="text-[11px] text-ink-subtle font-medium">Chuẩn giọng Mỹ (US)</span>
                       </div>
-                      <div className="divide-y divide-hairline">
+                      <div className="divide-y divide-border-hairline">
                         {lastResult.feedbackItems.map((item) => {
                           const isPriority = item.key === 'top_priority_fix';
                           return (

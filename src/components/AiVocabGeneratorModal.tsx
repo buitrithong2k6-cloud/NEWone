@@ -200,13 +200,13 @@ export function AiVocabGeneratorModal({
       onClick={handleClose}
     >
       <div
-        className="w-full sm:max-w-[760px] max-h-[92dvh] sm:max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-surface border border-hairline shadow-2xl overflow-hidden select-text"
+        className="w-full sm:max-w-[760px] mx-3 sm:mx-auto max-h-[85dvh] overflow-y-auto studio-scroll flex flex-col rounded-t-2xl sm:rounded-2xl bg-surface border border-border-hairline shadow-[var(--es-shadow-float)] select-text"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-hairline bg-surface">
+        <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border-hairline bg-surface">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-2xl bg-pastel-lavender border border-accent/40 flex items-center justify-center text-accent shrink-0 shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-pastel-lavender border border-border-hairline flex items-center justify-center text-pastel-lavender-fg shrink-0 shadow-xs">
               <Sparkles className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -228,7 +228,7 @@ export function AiVocabGeneratorModal({
             type="button"
             onClick={handleClose}
             disabled={isAnalyzing || isSaving}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset transition-colors cursor-pointer disabled:opacity-40 shrink-0 shadow-xs"
+            className="es-pressable min-h-[40px] min-w-[40px] w-10 h-10 rounded-xl flex items-center justify-center text-ink-subtle hover:text-ink hover:bg-surface-inset/70 transition-colors cursor-pointer disabled:opacity-40 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             aria-label="Đóng hộp thoại"
           >
             <X className="w-4 h-4" />
@@ -254,7 +254,7 @@ export function AiVocabGeneratorModal({
                   onChange={(e) => setRawInput(e.target.value)}
                   placeholder="Nhập 1 từ, nhiều từ cách nhau bằng dấu phẩy/xuống dòng, hoặc dán cả đoạn văn bản..."
                   disabled={isAnalyzing}
-                  className="w-full rounded-2xl bg-surface-inset border border-hairline px-4 py-3 text-sm text-ink placeholder:text-ink-subtle leading-relaxed focus:outline-none focus:border-accent resize-y min-h-[140px] disabled:opacity-60 shadow-xs"
+                  className="w-full rounded-xl bg-surface-inset/70 border border-border-hairline px-4 py-3 text-sm text-ink placeholder:text-ink-subtle leading-relaxed focus:outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 resize-y min-h-[140px] disabled:opacity-60 shadow-xs"
                 />
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-subtle font-medium">
                   <span>
@@ -268,7 +268,7 @@ export function AiVocabGeneratorModal({
               </div>
 
               {/* Compact Example Level Selector */}
-              <div className="rounded-2xl bg-surface-inset border border-hairline p-4 shadow-xs">
+              <div className="rounded-xl bg-surface-inset/70 border border-border-hairline p-4 shadow-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                   <div>
                     <p className="text-xs font-bold text-ink">Mức độ câu ví dụ</p>
@@ -279,7 +279,7 @@ export function AiVocabGeneratorModal({
                   <div
                     role="radiogroup"
                     aria-label="Mức độ câu ví dụ"
-                    className="inline-flex p-1 rounded-2xl bg-surface border border-hairline gap-1 self-start sm:self-auto shadow-xs"
+                    className="inline-flex p-1 rounded-xl bg-surface border border-border-hairline gap-1 self-start sm:self-auto shadow-xs"
                   >
                     {EXAMPLE_LEVEL_OPTIONS.map((opt) => {
                       const active = exampleLevel === opt.value;
@@ -292,7 +292,7 @@ export function AiVocabGeneratorModal({
                           disabled={isAnalyzing}
                           onClick={() => setExampleLevel(opt.value)}
                           title={opt.hint}
-                          className={`min-h-[36px] px-3.5 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`es-pressable min-h-[38px] px-3.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                             active
                               ? 'bg-cta text-cta-fg shadow-sm'
                               : 'text-ink-muted hover:text-ink'
@@ -308,9 +308,9 @@ export function AiVocabGeneratorModal({
 
               {/* Error Banner */}
               {errorMessage && (
-                <div className="rounded-2xl bg-pastel-rose border border-incorrect/35 px-4 py-3 text-xs text-pastel-rose-fg space-y-2.5 font-medium shadow-xs">
+                <div className="rounded-xl bg-pastel-rose border border-border-hairline px-4 py-3 text-xs text-pastel-rose-fg space-y-2.5 font-medium shadow-xs">
                   <div className="flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-incorrect" />
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-pastel-rose-fg" />
                     <span className="leading-relaxed">{errorMessage}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pl-6">
@@ -318,7 +318,7 @@ export function AiVocabGeneratorModal({
                       type="button"
                       onClick={() => void runAnalysis()}
                       disabled={isAnalyzing}
-                      className="min-h-[32px] px-3.5 py-1 rounded-xl bg-surface hover:bg-surface-inset border border-hairline text-ink font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                      className="es-pressable min-h-[38px] px-3.5 py-1 rounded-xl bg-surface hover:bg-surface-inset/70 border border-border-hairline text-ink font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>Thử lại</span>
@@ -327,7 +327,7 @@ export function AiVocabGeneratorModal({
                       type="button"
                       onClick={onOpenApiKeyModal}
                       disabled={isAnalyzing}
-                      className="min-h-[32px] px-3.5 py-1 rounded-xl bg-surface hover:bg-surface-inset border border-hairline text-ink font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                      className="es-pressable min-h-[38px] px-3.5 py-1 rounded-xl bg-surface hover:bg-surface-inset/70 border border-border-hairline text-ink font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                     >
                       <KeyRound className="w-3.5 h-3.5 text-accent" />
                       <span>Đổi API Key</span>
@@ -338,19 +338,19 @@ export function AiVocabGeneratorModal({
             </div>
 
             {/* Step 1 Sticky Footer */}
-            <div className="shrink-0 flex items-center justify-end gap-2.5 px-4 sm:px-6 py-4 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-hairline bg-surface select-none">
+            <div className="shrink-0 flex items-center justify-end gap-2.5 px-4 sm:px-6 py-4 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-border-hairline bg-surface select-none">
               <button
                 type="button"
                 onClick={handleClose}
                 disabled={isAnalyzing}
-                className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface-inset hover:bg-surface border border-hairline text-sm font-bold text-ink transition-colors cursor-pointer disabled:opacity-40 shadow-xs"
+                className="es-pressable min-h-[44px] px-4 py-2.5 rounded-xl bg-surface-inset/70 hover:bg-surface border border-border-hairline text-sm font-bold text-ink transition-colors cursor-pointer disabled:opacity-40 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={isAnalyzing || !rawInput.trim()}
-                className="min-h-[44px] px-6 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-sm font-bold text-cta-fg inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shadow-sm"
+                className="es-pressable min-h-[44px] px-6 py-2.5 rounded-xl bg-cta hover:bg-cta-hover text-sm font-bold text-cta-fg inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
                 {isAnalyzing ? (
                   <>
@@ -372,7 +372,7 @@ export function AiVocabGeneratorModal({
         {step === 'preview' && (
           <div className="flex-1 min-h-0 flex flex-col select-none">
             {/* Step 2 Toolbar */}
-            <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-hairline bg-surface">
+            <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-border-hairline bg-surface">
               <button
                 type="button"
                 onClick={() => {
@@ -381,7 +381,7 @@ export function AiVocabGeneratorModal({
                   setStep('input');
                 }}
                 disabled={isSaving}
-                className="min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold text-ink-muted hover:text-ink hover:bg-surface-inset inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                className="es-pressable min-h-[40px] px-3 py-1 rounded-xl text-xs font-bold text-ink-muted hover:text-ink hover:bg-surface-inset/70 inline-flex items-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Sửa nội dung gốc</span>
@@ -397,7 +397,7 @@ export function AiVocabGeneratorModal({
                   type="button"
                   onClick={handleToggleAll}
                   disabled={isSaving}
-                  className="min-h-[34px] px-3 py-1 rounded-xl bg-surface-inset hover:bg-surface border border-hairline text-xs font-bold text-ink cursor-pointer transition-colors shadow-xs"
+                  className="es-pressable min-h-[40px] px-3 py-1 rounded-xl bg-surface-inset/70 hover:bg-surface border border-border-hairline text-xs font-bold text-ink cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                 >
                   {allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
                 </button>
@@ -407,8 +407,8 @@ export function AiVocabGeneratorModal({
             {/* Scrollable Preview Flashcard List */}
             <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 space-y-3.5 studio-scroll select-text">
               {errorMessage && (
-                <div className="rounded-2xl bg-pastel-rose border border-incorrect/35 px-4 py-3 text-xs text-pastel-rose-fg flex items-center gap-2 font-medium shadow-xs">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-incorrect" />
+                <div className="rounded-xl bg-pastel-rose border border-border-hairline px-4 py-3 text-xs text-pastel-rose-fg flex items-center gap-2 font-medium shadow-xs">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-pastel-rose-fg" />
                   <span>{errorMessage}</span>
                 </div>
               )}
@@ -439,10 +439,10 @@ export function AiVocabGeneratorModal({
                 return (
                   <article
                     key={candidate.tempId}
-                    className={`rounded-3xl border p-4.5 transition-colors shadow-sm ${
+                    className={`rounded-xl border p-4.5 transition-colors shadow-xs ${
                       candidate.selected
-                        ? 'bg-surface border-accent/60'
-                        : 'bg-surface-inset border-hairline opacity-75'
+                        ? 'bg-surface-inset/70 border-border-hairline'
+                        : 'bg-surface-inset/40 border-border-hairline opacity-70'
                     }`}
                   >
                     {/* Card Top Row */}
@@ -453,10 +453,10 @@ export function AiVocabGeneratorModal({
                           role="checkbox"
                           aria-checked={candidate.selected}
                           onClick={() => handleToggleSelect(candidate.tempId)}
-                          className={`w-6 h-6 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-colors shadow-xs ${
+                          className={`es-pressable w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                             candidate.selected
                               ? 'bg-cta border-transparent text-cta-fg'
-                              : 'bg-surface-inset border-hairline text-transparent hover:border-accent'
+                              : 'bg-surface border-border-hairline text-transparent hover:border-accent'
                           }`}
                           aria-label={`Chọn thẻ ${candidate.term}`}
                         >
@@ -464,20 +464,20 @@ export function AiVocabGeneratorModal({
                         </button>
 
                         <span
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold shadow-xs ${catStyle.badgeClass}`}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-border-hairline text-[11px] font-bold shadow-xs ${catStyle.badgeClass}`}
                         >
                           <span className={`w-1.5 h-1.5 rounded-full ${catStyle.dotClass}`} />
                           <span>{candidate.domainLabel}</span>
                         </span>
 
-                        <span className="px-2.5 py-0.5 rounded-xl bg-surface-inset border border-hairline font-mono text-[11px] font-bold text-ink shadow-xs">
+                        <span className="px-2.5 py-0.5 rounded-xl bg-pastel-lavender border border-border-hairline font-mono text-[11px] font-bold text-pastel-lavender-fg shadow-xs">
                           {candidate.cefrLevel}
                         </span>
 
                         {candidate.alreadyExists && (
                           <span
                             title="Thẻ này đã tồn tại trong kho. Nếu tích chọn, nội dung sẽ được cập nhật và giữ nguyên lịch sử ôn SRS."
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-pastel-peach border border-amber-500/35 text-[11px] font-bold text-pastel-peach-fg shadow-xs"
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-pastel-peach border border-border-hairline text-[11px] font-bold text-pastel-peach-fg shadow-xs"
                           >
                             <CheckCircle2 className="w-3 h-3" />
                             <span>Đã có trong kho</span>
@@ -490,12 +490,12 @@ export function AiVocabGeneratorModal({
                           type="button"
                           disabled={isLoadingUs}
                           onClick={() => void handlePlayUsAudio(candidate)}
-                          className={`min-h-[34px] px-3.5 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:cursor-wait shadow-xs ${
+                          className={`es-pressable min-h-[38px] px-3.5 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:cursor-wait shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                             isPlayingUs
                               ? 'bg-cta border-transparent text-cta-fg'
                               : isLoadingUs
-                                ? 'bg-surface-inset border-accent/60 text-ink'
-                                : 'bg-surface-inset hover:bg-surface border-hairline text-ink'
+                                ? 'bg-surface border-accent/60 text-ink'
+                                : 'bg-surface hover:bg-surface-inset/70 border-border-hairline text-ink'
                           }`}
                           aria-label={`Nghe phát âm Mỹ của ${candidate.term}`}
                         >
@@ -513,10 +513,10 @@ export function AiVocabGeneratorModal({
                               current === candidate.tempId ? null : candidate.tempId,
                             )
                           }
-                          className={`min-h-[34px] px-3 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs ${
+                          className={`es-pressable min-h-[38px] px-3 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                             isEditing
-                              ? 'bg-pastel-lavender border-accent text-pastel-lavender-fg'
-                              : 'bg-surface-inset hover:bg-surface border-hairline text-ink-muted hover:text-ink'
+                              ? 'bg-pastel-lavender border-border-hairline text-pastel-lavender-fg'
+                              : 'bg-surface hover:bg-surface-inset/70 border-border-hairline text-ink-muted hover:text-ink'
                           }`}
                         >
                           <Pencil className="w-3.5 h-3.5" />
@@ -527,13 +527,13 @@ export function AiVocabGeneratorModal({
 
                     {/* Term + IPA + Part of Speech */}
                     <div className="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                      <h3 className="text-lg font-bold text-ink tracking-tight">
+                      <h3 className="font-en text-lg font-bold text-ink tracking-tight">
                         {candidate.term}
                       </h3>
                       {candidate.ipa && (
                         <span className="font-mono text-xs text-ink-subtle font-medium">{candidate.ipa}</span>
                       )}
-                      <span className="px-2.5 py-0.5 rounded-lg bg-surface-inset border border-hairline text-[11px] font-bold text-accent shadow-xs">
+                      <span className="px-2.5 py-0.5 rounded-lg bg-surface border border-border-hairline text-[11px] font-bold text-accent shadow-xs">
                         {candidate.partOfSpeech}
                       </span>
                     </div>
@@ -550,11 +550,11 @@ export function AiVocabGeneratorModal({
 
                     {/* Medical Breakdown */}
                     {medicalParts.length > 0 && (
-                      <div className="mt-3 rounded-2xl bg-surface-inset border border-hairline p-3 shadow-xs">
+                      <div className="mt-3 rounded-xl bg-surface border border-border-hairline p-3 shadow-xs">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {medicalParts.map((part, idx) => (
                             <div key={idx} className="flex items-center gap-1.5">
-                              <span className="px-3 py-1 rounded-xl bg-surface border border-hairline text-xs shadow-xs">
+                              <span className="px-3 py-1 rounded-xl bg-surface-inset/70 border border-border-hairline text-xs shadow-xs">
                                 <span className="font-mono font-bold text-accent">
                                   {part.parsed.token}
                                 </span>
@@ -581,9 +581,9 @@ export function AiVocabGeneratorModal({
 
                     {/* Example Sentence */}
                     {splitEx.english && (
-                      <div className="mt-3 rounded-2xl bg-surface-inset border border-hairline px-4 py-3 shadow-xs">
-                        <p className="text-[13.5px] text-ink leading-relaxed font-medium">
-                          “
+                      <div className="mt-3 rounded-xl bg-surface border border-border-hairline px-4 py-3 shadow-xs">
+                        <p className="font-en text-[13.5px] text-ink leading-relaxed font-medium">
+                          &ldquo;
                           {exampleTokens.map((tok, i) =>
                             tok.isMatch ? (
                               <span
@@ -596,7 +596,7 @@ export function AiVocabGeneratorModal({
                               <span key={i}>{tok.text}</span>
                             ),
                           )}
-                          ”
+                          &rdquo;
                         </p>
                         {splitEx.vietnamese && (
                           <p className="mt-1 text-xs text-ink-muted leading-relaxed font-medium">
@@ -609,8 +609,8 @@ export function AiVocabGeneratorModal({
                     {/* Context Sentence */}
                     {candidate.contextSentence && (
                       <p className="mt-2.5 text-[11.5px] text-ink-subtle leading-relaxed line-clamp-2 font-medium">
-                        <span className="font-bold text-ink">Ngữ cảnh gốc:</span> “
-                        {candidate.contextSentence}”
+                        <span className="font-bold text-ink">Ngữ cảnh gốc:</span>{' '}
+                        <span className="font-en">&ldquo;{candidate.contextSentence}&rdquo;</span>
                       </p>
                     )}
 
@@ -623,7 +623,7 @@ export function AiVocabGeneratorModal({
                         {candidate.collocations.map((col, idx) => (
                           <span
                             key={idx}
-                            className="px-2.5 py-1 rounded-xl bg-surface-inset border border-hairline text-xs font-semibold text-ink shadow-xs"
+                            className="font-en px-2.5 py-1 rounded-xl bg-surface border border-border-hairline text-xs font-semibold text-ink shadow-xs"
                           >
                             {col}
                           </span>
@@ -633,7 +633,7 @@ export function AiVocabGeneratorModal({
 
                     {/* Inline Quick Edit Drawer */}
                     {isEditing && (
-                      <div className="mt-3.5 pt-3.5 border-t border-hairline space-y-3">
+                      <div className="mt-3.5 pt-3.5 border-t border-border-hairline space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label className="block text-[11px] font-bold text-ink-muted mb-1">
@@ -649,7 +649,7 @@ export function AiVocabGeneratorModal({
                                   e.target.value,
                                 )
                               }
-                              className="w-full rounded-xl bg-surface border border-hairline px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent shadow-xs"
+                              className="w-full min-h-[38px] rounded-xl bg-surface border border-border-hairline px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 shadow-xs"
                             />
                           </div>
                           <div>
@@ -666,7 +666,7 @@ export function AiVocabGeneratorModal({
                                   e.target.value,
                                 )
                               }
-                              className="w-full rounded-xl bg-surface border border-hairline px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent shadow-xs"
+                              className="w-full min-h-[38px] rounded-xl bg-surface border border-border-hairline px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 shadow-xs"
                             />
                           </div>
                         </div>
@@ -684,7 +684,7 @@ export function AiVocabGeneratorModal({
                                 e.target.value,
                               )
                             }
-                            className="w-full rounded-xl bg-surface border border-hairline px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent shadow-xs"
+                            className="w-full min-h-[38px] rounded-xl bg-surface border border-border-hairline px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 shadow-xs"
                           />
                         </div>
                       </div>
@@ -695,7 +695,7 @@ export function AiVocabGeneratorModal({
             </div>
 
             {/* Step 2 Sticky Footer */}
-            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 py-4 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-hairline bg-surface select-none">
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 py-4 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-border-hairline bg-surface select-none">
               <p className="text-[11px] text-ink-subtle font-medium">
                 {overwriteCount > 0
                   ? `${overwriteCount} thẻ trùng sẽ cập nhật nội dung & giữ nguyên lịch SRS.`
@@ -707,7 +707,7 @@ export function AiVocabGeneratorModal({
                   type="button"
                   onClick={handleClose}
                   disabled={isSaving}
-                  className="min-h-[44px] px-4 py-2.5 rounded-2xl bg-surface-inset hover:bg-surface border border-hairline text-sm font-bold text-ink transition-colors cursor-pointer disabled:opacity-40 shadow-xs"
+                  className="es-pressable min-h-[44px] px-4 py-2.5 rounded-xl bg-surface-inset/70 hover:bg-surface border border-border-hairline text-sm font-bold text-ink transition-colors cursor-pointer disabled:opacity-40 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                 >
                   Hủy
                 </button>
@@ -715,7 +715,7 @@ export function AiVocabGeneratorModal({
                   type="button"
                   onClick={() => void handleSaveSelected()}
                   disabled={selectedCount === 0 || isSaving}
-                  className="min-h-[44px] px-6 py-2.5 rounded-2xl bg-pastel-mint hover:bg-pastel-mint/80 text-sm font-bold text-pastel-mint-fg border border-correct/35 inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-40 shadow-sm"
+                  className="es-pressable min-h-[44px] px-6 py-2.5 rounded-xl bg-pastel-mint hover:bg-pastel-mint/80 text-sm font-bold text-pastel-mint-fg border border-border-hairline inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-40 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                 >
                   {isSaving ? (
                     <>

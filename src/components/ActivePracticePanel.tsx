@@ -58,7 +58,7 @@ export function ActivePracticePanel({
       {/* Compact lesson progress bar synced with IndexedDB Best Score (>=75%) */}
       <div
         data-no-lookup="true"
-        className="rounded-2xl bg-surface border border-hairline px-3.5 py-2.5 space-y-2 shadow-xs select-none"
+        className="rounded-2xl bg-surface border border-border-hairline px-3.5 py-2.5 space-y-2 shadow-[var(--es-shadow-card)] select-none"
       >
         <div className="flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5 text-ink-muted">
@@ -83,7 +83,7 @@ export function ActivePracticePanel({
           </div>
         </div>
 
-        <div className="h-1.5 w-full rounded-full bg-surface-inset overflow-hidden border border-hairline">
+        <div className="h-1.5 w-full rounded-full bg-surface-inset overflow-hidden border border-border-hairline">
           <div
             className="h-full rounded-full bg-correct transition-all duration-300"
             style={{ width: `${progressPct}%` }}
@@ -111,7 +111,7 @@ export function ActivePracticePanel({
           <button
             type="button"
             onClick={onPrevSegment}
-            className="min-h-[44px] px-4 py-2 rounded-2xl bg-surface hover:bg-surface-inset active:scale-[0.98] border border-hairline text-xs font-semibold text-ink transition-all flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-xs"
+            className="es-pressable min-h-[44px] min-w-[40px] px-4 py-2 rounded-2xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-semibold text-ink flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Trước</span>
@@ -120,7 +120,7 @@ export function ActivePracticePanel({
           <button
             type="button"
             onClick={onNextSegment}
-            className="min-h-[44px] px-4 py-2 rounded-2xl bg-surface hover:bg-surface-inset active:scale-[0.98] border border-hairline text-xs font-semibold text-ink transition-all flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent shadow-xs"
+            className="es-pressable min-h-[44px] min-w-[40px] px-4 py-2 rounded-2xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-semibold text-ink flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
           >
             <span>Sau</span>
             <ChevronRight className="w-4 h-4" />
