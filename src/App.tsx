@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiKeyModal } from './components/ApiKeyModal';
 import { OnboardingGuideModal } from './components/OnboardingGuideModal';
 import { AppModeNav } from './components/AppModeNav';
@@ -21,11 +21,16 @@ import { useMediaSync } from './hooks/useMediaSync';
 import { usePronunciationPractice } from './hooks/usePronunciationPractice';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useTheme } from './hooks/useTheme';
-import { useVocabVault } from './hooks/useVocabVault';
+import { useVocabVault, VocabCardSaveOptions } from './hooks/useVocabVault';
 import { useWordLookup } from './hooks/useWordLookup';
 import { useWritingStudio } from './hooks/useWritingStudio';
 import { hasCustomGeminiApiKey } from './services/geminiDictionary';
 import type { SyncMergeSummary } from './services/syncService';
+import {
+  getAllVocabFolders,
+  resolveCardFolderId,
+} from './services/vocabStorage';
+import type { WordLookupResult } from './types/dictionary';
 import { LoadedLesson, MobilePracticeTab } from './types/lesson';
 import { AppMode } from './types/vocab';
 import type { WritingHintItem } from './types/writing';
@@ -103,11 +108,38 @@ export default function App() {
     resetForLesson: (lesson: LoadedLesson | null) => void;
   }>({ pauseMedia: () => {}, resetForLesson: () => {} });
 
+  const lookupSaveOptionsRef = useRef<VocabCardSaveOptions>({ sourceType: 'lookup' });
+
+  const handleToggleVocabFromLookup = useCallback(
+    async (result: WordLookupResult, contextSentence: string, fallbackIpa?: string) => {
+      return vocabVault.toggleSaveFromLookup(
+        result,
+        contextSentence,
+        fallbackIpa,
+        lookupSaveOptionsRef.current,
+      );
+    },
+    [vocabVault.toggleSaveFromLookup],
+  );
+
+  const findSavedCard = useCallback(
+    (term: string) => {
+      const normalized = term.trim().toLowerCase();
+      if (!normalized) return undefined;
+      return vocabVault.cards.find(
+        (card) => card.term.trim().toLowerCase() === normalized,
+      );
+    },
+    [vocabVault.cards],
+  );
+
   const wordLookup = useWordLookup({
     onBeforeOpen: () => mediaControlsRef.current.pauseMedia(),
     onNotify: showToast,
+    savedCards: vocabVault.cards,
+    findSavedCard,
     isTermInContextSaved: vocabVault.isTermInContextSaved,
-    onToggleVocabCard: vocabVault.toggleSaveFromLookup,
+    onToggleVocabCard: handleToggleVocabFromLookup,
   });
 
   const resetPracticeUi = useCallback(
@@ -292,6 +324,40 @@ export default function App() {
         }
       : null;
 
+  const allVocabFolders = useMemo(
+    () => getAllVocabFolders(vocabVault.customFolders),
+    [vocabVault.customFolders],
+  );
+
+  const currentSourceLessonTitle =
+    appMode === 'shadowing'
+      ? library.loadedLesson?.data.title
+      : appMode === 'writing'
+        ? writing.activeLesson?.title
+        : undefined;
+
+  const savedLookupCard = useMemo(() => {
+    if (!wordLookup.selectedWord) return undefined;
+    const term =
+      wordLookup.phraseResult?.phrase ||
+      wordLookup.result?.word ||
+      wordLookup.selectedWord.cleanWord;
+    return (
+      findSavedCard(term) ??
+      findSavedCard(wordLookup.selectedWord.cleanWord)
+    );
+  }, [
+    wordLookup.selectedWord,
+    wordLookup.phraseResult,
+    wordLookup.result,
+    findSavedCard,
+  ]);
+
+  const savedLookupCardFolderId = useMemo(
+    () => (savedLookupCard ? resolveCardFolderId(savedLookupCard) : undefined),
+    [savedLookupCard],
+  );
+
   return (
     <div className="h-[100dvh] overflow-hidden flex flex-col bg-canvas text-ink">
       <AppModeNav
@@ -387,11 +453,23 @@ export default function App() {
         error={wordLookup.error}
         audioStatus={wordLookup.audioStatus}
         isSaved={wordLookup.isSaved}
+        folders={allVocabFolders}
+        savedCard={wordLookup.savedCard ?? savedLookupCard}
+        savedCardFolderId={savedLookupCardFolderId}
+        sourceLessonTitle={currentSourceLessonTitle}
         onClose={wordLookup.closeLookup}
         onRetry={wordLookup.retryLookup}
         onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
         onPlayUs={() => void wordLookup.playUs()}
-        onToggleSave={wordLookup.toggleSaveWord}
+        onMoveCardToFolder={vocabVault.moveCardToFolder}
+        onToggleSave={(targetFolderId) => {
+          lookupSaveOptionsRef.current = {
+            folderId: targetFolderId,
+            sourceType: 'lookup',
+            sourceLessonTitle: currentSourceLessonTitle,
+          };
+          wordLookup.toggleSaveWord();
+        }}
       />
 
       {!hasModalOpen && globalSelection.selectedText && !wordLookup.selectedWord && (

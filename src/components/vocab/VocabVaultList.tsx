@@ -1,15 +1,40 @@
 import { useMemo, useState } from 'react';
-import { Clock, Loader2, Plus, Search, Sparkles, Trash2, Volume2, X } from 'lucide-react';
+import {
+  BookOpen,
+  ChevronDown,
+  Clock,
+  FolderInput,
+  FolderOpen,
+  Loader2,
+  Plus,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Trash2,
+  Volume2,
+  X,
+} from 'lucide-react';
 import { AudioPlaybackState } from '../../services/pronunciationService';
-import { formatDueStatusLabel, isCardDue } from '../../services/vocabStorage';
-import { VocabCard, VocabFilterKey } from '../../types/vocab';
+import {
+  formatDueStatusLabel,
+  getFolderGroupById,
+  isCardDue,
+  resolveCardFolderId,
+} from '../../services/vocabStorage';
+import { VocabCard, VocabFilterKey, VocabFolder } from '../../types/vocab';
 import { getCategoryVisualStyle } from './vocabStyleHelpers';
 
 interface VocabVaultListProps {
   cards: VocabCard[];
   activeFilter: VocabFilterKey;
+  selectedFolderId: string;
+  selectedFolderLabel?: string;
+  customFolders: VocabFolder[];
+  allFolders: VocabFolder[];
   audioState: AudioPlaybackState;
   onChangeFilter: (filter: VocabFilterKey) => void;
+  onResetFolderFilter?: () => void;
+  onMoveCardToFolder: (cardId: string, folderId: string) => void | Promise<unknown>;
   onPlayUsWord: (card: VocabCard) => void;
   onDeleteCard: (cardId: string) => void;
   onOpenAddModal: () => void;
@@ -26,8 +51,14 @@ const FILTER_CHIPS: { key: VocabFilterKey; label: string }[] = [
 export function VocabVaultList({
   cards,
   activeFilter,
+  selectedFolderId,
+  selectedFolderLabel,
+  customFolders,
+  allFolders,
   audioState,
   onChangeFilter,
+  onResetFolderFilter,
+  onMoveCardToFolder,
   onPlayUsWord,
   onDeleteCard,
   onOpenAddModal,
@@ -35,9 +66,38 @@ export function VocabVaultList({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const now = Date.now();
 
+  const folderById = useMemo(() => {
+    const map = new Map<string, VocabFolder>();
+    for (const folder of allFolders) {
+      map.set(folder.id, folder);
+    }
+    return map;
+  }, [allFolders]);
+
+  const medicalFolders = useMemo(
+    () => allFolders.filter((folder) => folder.group === 'medical'),
+    [allFolders],
+  );
+
+  const generalFolders = useMemo(
+    () => allFolders.filter((folder) => folder.group === 'general'),
+    [allFolders],
+  );
+
   const filteredCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return cards.filter((card) => {
+      if (selectedFolderId && selectedFolderId !== 'all') {
+        const cardFolderId = resolveCardFolderId(card);
+        if (selectedFolderId === 'group:medical') {
+          if (getFolderGroupById(cardFolderId, customFolders) !== 'medical') return false;
+        } else if (selectedFolderId === 'group:general') {
+          if (getFolderGroupById(cardFolderId, customFolders) !== 'general') return false;
+        } else if (cardFolderId !== selectedFolderId) {
+          return false;
+        }
+      }
+
       if (activeFilter === 'due' && !isCardDue(card, now)) return false;
       if (activeFilter === 'medical' && card.category !== 'medical') return false;
       if (activeFilter === 'phrase' && card.category !== 'phrase') return false;
@@ -48,10 +108,11 @@ export function VocabVaultList({
         card.term.toLowerCase().includes(q) ||
         card.contextualMeaning.toLowerCase().includes(q) ||
         card.domainLabel.toLowerCase().includes(q) ||
-        card.contextSentence.toLowerCase().includes(q)
+        card.contextSentence.toLowerCase().includes(q) ||
+        (card.sourceLessonTitle?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [cards, activeFilter, searchQuery, now]);
+  }, [cards, activeFilter, selectedFolderId, customFolders, searchQuery, now]);
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2 studio-scroll select-none">
@@ -120,13 +181,27 @@ export function VocabVaultList({
             <p className="text-sm font-bold text-ink">
               {cards.length === 0
                 ? 'Chưa có từ vựng nào được lưu'
-                : 'Không tìm thấy thẻ từ phù hợp với bộ lọc hiện tại'}
+                : selectedFolderId !== 'all'
+                  ? `Không có thẻ phù hợp trong "${selectedFolderLabel || selectedFolderId}"`
+                  : 'Không tìm thấy thẻ từ phù hợp với bộ lọc hiện tại'}
             </p>
             <p className="mt-1.5 text-xs text-ink-subtle font-medium">
               {cards.length === 0
                 ? 'Hãy bấm "+ Thêm từ / cụm từ" hoặc lưu từ trực tiếp trong lúc luyện Shadowing.'
-                : 'Thử đổi từ khóa tìm kiếm hoặc chọn chip lọc "Tất cả".'}
+                : 'Thử đổi từ khóa tìm kiếm, chọn chip lọc "Tất cả" hoặc quay về Tất cả thư mục.'}
             </p>
+            {cards.length > 0 && selectedFolderId !== 'all' && onResetFolderFilter && (
+              <div className="mt-4 flex justify-center">
+                <button
+                  type="button"
+                  onClick={onResetFolderFilter}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-surface-inset/70 hover:bg-surface border border-border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 cursor-pointer es-pressable transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-accent" />
+                  <span>Quay về Tất cả thư mục</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
@@ -134,6 +209,10 @@ export function VocabVaultList({
               const catStyle = getCategoryVisualStyle(card.category);
               const due = isCardDue(card, now);
               const dueLabel = formatDueStatusLabel(card, now);
+              const cardFolderId = resolveCardFolderId(card);
+              const cardFolder = folderById.get(cardFolderId);
+              const cardFolderName = cardFolder?.name ?? cardFolderId;
+              const isUnknownFolder = !cardFolder;
               const usKey = `${card.id}:us`;
               const isLoadingUs = audioState.key === usKey && audioState.phase === 'loading';
               const isPlayingUs = audioState.key === usKey && audioState.phase === 'playing';
@@ -215,41 +294,111 @@ export function VocabVaultList({
                         <span>Có phân tích thành tố Y khoa</span>
                       </div>
                     )}
+
+                    {/* Folder Badge & Source Lesson Badge */}
+                    <div
+                      data-no-lookup="true"
+                      className="mt-3 flex flex-wrap items-center gap-1.5 select-none"
+                    >
+                      <span
+                        title={cardFolderName}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-inset/70 border border-border-hairline text-[11px] font-semibold text-ink-muted max-w-full"
+                      >
+                        <FolderOpen className="w-3 h-3 text-accent shrink-0" />
+                        <span className="truncate max-w-[190px]">{cardFolderName}</span>
+                      </span>
+
+                      {card.sourceLessonTitle && (
+                        <span
+                          title={`Nguồn: ${card.sourceLessonTitle}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-inset/70 border border-border-hairline text-[11px] font-medium text-ink-subtle max-w-full"
+                        >
+                          <BookOpen className="w-3 h-3 text-accent shrink-0" />
+                          <span className="truncate max-w-[180px]">{card.sourceLessonTitle}</span>
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Card Footer: US Speaker + Context snippet */}
-                  <div className="pt-3 border-t border-border-hairline flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={isLoadingUs}
-                        onClick={() => onPlayUsWord(card)}
-                        className={`min-h-[34px] px-3.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-                          isPlayingUs
-                            ? 'bg-cta border-transparent text-cta-fg'
-                            : isLoadingUs
-                              ? 'bg-surface-inset/70 border-accent/60 text-ink'
-                              : 'bg-surface-inset/70 hover:bg-surface border-border-hairline text-ink'
-                        }`}
-                        aria-label={`Nghe giọng Mỹ ${card.term}`}
+                  {/* Quick Move-to-Folder Control + Card Footer */}
+                  <div className="space-y-2.5">
+                    <div className="relative">
+                      <label htmlFor={`move-folder-${card.id}`} className="sr-only">
+                        Chuyển thư mục cho {card.term}
+                      </label>
+                      <FolderInput
+                        className="w-3.5 h-3.5 text-ink-subtle pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
+                        aria-hidden="true"
+                      />
+                      <select
+                        id={`move-folder-${card.id}`}
+                        value={cardFolderId}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          if (nextId && nextId !== cardFolderId) {
+                            void onMoveCardToFolder(card.id, nextId);
+                          }
+                        }}
+                        className="w-full min-h-[40px] appearance-none rounded-xl bg-surface-inset/70 hover:bg-surface border border-border-hairline hover:border-accent/50 pl-8 pr-8 py-1.5 text-xs font-semibold text-ink cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                       >
-                        {isLoadingUs ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
-                        ) : (
-                          <Volume2 className="w-3.5 h-3.5 text-accent" />
+                        {isUnknownFolder && (
+                          <option value={cardFolderId}>{cardFolderName}</option>
                         )}
-                        <span>US</span>
-                      </button>
+                        <optgroup label="Y khoa">
+                          {medicalFolders.map((folder) => (
+                            <option key={folder.id} value={folder.id}>
+                              {folder.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Giao tiếp & Đời sống">
+                          {generalFolders.map((folder) => (
+                            <option key={folder.id} value={folder.id}>
+                              {folder.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                      <ChevronDown
+                        className="w-3.5 h-3.5 text-ink-subtle pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                        aria-hidden="true"
+                      />
                     </div>
 
-                    {card.contextSentence && (
-                      <span
-                        className="text-[11px] text-ink-subtle truncate min-w-0 flex-1 text-right font-medium select-text"
-                        title={card.contextSentence}
-                      >
-                        “{card.contextSentence}”
-                      </span>
-                    )}
+                    {/* Card Footer: US Speaker + Context snippet */}
+                    <div className="pt-2.5 border-t border-border-hairline flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isLoadingUs}
+                          onClick={() => onPlayUsWord(card)}
+                          className={`min-h-[36px] px-3.5 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait es-pressable transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                            isPlayingUs
+                              ? 'bg-cta border-transparent text-cta-fg'
+                              : isLoadingUs
+                                ? 'bg-surface-inset/70 border-accent/60 text-ink'
+                                : 'bg-surface-inset/70 hover:bg-surface border-border-hairline text-ink'
+                          }`}
+                          aria-label={`Nghe giọng Mỹ ${card.term}`}
+                        >
+                          {isLoadingUs ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                          ) : (
+                            <Volume2 className="w-3.5 h-3.5 text-accent" />
+                          )}
+                          <span>US</span>
+                        </button>
+                      </div>
+
+                      {card.contextSentence && (
+                        <span
+                          className="text-[11px] text-ink-subtle truncate min-w-0 flex-1 text-right font-medium select-text"
+                          title={card.contextSentence}
+                        >
+                          “{card.contextSentence}”
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </article>
               );

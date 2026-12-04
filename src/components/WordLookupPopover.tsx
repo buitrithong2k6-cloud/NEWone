@@ -1,7 +1,10 @@
 import {
   AlertCircle,
   Bookmark,
+  BookOpen,
+  ChevronDown,
   ExternalLink,
+  FolderOpen,
   KeyRound,
   Loader2,
   RotateCcw,
@@ -9,7 +12,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   DictionaryErrorCode,
   DictionaryLookupError,
@@ -17,7 +20,9 @@ import {
 } from '../types/dictionary';
 import { PhraseLookupResult } from '../services/phraseLookupService';
 import { AudioPlaybackPhase } from '../services/pronunciationService';
+import { DEFAULT_VOCAB_FOLDERS, resolveCardFolderId } from '../services/vocabStorage';
 import { SelectedWordInfo } from '../types/lesson';
+import { VocabCard, VocabFolder } from '../types/vocab';
 
 interface WordLookupPopoverProps {
   isMobile: boolean;
@@ -28,11 +33,16 @@ interface WordLookupPopoverProps {
   error: DictionaryLookupError | null;
   audioStatus: AudioPlaybackPhase;
   isSaved: boolean;
+  folders?: VocabFolder[];
+  savedCard?: VocabCard | null;
+  savedCardFolderId?: string;
+  sourceLessonTitle?: string;
   onClose: () => void;
   onRetry: () => void;
   onOpenApiKeyModal: () => void;
   onPlayUs: () => void;
-  onToggleSave: () => void;
+  onMoveCardToFolder?: (cardId: string, newFolderId: string) => void | Promise<unknown>;
+  onToggleSave: (targetFolderId?: string) => void;
 }
 
 const ERROR_TITLES: Record<DictionaryErrorCode, string> = {
@@ -55,12 +65,58 @@ export function WordLookupPopover({
   error,
   audioStatus,
   isSaved,
+  folders = DEFAULT_VOCAB_FOLDERS,
+  savedCard,
+  savedCardFolderId,
+  sourceLessonTitle,
   onClose,
   onRetry,
   onOpenApiKeyModal,
   onPlayUs,
+  onMoveCardToFolder,
   onToggleSave,
 }: WordLookupPopoverProps) {
+  const resolvedSavedFolderId = useMemo(() => {
+    if (savedCard) return resolveCardFolderId(savedCard);
+    return savedCardFolderId;
+  }, [savedCard, savedCardFolderId]);
+
+  const defaultFolderId = useMemo(() => {
+    if (resolvedSavedFolderId) return resolvedSavedFolderId;
+    if (phraseResult) return 'daily-phrases';
+    if (result) {
+      if (result.isMedicalTerm || result.category === 'medical') return 'med-general';
+      if (result.category === 'phrase') return 'daily-phrases';
+      return 'daily-life';
+    }
+    return 'daily-life';
+  }, [resolvedSavedFolderId, phraseResult, result]);
+
+  const [targetFolderId, setTargetFolderId] = useState<string>(defaultFolderId);
+  const [pendingFolderId, setPendingFolderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTargetFolderId(defaultFolderId);
+    setPendingFolderId(null);
+  }, [selectedWord?.cleanWord, selectedWord?.contextSentence, defaultFolderId]);
+
+  const activeFolderId = pendingFolderId ?? resolvedSavedFolderId ?? targetFolderId;
+
+  const medicalFolders = useMemo(
+    () => folders.filter((folder) => folder.group === 'medical'),
+    [folders],
+  );
+
+  const generalFolders = useMemo(
+    () => folders.filter((folder) => folder.group === 'general'),
+    [folders],
+  );
+
+  const hasTargetFolderInList = useMemo(
+    () => folders.some((folder) => folder.id === activeFolderId),
+    [folders, activeFolderId],
+  );
+
   useEffect(() => {
     if (!selectedWord) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -154,10 +210,10 @@ export function WordLookupPopover({
           {(result || phraseResult) && (
             <button
               type="button"
-              onClick={onToggleSave}
+              onClick={() => onToggleSave(activeFolderId)}
               aria-label={isSaved ? 'Bỏ lưu từ' : 'Lưu từ vào danh sách ôn tập'}
               title={isSaved ? 'Đã lưu từ' : 'Lưu từ'}
-              className={`w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer es-pressable transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                 isSaved
                   ? 'bg-pastel-lavender border-accent/60 text-pastel-lavender-fg'
                   : 'bg-surface-inset/70 border-border-hairline text-ink-subtle hover:text-ink hover:bg-surface'
@@ -336,6 +392,89 @@ export function WordLookupPopover({
           )}
         </div>
       ) : null}
+
+      {/* Target Folder Picker + Primary Save to Vocab Vault Button */}
+      {!isLoading && !error && (result || phraseResult) && (
+        <div className="pt-3 border-t border-border-hairline space-y-2.5">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="lookup-target-folder"
+                className="text-[11px] font-semibold text-ink-muted"
+              >
+                Thư mục lưu
+              </label>
+              {sourceLessonTitle && (
+                <span
+                  title={`Nguồn: ${sourceLessonTitle}`}
+                  className="inline-flex items-center gap-1 text-[11px] text-ink-subtle font-medium truncate max-w-[200px]"
+                >
+                  <BookOpen className="w-3 h-3 text-accent shrink-0" />
+                  <span className="truncate">{sourceLessonTitle}</span>
+                </span>
+              )}
+            </div>
+
+            <div className="relative">
+              <FolderOpen
+                className="w-4 h-4 text-accent pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
+                aria-hidden="true"
+              />
+              <select
+                id="lookup-target-folder"
+                value={activeFolderId}
+                onChange={(e) => {
+                  const newFolderId = e.target.value;
+                  setTargetFolderId(newFolderId);
+                  if (savedCard && onMoveCardToFolder) {
+                    setPendingFolderId(newFolderId);
+                    void Promise.resolve(onMoveCardToFolder(savedCard.id, newFolderId)).finally(() => {
+                      setPendingFolderId(null);
+                    });
+                  }
+                }}
+                disabled={isSaved && !(savedCard && onMoveCardToFolder)}
+                className="w-full min-h-[40px] appearance-none rounded-xl bg-surface-inset/70 border border-border-hairline hover:border-accent/50 pl-9 pr-9 py-2 text-xs font-semibold text-ink cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              >
+                {!hasTargetFolderInList && (
+                  <option value={activeFolderId}>{activeFolderId}</option>
+                )}
+                <optgroup label="Y khoa">
+                  {medicalFolders.map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Giao tiếp & Đời sống">
+                  {generalFolders.map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+              <ChevronDown
+                className="w-4 h-4 text-ink-subtle pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onToggleSave(activeFolderId)}
+            className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer es-pressable transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+              isSaved
+                ? 'bg-pastel-lavender border-accent/50 text-pastel-lavender-fg hover:bg-pastel-rose hover:border-incorrect/35 hover:text-pastel-rose-fg'
+                : 'bg-cta hover:bg-cta-hover border-transparent text-cta-fg shadow-[var(--es-shadow-card)]'
+            }`}
+          >
+            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+            <span>{isSaved ? 'Đã lưu trong Kho · Bỏ lưu' : 'Lưu vào Kho từ vựng'}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 

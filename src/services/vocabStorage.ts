@@ -506,8 +506,15 @@ export async function putVocabCardsBatch(cards: VocabCard[]): Promise<void> {
 }
 
 export async function upsertVocabCard(input: VocabCardInput): Promise<VocabCard> {
-  const id = buildVocabCardId(input.term, input.contextSentence);
-  const existing = await getVocabCardById(id);
+  const candidateId = buildVocabCardId(input.term, input.contextSentence);
+  const normalizedTerm = input.term.trim().toLowerCase();
+  let existing = await getVocabCardById(candidateId);
+  if (!existing && normalizedTerm) {
+    const allCards = await getAllVocabCards();
+    existing =
+      allCards.find((item) => item.term.trim().toLowerCase() === normalizedTerm) ?? null;
+  }
+  const id = existing ? existing.id : candidateId;
   const category = inferVocabCategory(input.term, input.isMedicalTerm, input.category);
   const domainLabel =
     input.domainLabel && input.domainLabel.trim()
@@ -533,13 +540,13 @@ export async function upsertVocabCard(input: VocabCardInput): Promise<VocabCard>
   const card: VocabCard = {
     id,
     term: input.term.trim(),
-    ipa: input.ipa.trim(),
-    partOfSpeech: input.partOfSpeech.trim() || 'word',
+    ipa: input.ipa.trim() || existing?.ipa || '',
+    partOfSpeech: input.partOfSpeech.trim() || existing?.partOfSpeech || 'word',
     cefrLevel: normalizedCefr || existing?.cefrLevel,
     contextualMeaning: input.contextualMeaning.trim(),
     nuance: normalizedNuance !== undefined ? normalizedNuance || undefined : existing?.nuance,
-    contextSentence: input.contextSentence.trim(),
-    example: input.example.trim(),
+    contextSentence: input.contextSentence.trim() || existing?.contextSentence || '',
+    example: input.example.trim() || existing?.example || '',
     collocations:
       normalizedCollocations && normalizedCollocations.length > 0
         ? normalizedCollocations

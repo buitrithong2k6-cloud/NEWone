@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dictionaryCache } from '../services/dictionaryCache';
 import { lookupWordInContext } from '../services/geminiDictionary';
 import { lookupPhraseWithCache, PhraseLookupResult, PhraseLookupError } from '../services/phraseLookupService';
@@ -14,10 +14,13 @@ import {
   WordLookupResult,
 } from '../types/dictionary';
 import { SelectedWordInfo } from '../types/lesson';
+import { VocabCard } from '../types/vocab';
 
 interface UseWordLookupOptions {
   onBeforeOpen?: () => void;
   onNotify: (message: string) => void;
+  savedCards?: VocabCard[];
+  findSavedCard?: (term: string) => VocabCard | undefined;
   isTermInContextSaved?: (term: string, contextSentence: string) => boolean;
   onToggleVocabCard?: (
     result: WordLookupResult,
@@ -34,6 +37,7 @@ export interface UseWordLookupReturn {
   error: DictionaryLookupError | null;
   audioStatus: AudioPlaybackPhase;
   isSaved: boolean;
+  savedCard: VocabCard | null;
   selectWord: (word: SelectedWordInfo | null) => void;
   selectPhrase: (phrase: string, contextSentence: string) => void;
   closeLookup: () => void;
@@ -44,9 +48,37 @@ export interface UseWordLookupReturn {
 
 const LOOKUP_AUDIO_KEY = 'word-lookup:us';
 
+function vocabCardToWordLookupResult(card: VocabCard): WordLookupResult {
+  const isMedicalTerm = card.category === 'medical' || Boolean(card.medicalBreakdown);
+  return {
+    word: card.term,
+    ipa: card.ipa || '',
+    partOfSpeech: card.partOfSpeech || 'word',
+    contextualMeaning: card.contextualMeaning,
+    example: card.example || card.contextSentence || '',
+    isMedicalTerm,
+    medicalBreakdown: card.medicalBreakdown,
+    category: card.category,
+    domainLabel: card.domainLabel,
+  };
+}
+
+function vocabCardToPhraseLookupResult(card: VocabCard): PhraseLookupResult {
+  return {
+    phrase: card.term,
+    category: (card.partOfSpeech || card.domainLabel || 'Cụm từ & Giới từ') as PhraseLookupResult['category'],
+    meaningVi: card.contextualMeaning,
+    explanationVi: card.nuance || '',
+    exampleEn: card.example || card.contextSentence || '',
+    exampleVi: '',
+  };
+}
+
 export function useWordLookup({
   onBeforeOpen,
   onNotify,
+  savedCards,
+  findSavedCard,
   isTermInContextSaved,
   onToggleVocabCard,
 }: UseWordLookupOptions): UseWordLookupReturn {
@@ -60,14 +92,37 @@ export function useWordLookup({
 
   const requestSeqRef = useRef<number>(0);
 
+  const findCardInVault = useCallback(
+    (term: string): VocabCard | undefined => {
+      const normalized = term.trim().toLowerCase();
+      if (!normalized) return undefined;
+      if (findSavedCard) {
+        const hit = findSavedCard(term);
+        if (hit && hit.term.trim().toLowerCase() === normalized) {
+          return hit;
+        }
+      }
+      if (savedCards && savedCards.length > 0) {
+        return savedCards.find(
+          (card) => card.term.trim().toLowerCase() === normalized,
+        );
+      }
+      return undefined;
+    },
+    [findSavedCard, savedCards],
+  );
+
   const checkSaved = useCallback(
     (term: string, contextSentence: string): boolean => {
+      if (findCardInVault(term)) {
+        return true;
+      }
       if (isTermInContextSaved) {
         return isTermInContextSaved(term, contextSentence);
       }
       return storageService.isVocabSaved(term);
     },
-    [isTermInContextSaved],
+    [findCardInVault, isTermInContextSaved],
   );
 
   useEffect(() => {
@@ -88,8 +143,17 @@ export function useWordLookup({
       setError(null);
       setPhraseResult(null);
 
-      // Tier 1 RAM synchronous fast path (0ms)
+      // Tier 0 Vocab Vault synchronous fast path (no Gemini API call)
       if (!bypassCache) {
+        const savedHit = findCardInVault(wordInfo.cleanWord);
+        if (savedHit) {
+          setResult(vocabCardToWordLookupResult(savedHit));
+          setIsLoading(false);
+          setIsSaved(true);
+          return;
+        }
+
+        // Tier 1 RAM synchronous fast path (0ms)
         const ramHit = dictionaryCache.getFromRam(wordInfo.cleanWord, wordInfo.contextSentence);
         if (ramHit) {
           setResult(ramHit);
@@ -127,7 +191,7 @@ export function useWordLookup({
         }
       }
     },
-    [checkSaved],
+    [checkSaved, findCardInVault],
   );
 
   const selectPhrase = useCallback(
@@ -143,17 +207,37 @@ export function useWordLookup({
         contextSentence,
       };
 
+      const seq = requestSeqRef.current + 1;
+      requestSeqRef.current = seq;
+
       setSelectedWord(wordInfo);
+      setError(null);
+
+      // Tier 0 Vocab Vault fast path for saved phrases / multi-word terms
+      const savedHit = findCardInVault(phrase);
+      if (savedHit) {
+        const isPhraseOnly =
+          savedHit.category === 'phrase' &&
+          !savedHit.medicalBreakdown &&
+          (!savedHit.ipa || savedHit.ipa.startsWith('['));
+        if (isPhraseOnly) {
+          setResult(null);
+          setPhraseResult(vocabCardToPhraseLookupResult(savedHit));
+        } else {
+          setPhraseResult(null);
+          setResult(vocabCardToWordLookupResult(savedHit));
+        }
+        setIsLoading(false);
+        setIsSaved(true);
+        return;
+      }
+
       setResult(null);
       setPhraseResult(null);
-      setError(null);
       setIsLoading(true);
 
       const isSavedNow = checkSaved(phrase, contextSentence);
       setIsSaved(isSavedNow);
-
-      const seq = requestSeqRef.current + 1;
-      requestSeqRef.current = seq;
 
       try {
         const data = await lookupPhraseWithCache(phrase, contextSentence);
@@ -183,7 +267,7 @@ export function useWordLookup({
         }
       }
     },
-    [onBeforeOpen, checkSaved],
+    [onBeforeOpen, checkSaved, findCardInVault],
   );
 
   const closeLookup = useCallback(() => {
@@ -251,8 +335,25 @@ export function useWordLookup({
     await playUsWord(spokenWord, LOOKUP_AUDIO_KEY);
   }, [selectedWord, result, phraseResult]);
 
+  const savedCard = useMemo<VocabCard | null>(() => {
+    if (!selectedWord) return null;
+    const lookupTerm =
+      phraseResult?.phrase || result?.word || selectedWord.cleanWord;
+    return (
+      findCardInVault(lookupTerm) ??
+      findCardInVault(selectedWord.cleanWord) ??
+      null
+    );
+  }, [selectedWord, phraseResult, result, findCardInVault]);
+
+  const hasVaultSource = Boolean(savedCards || findSavedCard);
+  const effectiveIsSaved = hasVaultSource ? Boolean(savedCard) : isSaved;
+
   const toggleSaveWord = useCallback(() => {
     if (!selectedWord) return;
+    const targetContextSentence = savedCard
+      ? savedCard.contextSentence
+      : selectedWord.contextSentence;
 
     if (phraseResult) {
       if (onToggleVocabCard) {
@@ -266,7 +367,7 @@ export function useWordLookup({
           category: 'phrase',
           domainLabel: phraseResult.category,
         };
-        void onToggleVocabCard(mappedResult, selectedWord.contextSentence, '').then((nowSaved) => {
+        void onToggleVocabCard(mappedResult, targetContextSentence, '').then((nowSaved) => {
           setIsSaved(nowSaved);
         });
         return;
@@ -278,7 +379,7 @@ export function useWordLookup({
         partOfSpeech: phraseResult.category,
         contextualMeaning: phraseResult.meaningVi,
         example: `${phraseResult.exampleEn} (${phraseResult.exampleVi})`,
-        contextSentence: selectedWord.contextSentence,
+        contextSentence: targetContextSentence,
         isMedicalTerm: false,
         savedAt: Date.now(),
       });
@@ -294,7 +395,7 @@ export function useWordLookup({
     if (!result) return;
 
     if (onToggleVocabCard) {
-      void onToggleVocabCard(result, selectedWord.contextSentence, selectedWord.ipa || '').then(
+      void onToggleVocabCard(result, targetContextSentence, selectedWord.ipa || '').then(
         (nowSaved) => {
           setIsSaved(nowSaved);
         },
@@ -308,7 +409,7 @@ export function useWordLookup({
       partOfSpeech: result.partOfSpeech,
       contextualMeaning: result.contextualMeaning,
       example: result.example,
-      contextSentence: selectedWord.contextSentence,
+      contextSentence: targetContextSentence,
       isMedicalTerm: result.isMedicalTerm,
       medicalBreakdown: result.medicalBreakdown,
       savedAt: Date.now(),
@@ -319,7 +420,7 @@ export function useWordLookup({
         ? `Đã lưu từ "${result.word}" vào danh sách ôn tập.`
         : `Đã bỏ lưu từ "${result.word}".`,
     );
-  }, [selectedWord, result, phraseResult, onToggleVocabCard, onNotify]);
+  }, [selectedWord, savedCard, result, phraseResult, onToggleVocabCard, onNotify]);
 
   return {
     selectedWord,
@@ -328,7 +429,8 @@ export function useWordLookup({
     isLoading,
     error,
     audioStatus,
-    isSaved,
+    isSaved: effectiveIsSaved,
+    savedCard,
     selectWord,
     selectPhrase,
     closeLookup,
