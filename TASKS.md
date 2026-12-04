@@ -38,3 +38,7 @@
   - Cài đặt `@supabase/supabase-js`, khởi tạo `supabaseClient.ts` (PKCE auth, safe fallback Guest).
   - Xây dựng `cloudSyncService.ts` & hook `useAuthSync.ts` (đồng bộ Local-First 2 chiều với bảng `user_cloud_states`, debounce 2000ms sau thao tác học, `visibilitychange` auto-pull trên iPad, tùy chọn đồng bộ Gemini API Key).
   - Tích hợp `SyncBackupModal` hiển thị tài khoản Google & đồng bộ đám mây + sao lưu tệp JSON ngoại tuyến, đồng thời dọn sạch mã PIN cũ và route PIN sync relay trên server (`server.ts`, xóa `server/syncStore.ts`).
+- [x] **Task 14: UI/UX System Overhaul, Design Tokens, 60fps & Component Sync**
+  - Chuẩn hóa toàn bộ ứng dụng sang hệ Design Token mới (nền giấy ấm `#F7F6F2` / tối `#0B0E14`, màu nhấn Indigo `#4F46E5` / `#6366F1`, bóng đổ bề mặt `--es-shadow-card` / `--es-shadow-float`, loại bỏ hoàn toàn viền đen cứng Wireframe Look).
+  - Hoàn tất tách font tiếng Anh `.font-en` (`Satoshi`), giữ `Plus Jakarta Sans` chuẩn dấu cho UI tiếng Việt và `JetBrains Mono` cho IPA/thời gian; bổ sung phản hồi chạm `.es-pressable` và `safe-area-inset` cho Safari iPadOS/Mobile.
+  - Đồng bộ 100% 3 phân hệ chính (Shadowing, Writing, Từ vựng SRS + Popup Tra từ) cùng 11 tệp phụ (Modal, Menu nổi, AI Coach Drawer, Writing Tutor/Summary, Kho bài Writing, Tạo từ AI, Fallback).

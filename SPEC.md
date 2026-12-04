@@ -22,6 +22,13 @@
   - **Thẻ Flashcard Mobile (`< 768px`):** Mặt trước gọn giữa màn hình (nhãn chuyên ngành + CEFR, 1 nút loa `US`, từ + IPA, nút gạt `Hiện câu ngữ cảnh gốc` mặc định ẩn, gợi ý chạm lật); Mặt sau 1 cột dọc cuộn nội bộ (Từ + IPA → Khối `THÀNH TỐ` 3 ô chỉ hiện khi Y khoa → `ĐỊNH NGHĨA NGỮ CẢNH` + từ loại + sắc thái `nuance` + chip `Cụm đi kèm` → `CÂU VÍ DỤ THỰC TẾ` highlight từ kèm nút `Nghe câu mẫu (US)` + gạt tốc độ `0.8x / 1.0x` → nút ẩn/hiện câu ngữ cảnh gốc); đáy màn hình ghim cố định (`safe-area-inset-bottom`) 3 nút ngang hàng `✕ Quên` | `⊙ Khó` | `✓ Thuộc`.
   - **Thẻ Flashcard Desktop / iPad (`>= 768px`):** Vùng thẻ cuộn nội bộ căn giữa (`max-w-[780px]`), đỉnh thẻ hiện nhãn chuyên ngành + CEFR + 1 nút loa `US` + từ lớn + IPA + hàng phân tách thành tố (nếu Y khoa); thân thẻ chia 2 cột song song trong 2 hộp chìm (`ĐỊNH NGHĨA NGỮ CẢNH` kèm sắc thái `nuance` & chip `Cụm đi kèm` bên trái, `CÂU VÍ DỤ THỰC TẾ` highlight từ + nút `Nghe câu mẫu (US)` + gạt tốc độ `0.8x / 1.0x` bên phải); mép dưới ghim cố định thanh 3 nút chấm điểm kèm phím tắt `[1]` Quên, `[2]` Khó, `[3]` Thuộc, `[Space]` lật thẻ và `[←/→]` chuyển thẻ.
 
+## Quy chuẩn Giao diện & Design Tokens (UI Architecture)
+- **Hệ màu 60-30-10 & Bề mặt:** Nền giấy ấm (`#F7F6F2` light / `#0B0E14` dark) kết hợp màu nhấn Indigo (`#4F46E5` / `#6366F1`), bóng đổ bề mặt `--es-shadow-card` / `--es-shadow-float` và loại bỏ hoàn toàn viền đen cứng Wireframe Look.
+- **Bộ màu Pastel chấm điểm & Sắc thái:** Sử dụng các tone `mint`, `peach`, `rose`, `lavender` cho trạng thái SRS, thẻ từ vựng và chỉ số tiến độ.
+- **Quy tắc Typography:** Tách font tiếng Anh `.font-en` (`Satoshi`), giữ `Plus Jakarta Sans` cho UI tiếng Việt và `JetBrains Mono` cho IPA / thời gian / mã code.
+- **Chuẩn chạm 60fps & Responsive:** Phản hồi chạm `.es-pressable`, vùng bấm tối thiểu `40–44px`, xử lý `safe-area-inset` cho Safari iPadOS/Mobile.
+- **Nguyên tắc kỹ thuật UI:** Tinh chỉnh giao diện hoàn toàn không làm thay đổi hay ảnh hưởng đến logic cốt lõi của IndexedDB, Supabase Auth hay các route API backend.
+
 ## 3. Tính năng Cốt lõi
 1. **Nạp bài học độc lập, Trình phát HTML5 Audio/Video & Ghi nhớ vị trí phát:**
    - Nạp danh sách bài học từ `public/lessons/index.json` và tải chi tiết `public/lessons/<folder>/lesson.json` + file media đi kèm (`src/services/lessonLoader.ts`).

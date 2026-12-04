@@ -1,3 +1,9 @@
+## [2026-12-04] — UI/UX System Overhaul & Design Token Standardization
+### Tính năng & Nâng cấp mới
+- **UI/UX System Overhaul (Scoped Polish):** Chuẩn hóa toàn bộ ứng dụng sang hệ Design Token mới (nền giấy ấm `#F7F6F2` / tối `#0B0E14`, màu nhấn Indigo `#4F46E5` / `#6366F1`, bóng đổ bề mặt `--es-shadow-card` / `--es-shadow-float`, loại bỏ hoàn toàn viền đen cứng Wireframe Look).
+- **Dual-Language Typography & 60fps:** Tách font tiếng Anh `.font-en` (`Satoshi`), giữ `Plus Jakarta Sans` chuẩn dấu cho UI tiếng Việt và `JetBrains Mono` cho IPA/thời gian; bổ sung phản hồi chạm `.es-pressable` và `safe-area-inset` cho Safari iPadOS/Mobile.
+- **Đồng bộ 100% thành phần:** Hoàn tất tinh chỉnh toàn bộ 3 phân hệ chính (Shadowing, Writing, Từ vựng SRS + Popup Tra từ) cùng 11 tệp phụ (Modal, Menu nổi, AI Coach Drawer, Writing Tutor/Summary, Kho bài Writing, Tạo từ AI, Fallback).
+
 - **2026-11-21:** Tái cấu trúc Task 2 sang kiến trúc nạp bài học độc lập từ `public/lessons/` + mở file từ bộ nhớ máy (`URL.createObjectURL`), trình phát HTML5 Audio/Video với karaoke highlight `requestAnimationFrame` (`syncEngine.ts` 2 tầng) và tinh chỉnh cục bộ `Start/End ±0.2s` lưu qua `storageService.ts`.
 - **2026-11-21:** Lưu bền vững bài học `[Từ máy]` vào IndexedDB (`localLessonStorage.ts`), tách `allLessons`/`currentLessonId` giữ nguyên danh sách & `objectUrl` khi chuyển bài, tự ghi đè bài trùng và thêm nút xóa bài từ máy trên thanh tiêu đề.
 - **2026-11-21:** Gỡ bỏ cụm chỉnh `Start/End/Reset`, thu gọn nút "Mở từ máy" thành icon trên Mobile và triển khai bố cục Mobile (`< 768px`) dùng `100dvh` với `StickyMediaBar`, `MobileTabSwitcher`, `ActivePracticePanel` cùng tự cuộn `scrollIntoView` ở tab danh sách.
@@ -9,6 +15,7 @@
 - **2026-11-21:** Hoàn thiện Task 5: Thu âm iPad/Android (`audioRecorderService.ts` hỗ trợ Safari/Chrome, lọc im lặng, giải phóng micro/AudioContext), chấm phát âm đa phương thức Gemini Audio (`server/pronunciationEvaluator.ts`, `POST /api/pronunciation/evaluate`), luồng 4 trạng thái chống tốn RPD kèm Nghe lại giọng mình (`SpeakingStudio.tsx`, `usePronunciationPractice.ts`), chip từ 3 màu phát giọng US, 5 mục nhận xét (Accordion trên Mobile) và đồng bộ `Best Score` (≥ 75%) trong IndexedDB (`pronunciationEvalService.ts`).
 - **2026-11-21:** Tối ưu Task 5: gom 1 nguồn API Key duy nhất tại `storageService.ts`, phân loại lỗi minh bạch trong `server/pronunciationEvaluator.ts` (không đổ oan API Key cho lỗi 400/403/404/429/500, tự bỏ `thinkingConfig` khi 400 với audio), thêm nút 1 chạm `Dừng & Chấm ngay` + `Nghe thử` + `Hủy` và giữ thanh mini `Nghe lại giọng mình` ngay trong khung kết quả.
 - **2026-11-22:** Hoàn thiện Task 6: đóng gói PWA (manifest, Service Worker, icon 180/192/512, cài đặt iPad/Mobile qua `usePwaInstall`), đồng bộ & sao lưu dữ liệu qua Mã PIN (`server/syncStore.ts`, `syncService.ts`, `SyncBackupModal.tsx`) và tối ưu cảm ứng iPadOS.
+
 ## [2026-11-24] — Nâng cấp Speaking Studio 2.0, AI Coach, Writing Lab & App Icon ES
 ### Tính năng & Nâng cấp mới
 - **Speaking Studio 2.0 & AI Coach:**

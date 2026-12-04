@@ -12,6 +12,24 @@ export type SrsRating = 'forgot' | 'hard' | 'good';
 
 export type ExampleDifficultyLevel = 'auto' | 'basic' | 'advanced';
 
+export type VocabFolderGroup = 'medical' | 'general';
+
+export type VocabSourceType = 'book-pack' | 'ai-extract' | 'lookup' | 'manual';
+
+export interface VocabFolder {
+  id: string;
+  name: string;
+  group: VocabFolderGroup;
+  chapterNumber?: number;
+  isSystem?: boolean;
+  createdAt?: number;
+}
+
+export interface VocabFolderSummary extends VocabFolder {
+  totalCount: number;
+  dueCount: number;
+}
+
 export interface VocabCard {
   id: string;
   term: string;
@@ -28,6 +46,9 @@ export interface VocabCard {
   category: VocabCategory;
   domainLabel: string;
   medicalBreakdown?: MedicalBreakdown;
+  folderId?: string;
+  sourceType?: VocabSourceType;
+  sourceLessonTitle?: string;
   repetitions: number;
   intervalDays: number;
   nextReviewAt: number;
@@ -52,6 +73,9 @@ export interface VocabCardInput {
   domainLabel?: string;
   isMedicalTerm?: boolean;
   medicalBreakdown?: MedicalBreakdown;
+  folderId?: string;
+  sourceType?: VocabSourceType;
+  sourceLessonTitle?: string;
 }
 
 export type VocabGeneratorErrorCode =

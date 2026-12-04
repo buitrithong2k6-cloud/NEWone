@@ -10,28 +10,55 @@ import {
 } from '../services/pronunciationService';
 import {
   applySrsRating,
+  buildFolderSummaries,
   buildVocabCardId,
+  createCustomVocabFolder,
   deleteVocabCard,
   getAllVocabCards,
+  getCustomVocabFolders,
+  getFolderGroupById,
   isCardDue,
+  mergeCardsIntoFolder,
   putVocabCard,
+  putVocabCardsBatch,
+  resolveCardFolderId,
   upsertVocabCard,
   upsertVocabCardsPreserveSRS,
 } from '../services/vocabStorage';
 import { WordLookupResult } from '../types/dictionary';
-import { SrsRating, VocabCard, VocabCardInput, VocabFilterKey } from '../types/vocab';
+import {
+  SrsRating,
+  VocabCard,
+  VocabCardInput,
+  VocabFilterKey,
+  VocabFolder,
+  VocabFolderGroup,
+  VocabFolderSummary,
+  VocabSourceType,
+} from '../types/vocab';
 
 interface UseVocabVaultOptions {
   onNotify: (message: string) => void;
   onMutated?: () => void;
 }
 
+export interface VocabCardSaveOptions {
+  folderId?: string;
+  sourceType?: VocabSourceType;
+  sourceLessonTitle?: string;
+}
+
 export interface UseVocabVaultReturn {
   cards: VocabCard[];
   isLoaded: boolean;
   dueCount: number;
+  selectedFolderDueCount: number;
   srsFilter: VocabFilterKey;
   setSrsFilter: (filter: VocabFilterKey) => void;
+  selectedFolderId: string;
+  setSelectedFolderId: (folderId: string) => void;
+  customFolders: VocabFolder[];
+  folderSummaries: VocabFolderSummary[];
   sessionQueue: VocabCard[];
   sessionTotal: number;
   sessionCompleted: number;
@@ -54,9 +81,25 @@ export interface UseVocabVaultReturn {
     result: WordLookupResult,
     contextSentence: string,
     fallbackIpa?: string,
+    options?: VocabCardSaveOptions,
   ) => Promise<boolean>;
-  addManualTerm: (term: string, contextSentence: string) => Promise<VocabCard>;
-  saveGeneratedCards: (inputs: VocabCardInput[]) => Promise<VocabCard[]>;
+  addManualTerm: (
+    term: string,
+    contextSentence: string,
+    options?: VocabCardSaveOptions,
+  ) => Promise<VocabCard>;
+  saveGeneratedCards: (
+    inputs: VocabCardInput[],
+    options?: VocabCardSaveOptions,
+  ) => Promise<VocabCard[]>;
+  createCustomFolder: (name: string, group: VocabFolderGroup) => VocabFolder | null;
+  moveCardToFolder: (cardId: string, folderId: string) => Promise<VocabCard | null>;
+  importCardsToFolder: (
+    cards: Array<VocabCard | VocabCardInput>,
+    folderId: string,
+    sourceType?: VocabSourceType,
+    sourceLessonTitle?: string,
+  ) => Promise<{ addedCards: VocabCard[]; skippedCount: number }>;
   removeCard: (cardId: string) => Promise<void>;
   playCardUsAudio: (card: VocabCard) => Promise<void>;
   playExampleUsAudio: (
@@ -84,10 +127,30 @@ function matchesFilter(card: VocabCard, filter: VocabFilterKey, now: number): bo
   }
 }
 
+function matchesFolderFilter(
+  card: VocabCard,
+  selectedFolderId: string,
+  customFolders: VocabFolder[],
+): boolean {
+  if (!selectedFolderId || selectedFolderId === 'all') {
+    return true;
+  }
+  const resolvedFolderId = resolveCardFolderId(card);
+  if (selectedFolderId === 'group:medical') {
+    return getFolderGroupById(resolvedFolderId, customFolders) === 'medical';
+  }
+  if (selectedFolderId === 'group:general') {
+    return getFolderGroupById(resolvedFolderId, customFolders) === 'general';
+  }
+  return resolvedFolderId === selectedFolderId;
+}
+
 export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): UseVocabVaultReturn {
   const [cards, setCards] = useState<VocabCard[]>([]);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
   const [srsFilter, setSrsFilterState] = useState<VocabFilterKey>('all');
+  const [selectedFolderId, setSelectedFolderIdState] = useState<string>('all');
+  const [customFolders, setCustomFolders] = useState<VocabFolder[]>(() => getCustomVocabFolders());
   const [queueIds, setQueueIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [sessionTotal, setSessionTotal] = useState<number>(0);
@@ -96,18 +159,33 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
   const [showContextSentence, setShowContextSentence] = useState<boolean>(false);
   const [audioState, setAudioState] = useState<AudioPlaybackState>({ key: null, phase: 'idle' });
 
-  const buildDueQueueIds = useCallback((sourceCards: VocabCard[], filter: VocabFilterKey) => {
-    const now = Date.now();
-    return sourceCards
-      .filter((card) => isCardDue(card, now) && matchesFilter(card, filter, now))
-      .sort((a, b) => a.nextReviewAt - b.nextReviewAt)
-      .map((card) => card.id);
-  }, []);
+  const buildDueQueueIds = useCallback(
+    (
+      sourceCards: VocabCard[],
+      filter: VocabFilterKey,
+      folderId: string,
+      customFolderList: VocabFolder[],
+    ) => {
+      const now = Date.now();
+      return sourceCards
+        .filter(
+          (card) =>
+            isCardDue(card, now) &&
+            matchesFilter(card, filter, now) &&
+            matchesFolderFilter(card, folderId, customFolderList),
+        )
+        .sort((a, b) => a.nextReviewAt - b.nextReviewAt)
+        .map((card) => card.id);
+    },
+    [],
+  );
 
   const reload = useCallback(async () => {
     const loaded = await getAllVocabCards();
+    const latestCustomFolders = getCustomVocabFolders();
     setCards(loaded);
-    const dueIds = buildDueQueueIds(loaded, srsFilter);
+    setCustomFolders(latestCustomFolders);
+    const dueIds = buildDueQueueIds(loaded, srsFilter, selectedFolderId, latestCustomFolders);
     setQueueIds(dueIds);
     setCurrentIndex(0);
     setSessionTotal(dueIds.length);
@@ -115,7 +193,7 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
     setIsFlipped(false);
     setShowContextSentence(false);
     setIsLoaded(true);
-  }, [buildDueQueueIds, srsFilter]);
+  }, [buildDueQueueIds, srsFilter, selectedFolderId]);
 
   // Load & migrate IndexedDB vocab cards on mount + subscribe to audio engine state
   useEffect(() => {
@@ -124,8 +202,10 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
 
     void getAllVocabCards().then((loaded) => {
       if (!active) return;
+      const initialCustomFolders = getCustomVocabFolders();
       setCards(loaded);
-      const initialIds = buildDueQueueIds(loaded, 'all');
+      setCustomFolders(initialCustomFolders);
+      const initialIds = buildDueQueueIds(loaded, 'all', 'all', initialCustomFolders);
       setQueueIds(initialIds);
       setCurrentIndex(0);
       setSessionTotal(initialIds.length);
@@ -153,6 +233,19 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
     return cards.filter((card) => isCardDue(card, now)).length;
   }, [cards]);
 
+  const selectedFolderDueCount = useMemo(() => {
+    const now = Date.now();
+    return cards.filter(
+      (card) =>
+        isCardDue(card, now) && matchesFolderFilter(card, selectedFolderId, customFolders),
+    ).length;
+  }, [cards, selectedFolderId, customFolders]);
+
+  const folderSummaries = useMemo(
+    () => buildFolderSummaries(cards, customFolders),
+    [cards, customFolders],
+  );
+
   const sessionQueue = useMemo(() => {
     const list: VocabCard[] = [];
     for (const id of queueIds) {
@@ -178,35 +271,52 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
     (nextFilter: VocabFilterKey) => {
       resetCardViewState();
       setSrsFilterState(nextFilter);
-      const ids = buildDueQueueIds(cards, nextFilter);
+      const ids = buildDueQueueIds(cards, nextFilter, selectedFolderId, customFolders);
       setQueueIds(ids);
       setCurrentIndex(0);
       setSessionTotal(ids.length);
       setSessionCompleted(0);
     },
-    [cards, buildDueQueueIds, resetCardViewState],
+    [cards, selectedFolderId, customFolders, buildDueQueueIds, resetCardViewState],
+  );
+
+  const setSelectedFolderId = useCallback(
+    (nextFolderId: string) => {
+      resetCardViewState();
+      setSelectedFolderIdState(nextFolderId);
+      const ids = buildDueQueueIds(cards, srsFilter, nextFolderId, customFolders);
+      setQueueIds(ids);
+      setCurrentIndex(0);
+      setSessionTotal(ids.length);
+      setSessionCompleted(0);
+    },
+    [cards, srsFilter, customFolders, buildDueQueueIds, resetCardViewState],
   );
 
   const restartDueSession = useCallback(() => {
     resetCardViewState();
-    const ids = buildDueQueueIds(cards, srsFilter);
+    const ids = buildDueQueueIds(cards, srsFilter, selectedFolderId, customFolders);
     setQueueIds(ids);
     setCurrentIndex(0);
     setSessionTotal(ids.length);
     setSessionCompleted(0);
-  }, [cards, srsFilter, buildDueQueueIds, resetCardViewState]);
+  }, [cards, srsFilter, selectedFolderId, customFolders, buildDueQueueIds, resetCardViewState]);
 
   const practiceAllCards = useCallback(() => {
     resetCardViewState();
     const now = Date.now();
     const ids = cards
-      .filter((card) => matchesFilter(card, srsFilter === 'due' ? 'all' : srsFilter, now))
+      .filter(
+        (card) =>
+          matchesFilter(card, srsFilter === 'due' ? 'all' : srsFilter, now) &&
+          matchesFolderFilter(card, selectedFolderId, customFolders),
+      )
       .map((card) => card.id);
     setQueueIds(ids);
     setCurrentIndex(0);
     setSessionTotal(ids.length);
     setSessionCompleted(0);
-  }, [cards, srsFilter, resetCardViewState]);
+  }, [cards, srsFilter, selectedFolderId, customFolders, resetCardViewState]);
 
   const flipCard = useCallback(() => {
     setIsFlipped((prev) => !prev);
@@ -274,6 +384,7 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
       result: WordLookupResult,
       contextSentence: string,
       fallbackIpa = '',
+      options?: VocabCardSaveOptions,
     ): Promise<boolean> => {
       const id = buildVocabCardId(result.word, contextSentence);
       if (cardById.has(id)) {
@@ -296,26 +407,45 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
         domainLabel: result.domainLabel,
         isMedicalTerm: result.isMedicalTerm,
         medicalBreakdown: result.medicalBreakdown,
+        folderId: options?.folderId,
+        sourceType: options?.sourceType ?? 'lookup',
+        sourceLessonTitle: options?.sourceLessonTitle,
       });
       onMutated?.();
 
       setCards((prev) => [saved, ...prev.filter((c) => c.id !== saved.id)]);
-      setQueueIds((prev) => {
-        if (prev.includes(saved.id)) return prev;
-        setSessionTotal((total) => total + 1);
-        return [...prev, saved.id];
-      });
+      const now = Date.now();
+      if (
+        isCardDue(saved, now) &&
+        matchesFilter(saved, srsFilter, now) &&
+        matchesFolderFilter(saved, selectedFolderId, customFolders)
+      ) {
+        setQueueIds((prev) => {
+          if (prev.includes(saved.id)) return prev;
+          setSessionTotal((total) => total + 1);
+          return [...prev, saved.id];
+        });
+      }
       onNotify(`Đã lưu "${saved.term}" vào Kho từ vựng (SRS).`);
       return true;
     },
-    [cardById, onNotify, onMutated],
+    [cardById, srsFilter, selectedFolderId, customFolders, onNotify, onMutated],
   );
 
   const addManualTerm = useCallback(
-    async (term: string, contextSentence: string): Promise<VocabCard> => {
+    async (
+      term: string,
+      contextSentence: string,
+      options?: VocabCardSaveOptions,
+    ): Promise<VocabCard> => {
       const cleanTerm = term.trim();
       const cleanContext = contextSentence.trim();
       const lookup = await lookupWordInContext(cleanTerm, cleanContext);
+
+      const activeConcreteFolderId =
+        selectedFolderId !== 'all' && !selectedFolderId.startsWith('group:')
+          ? selectedFolderId
+          : undefined;
 
       const saved = await upsertVocabCard({
         term: lookup.word || cleanTerm,
@@ -328,25 +458,44 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
         domainLabel: lookup.domainLabel,
         isMedicalTerm: lookup.isMedicalTerm,
         medicalBreakdown: lookup.medicalBreakdown,
+        folderId: options?.folderId ?? activeConcreteFolderId,
+        sourceType: options?.sourceType ?? 'manual',
+        sourceLessonTitle: options?.sourceLessonTitle,
       });
       onMutated?.();
 
       setCards((prev) => [saved, ...prev.filter((c) => c.id !== saved.id)]);
-      setQueueIds((prev) => {
-        if (prev.includes(saved.id)) return prev;
-        setSessionTotal((total) => total + 1);
-        return [saved.id, ...prev];
-      });
+      const now = Date.now();
+      if (
+        isCardDue(saved, now) &&
+        matchesFilter(saved, srsFilter, now) &&
+        matchesFolderFilter(saved, selectedFolderId, customFolders)
+      ) {
+        setQueueIds((prev) => {
+          if (prev.includes(saved.id)) return prev;
+          setSessionTotal((total) => total + 1);
+          return [saved.id, ...prev];
+        });
+      }
       onNotify(`Đã thêm "${saved.term}" vào Kho từ vựng.`);
       return saved;
     },
-    [onNotify, onMutated],
+    [srsFilter, selectedFolderId, customFolders, onNotify, onMutated],
   );
 
   const saveGeneratedCards = useCallback(
-    async (inputs: VocabCardInput[]): Promise<VocabCard[]> => {
+    async (
+      inputs: VocabCardInput[],
+      options?: VocabCardSaveOptions,
+    ): Promise<VocabCard[]> => {
       if (inputs.length === 0) return [];
-      const savedList = await upsertVocabCardsPreserveSRS(inputs);
+      const enrichedInputs: VocabCardInput[] = inputs.map((input) => ({
+        ...input,
+        folderId: input.folderId ?? options?.folderId,
+        sourceType: input.sourceType ?? options?.sourceType ?? 'ai-extract',
+        sourceLessonTitle: input.sourceLessonTitle ?? options?.sourceLessonTitle,
+      }));
+      const savedList = await upsertVocabCardsPreserveSRS(enrichedInputs);
       if (savedList.length === 0) return [];
       onMutated?.();
 
@@ -359,7 +508,12 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
       });
 
       const dueMatchingIds = savedList
-        .filter((card) => isCardDue(card, now) && matchesFilter(card, srsFilter, now))
+        .filter(
+          (card) =>
+            isCardDue(card, now) &&
+            matchesFilter(card, srsFilter, now) &&
+            matchesFolderFilter(card, selectedFolderId, customFolders),
+        )
         .map((card) => card.id);
 
       if (dueMatchingIds.length > 0) {
@@ -375,7 +529,98 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
       onNotify(`Đã lưu ${savedList.length} thẻ từ vựng vào Kho (SRS).`);
       return savedList;
     },
-    [srsFilter, onNotify, onMutated],
+    [srsFilter, selectedFolderId, customFolders, onNotify, onMutated],
+  );
+
+  const createCustomFolder = useCallback(
+    (name: string, group: VocabFolderGroup): VocabFolder | null => {
+      const cleanName = name.trim();
+      if (!cleanName) {
+        onNotify('Vui lòng nhập tên thư mục.');
+        return null;
+      }
+      const created = createCustomVocabFolder(cleanName, group);
+      setCustomFolders(getCustomVocabFolders());
+      onNotify(`Đã tạo thư mục "${created.name}".`);
+      return created;
+    },
+    [onNotify],
+  );
+
+  const moveCardToFolder = useCallback(
+    async (cardId: string, folderId: string): Promise<VocabCard | null> => {
+      const target = cardById.get(cardId);
+      const cleanFolderId = folderId.trim();
+      if (!target || !cleanFolderId) return null;
+
+      const updated: VocabCard = {
+        ...target,
+        folderId: cleanFolderId,
+        updatedAt: Date.now(),
+      };
+      await putVocabCard(updated);
+      onMutated?.();
+      setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+
+      if (!matchesFolderFilter(updated, selectedFolderId, customFolders)) {
+        setQueueIds((prev) => prev.filter((id) => id !== updated.id));
+      }
+
+      onNotify(`Đã chuyển "${updated.term}" sang thư mục mới.`);
+      return updated;
+    },
+    [cardById, selectedFolderId, customFolders, onMutated, onNotify],
+  );
+
+  const importCardsToFolder = useCallback(
+    async (
+      incomingCards: Array<VocabCard | VocabCardInput>,
+      folderId: string,
+      sourceType: VocabSourceType = 'book-pack',
+      sourceLessonTitle?: string,
+    ): Promise<{ addedCards: VocabCard[]; skippedCount: number }> => {
+      const { mergedCards, addedCards, skippedCount } = mergeCardsIntoFolder(
+        cards,
+        incomingCards,
+        folderId,
+        { sourceType, sourceLessonTitle },
+      );
+
+      if (addedCards.length > 0) {
+        await putVocabCardsBatch(addedCards);
+        onMutated?.();
+        setCards(mergedCards);
+
+        const now = Date.now();
+        const dueMatchingIds = addedCards
+          .filter(
+            (card) =>
+              isCardDue(card, now) &&
+              matchesFilter(card, srsFilter, now) &&
+              matchesFolderFilter(card, selectedFolderId, customFolders),
+          )
+          .map((card) => card.id);
+
+        if (dueMatchingIds.length > 0) {
+          setQueueIds((prev) => {
+            const existingSet = new Set(prev);
+            const toAdd = dueMatchingIds.filter((id) => !existingSet.has(id));
+            if (toAdd.length === 0) return prev;
+            setSessionTotal((total) => total + toAdd.length);
+            return [...toAdd, ...prev];
+          });
+        }
+
+        onNotify(
+          `Đã nạp ${addedCards.length} thẻ vào thư mục${skippedCount > 0 ? ` (bỏ qua ${skippedCount} thẻ trùng)` : ''}.`,
+        );
+      } else if (skippedCount > 0) {
+        onNotify(`Tất cả ${skippedCount} thẻ đã có sẵn trong kho (giữ nguyên tiến độ SRS).`);
+      }
+
+      return { addedCards, skippedCount };
+    },
+    [cards, srsFilter, selectedFolderId, customFolders, onMutated, onNotify],
   );
 
   const removeCard = useCallback(
@@ -407,8 +652,13 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
     cards,
     isLoaded,
     dueCount,
+    selectedFolderDueCount,
     srsFilter,
     setSrsFilter,
+    selectedFolderId,
+    setSelectedFolderId,
+    customFolders,
+    folderSummaries,
     sessionQueue,
     sessionTotal,
     sessionCompleted,
@@ -430,6 +680,9 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
     toggleSaveFromLookup,
     addManualTerm,
     saveGeneratedCards,
+    createCustomFolder,
+    moveCardToFolder,
+    importCardsToFolder,
     removeCard,
     playCardUsAudio,
     playExampleUsAudio,
