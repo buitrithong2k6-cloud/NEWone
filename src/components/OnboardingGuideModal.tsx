@@ -107,7 +107,11 @@ export function OnboardingGuideModal({ isOpen, onClose }: OnboardingGuideModalPr
   if (!isOpen) return null;
 
   const handleFinish = () => {
-    localStorage.setItem('es_onboarding_seen', '1');
+    try {
+      window.localStorage.setItem('es_onboarding_seen', '1');
+    } catch {
+      // Ignore storage quota or Safari private-mode SecurityError
+    }
     onClose();
   };
 

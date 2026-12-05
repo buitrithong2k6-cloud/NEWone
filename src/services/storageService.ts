@@ -46,18 +46,11 @@ export function hasCustomGeminiApiKey(): boolean {
 
 /**
  * Single source of truth for resolving the client-side Gemini API Key:
- * 1) User's saved key in localStorage (`english_studio_gemini_key`)
- * 2) Optional VITE_GEMINI_API_KEY env fallback
+ * Only reads the user's personal key stored in localStorage (`english_studio_gemini_key`).
+ * Returns '' when unset so backend `server.ts` falls back to server-side `process.env.GEMINI_API_KEY`.
  */
 export function resolveClientGeminiApiKey(): string {
-  const fromLocalStorage = getStoredGeminiApiKey();
-  if (fromLocalStorage) return fromLocalStorage;
-
-  const viteKey =
-    typeof import.meta.env.VITE_GEMINI_API_KEY === 'string'
-      ? import.meta.env.VITE_GEMINI_API_KEY.trim()
-      : '';
-  return viteKey;
+  return getStoredGeminiApiKey();
 }
 
 

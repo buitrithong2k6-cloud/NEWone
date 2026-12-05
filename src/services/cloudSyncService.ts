@@ -24,7 +24,7 @@ export interface CloudStatePayload extends SyncBackupPayload {
 
 export interface CloudPushOptions {
   theme: CloudThemePreference;
-  syncApiKey: boolean;
+  syncApiKey?: boolean;
 }
 
 export interface CloudPushResult {
@@ -32,6 +32,7 @@ export interface CloudPushResult {
   vocabCount: number;
   practiceCount: number;
   writingCount: number;
+  readingCount: number;
 }
 
 export interface CloudPullResult {
@@ -200,7 +201,8 @@ export async function pushLocalStateToCloud(
       hasSeenOnboarding,
     };
 
-    if (options.syncApiKey) {
+    const shouldSyncApiKey = options.syncApiKey === true;
+    if (shouldSyncApiKey) {
       const localKey = getStoredGeminiApiKey();
       if (localKey) {
         preferences.customApiKey = localKey;
@@ -231,6 +233,7 @@ export async function pushLocalStateToCloud(
       vocabCount: basePayload.vocabCards.length,
       practiceCount: basePayload.practiceRecords.length,
       writingCount: basePayload.writingLessons?.length ?? 0,
+      readingCount: basePayload.readingPassages?.length ?? 0,
     };
   } catch (err) {
     if (err instanceof CloudSyncError) {
@@ -264,7 +267,10 @@ export async function pullAndMergeCloudState(
     }
 
     const localTheme = options?.theme ?? readLocalThemePreference();
-    const localSyncApiKey = options?.syncApiKey ?? getSavedSyncApiKeyPreference();
+    const localSyncApiKey =
+      options?.syncApiKey !== undefined
+        ? options.syncApiKey === true
+        : getSavedSyncApiKeyPreference();
 
     if (!data || !data.payload) {
       const seeded = await pushLocalStateToCloud(userId, {
@@ -286,15 +292,15 @@ export async function pullAndMergeCloudState(
       validated.vocabCards,
       validated.practiceRecords,
       validated.writingLessons,
+      validated.readingPassages,
+      validated.vocabCustomFolders,
+      validated.readingCustomFolders,
     );
 
     applyCloudPreferences(cloudPreferences);
 
     const effectiveTheme = cloudPreferences?.theme ?? localTheme;
-    const effectiveSyncApiKey =
-      options?.syncApiKey !== undefined
-        ? options.syncApiKey
-        : localSyncApiKey || Boolean(cloudPreferences?.customApiKey);
+    const effectiveSyncApiKey = localSyncApiKey === true;
 
     const pushed = await pushLocalStateToCloud(userId, {
       theme: effectiveTheme,

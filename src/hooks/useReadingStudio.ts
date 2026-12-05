@@ -18,6 +18,7 @@ import {
   saveReadingPassage,
   updateReadingAttempt,
 } from '../services/readingStorage';
+import { SYNC_DATA_MERGED_EVENT } from '../services/syncService';
 import type {
   ReadingAttempt,
   ReadingChatMessage,
@@ -34,6 +35,7 @@ export type ReadingFolderFilterId = 'all' | 'group:medical' | 'group:general' | 
 export interface UseReadingStudioOptions {
   isActive?: boolean;
   onNotify?: (message: string) => void;
+  onMutated?: () => void;
 }
 
 function createChatMessageId(prefix: 'u' | 'a'): string {
@@ -44,7 +46,7 @@ function createChatMessageId(prefix: 'u' | 'a'): string {
 }
 
 export function useReadingStudio(options: UseReadingStudioOptions = {}) {
-  const { isActive = true, onNotify } = options;
+  const { isActive = true, onNotify, onMutated } = options;
 
   const [passages, setPassages] = useState<ReadingPassage[]>([]);
   const [activePassageId, setActivePassageId] = useState<string | null>(null);
@@ -96,6 +98,14 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
     };
   }, []);
 
+  const reload = useCallback(async () => {
+    const list = await loadReadingPassages();
+    if (!isMountedRef.current) return;
+    setPassages(list);
+    setCustomFolders(getCustomReadingFolders());
+    setIsLoadingList(false);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     setIsLoadingList(true);
@@ -103,6 +113,7 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
       .then((list) => {
         if (!cancelled && isMountedRef.current) {
           setPassages(list);
+          setCustomFolders(getCustomReadingFolders());
         }
       })
       .finally(() => {
@@ -115,6 +126,17 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleSyncMerged = () => {
+      void reload();
+    };
+    window.addEventListener(SYNC_DATA_MERGED_EVENT, handleSyncMerged);
+    return () => {
+      window.removeEventListener(SYNC_DATA_MERGED_EVENT, handleSyncMerged);
+    };
+  }, [reload]);
 
   const activePassage = useMemo(
     () => passages.find((p) => p.id === activePassageId) ?? null,
@@ -230,6 +252,7 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
       try {
         const created = createCustomReadingFolder(name, group);
         setCustomFolders(getCustomReadingFolders());
+        onMutated?.();
         onNotify?.(`Đã tạo thư mục "${created.name}".`);
         return created;
       } catch (err) {
@@ -241,7 +264,7 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
         return null;
       }
     },
-    [onNotify],
+    [onMutated, onNotify],
   );
 
   const movePassageToFolder = useCallback(
@@ -265,6 +288,7 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
       if (persisted && isMountedRef.current) {
         setPassages((prev) => prev.map((p) => (p.id === persisted.id ? persisted : p)));
       }
+      onMutated?.();
 
       const targetFolder = allFolders.find((f) => f.id === cleanedFolderId);
       onNotify?.(
@@ -274,7 +298,7 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
       );
       return persisted ?? optimisticUpdated;
     },
-    [allFolders, onNotify],
+    [allFolders, onMutated, onNotify],
   );
 
   const processAndSavePassage = useCallback(
@@ -299,6 +323,7 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
           folderId: explicitFolderId || resolveReadingFolderId(processed),
         };
         const saved = await saveReadingPassage(passageWithFolder);
+        onMutated?.();
         if (!isMountedRef.current) return saved;
 
         setPassages((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
@@ -329,7 +354,7 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
         }
       }
     },
-    [onNotify, resetSessionForPassage],
+    [onMutated, onNotify, resetSessionForPassage],
   );
 
   const createAndSaveFreePassage = useCallback(
@@ -350,6 +375,7 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
           folderId: freePassage.folderId || resolveReadingFolderId(freePassage),
         };
         const saved = await saveReadingPassage(passageWithFolder);
+        onMutated?.();
         if (!isMountedRef.current) return saved;
 
         setPassages((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
@@ -369,12 +395,13 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
         return null;
       }
     },
-    [onNotify, resetSessionForPassage],
+    [onMutated, onNotify, resetSessionForPassage],
   );
 
   const deletePassage = useCallback(
     async (id: string) => {
       await deleteReadingPassage(id);
+      onMutated?.();
       if (!isMountedRef.current) return;
 
       setPassages((prev) => prev.filter((p) => p.id !== id));
@@ -383,7 +410,7 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
       }
       onNotify?.('Đã xóa bài đọc.');
     },
-    [activePassageId, closePassage, onNotify],
+    [activePassageId, closePassage, onMutated, onNotify],
   );
 
   const setPracticeMode = useCallback(
@@ -440,9 +467,10 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
     if (persisted && isMountedRef.current) {
       setPassages((prev) => prev.map((p) => (p.id === persisted.id ? persisted : p)));
     }
+    onMutated?.();
 
     onNotify?.(`Đã nộp bài! Kết quả: ${score}/${total} câu đúng.`);
-  }, [activePassage, elapsedSec, isSubmitted, onNotify, selectedAnswers]);
+  }, [activePassage, elapsedSec, isSubmitted, onMutated, onNotify, selectedAnswers]);
 
   const resetAttempt = useCallback(() => {
     setSelectedAnswers({});
@@ -565,5 +593,6 @@ export function useReadingStudio(options: UseReadingStudioOptions = {}) {
     submitAttempt,
     resetAttempt,
     setActiveEvidenceQuestionId,
+    reload,
   };
 }

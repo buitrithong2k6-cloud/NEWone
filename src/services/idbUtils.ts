@@ -70,7 +70,9 @@ export async function idbGet<T>(
     const tx = db.transaction(storeName, 'readonly');
     const req = tx.objectStore(storeName).get(key);
     req.onsuccess = () => resolve(req.result as T | undefined);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(req.error ?? new Error('Không thể đọc dữ liệu từ IndexedDB.'));
+    tx.onerror = () => reject(tx.error ?? new Error('Không thể đọc dữ liệu từ IndexedDB.'));
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
   });
 }
 
@@ -83,7 +85,9 @@ export async function idbGetAll<T>(
     const tx = db.transaction(storeName, 'readonly');
     const req = tx.objectStore(storeName).getAll();
     req.onsuccess = () => resolve(Array.isArray(req.result) ? (req.result as T[]) : []);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(req.error ?? new Error('Không thể đọc danh sách từ IndexedDB.'));
+    tx.onerror = () => reject(tx.error ?? new Error('Không thể đọc danh sách từ IndexedDB.'));
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
   });
 }
 
@@ -99,6 +103,7 @@ export async function idbPut<T>(
     tx.objectStore(storeName).put(value);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error(errorMessage));
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
   });
 }
 
@@ -118,6 +123,7 @@ export async function idbPutBatch<T>(
     }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error(errorMessage));
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
   });
 }
 
@@ -133,5 +139,6 @@ export async function idbDelete(
     tx.objectStore(storeName).delete(key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error(errorMessage));
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
   });
 }

@@ -46,7 +46,16 @@ export default function App() {
   const [isLocalModalOpen, setIsLocalModalOpen] = useState<boolean>(false);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
-  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => !localStorage.getItem('es_onboarding_seen'));
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => {
+    const hasSeenOnboarding = (() => {
+      try {
+        return Boolean(window.localStorage.getItem('es_onboarding_seen'));
+      } catch {
+        return true;
+      }
+    })();
+    return !hasSeenOnboarding;
+  });
   const hasModalOpen = isApiKeyModalOpen || isLocalModalOpen || isSyncModalOpen || isOnboardingOpen;
   const [hasCustomApiKey, setHasCustomApiKey] = useState<boolean>(() => hasCustomGeminiApiKey());
   const [mobileTab, setMobileTab] = useState<MobilePracticeTab>('practice');
@@ -106,6 +115,7 @@ export default function App() {
   const readingStudio = useReadingStudio({
     isActive: appMode === 'reading',
     onNotify: showToast,
+    onMutated: scheduleCloudSync,
   });
 
   const isReadingLookupLocked = appMode === 'reading' && readingStudio.isLookupLocked;
@@ -212,7 +222,12 @@ export default function App() {
     async (summary: SyncMergeSummary) => {
       isApplyingCloudRef.current = true;
       try {
-        await Promise.all([vocabVault.reload(), practice.reload(), writing.reload()]);
+        await Promise.all([
+          vocabVault.reload(),
+          practice.reload(),
+          writing.reload(),
+          readingStudio.reload(),
+        ]);
         setHasCustomApiKey(hasCustomGeminiApiKey());
         const totalChanges =
           summary.vocabAdded +
@@ -220,17 +235,23 @@ export default function App() {
           summary.practiceAdded +
           summary.practiceUpdated +
           summary.writingAdded +
-          summary.writingUpdated;
+          summary.writingUpdated +
+          summary.readingAdded +
+          summary.readingUpdated +
+          summary.vocabFoldersAdded +
+          summary.vocabFoldersUpdated +
+          summary.readingFoldersAdded +
+          summary.readingFoldersUpdated;
         if (totalChanges > 0) {
           showToast(
-            `Đã đồng bộ Cloud: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết.`,
+            `Đã đồng bộ Cloud: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết · +${summary.readingAdded} mới / ${summary.readingUpdated} bài đọc.`,
           );
         }
       } finally {
         isApplyingCloudRef.current = false;
       }
     },
-    [vocabVault.reload, practice.reload, writing.reload, showToast],
+    [vocabVault.reload, practice.reload, writing.reload, readingStudio.reload, showToast],
   );
 
   const handleCloudThemeApplied = useCallback(
@@ -283,13 +304,25 @@ export default function App() {
 
   const handleSyncDataMerged = useCallback(
     async (summary: SyncMergeSummary, sourceLabel: string) => {
-      await Promise.all([vocabVault.reload(), practice.reload(), writing.reload()]);
+      await Promise.all([
+        vocabVault.reload(),
+        practice.reload(),
+        writing.reload(),
+        readingStudio.reload(),
+      ]);
       showToast(
-        `Đã gộp từ ${sourceLabel}: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết.`,
+        `Đã gộp từ ${sourceLabel}: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết · +${summary.readingAdded} mới / ${summary.readingUpdated} bài đọc.`,
       );
       authSync.triggerDebouncedSync();
     },
-    [vocabVault.reload, practice.reload, writing.reload, showToast, authSync.triggerDebouncedSync],
+    [
+      vocabVault.reload,
+      practice.reload,
+      writing.reload,
+      readingStudio.reload,
+      showToast,
+      authSync.triggerDebouncedSync,
+    ],
   );
 
   const mediaPlayerProps: SharedMediaPlayerProps | null =

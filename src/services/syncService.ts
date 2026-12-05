@@ -1,12 +1,25 @@
 import type { SentencePracticeRecord } from '../types/pronunciation';
-import type { VocabCard } from '../types/vocab';
+import type { ReadingFolder, ReadingPassage } from '../types/reading';
+import type { VocabCard, VocabFolder } from '../types/vocab';
 import type { WritingLesson } from '../types/writing';
 import { isRecord } from './idbUtils';
 import {
   getAllPracticeRecords,
   mergePracticeRecordsFromSync,
 } from './pronunciationEvalService';
-import { getAllVocabCards, mergeVocabCardsFromSync } from './vocabStorage';
+import {
+  getCustomReadingFolders,
+  isValidReadingPassage,
+  loadReadingPassages,
+  saveCustomReadingFolders,
+  saveReadingPassage,
+} from './readingStorage';
+import {
+  getAllVocabCards,
+  getCustomVocabFolders,
+  mergeVocabCardsFromSync,
+  saveCustomVocabFolders,
+} from './vocabStorage';
 import {
   bulkUpsertWritingLessons,
   getAllWritingLessons,
@@ -14,6 +27,10 @@ import {
 } from './writingStorage';
 
 const MAX_BACKUP_FILE_BYTES = 2 * 1024 * 1024; // 2 MB client guard
+export const SYNC_DATA_MERGED_EVENT = 'es:sync-data-merged';
+
+type SyncableVocabFolder = VocabFolder & { updatedAt?: number };
+type SyncableReadingFolder = ReadingFolder & { updatedAt?: number };
 
 export interface SyncBackupPayload {
   version: 1;
@@ -21,6 +38,9 @@ export interface SyncBackupPayload {
   vocabCards: VocabCard[];
   practiceRecords: SentencePracticeRecord[];
   writingLessons?: WritingLesson[];
+  readingPassages?: ReadingPassage[];
+  vocabCustomFolders?: VocabFolder[];
+  readingCustomFolders?: ReadingFolder[];
 }
 
 export interface SyncMergeSummary {
@@ -30,9 +50,18 @@ export interface SyncMergeSummary {
   practiceUpdated: number;
   writingAdded: number;
   writingUpdated: number;
+  readingAdded: number;
+  readingUpdated: number;
+  vocabFoldersAdded: number;
+  vocabFoldersUpdated: number;
+  readingFoldersAdded: number;
+  readingFoldersUpdated: number;
   totalIncomingVocab: number;
   totalIncomingPractice: number;
   totalIncomingWriting: number;
+  totalIncomingReading: number;
+  totalIncomingVocabFolders: number;
+  totalIncomingReadingFolders: number;
 }
 
 export class SyncServiceError extends Error {
@@ -45,12 +74,189 @@ export class SyncServiceError extends Error {
   }
 }
 
+function safeReadCustomVocabFolders(): VocabFolder[] {
+  try {
+    return getCustomVocabFolders();
+  } catch {
+    return [];
+  }
+}
+
+function safeReadCustomReadingFolders(): ReadingFolder[] {
+  try {
+    return getCustomReadingFolders();
+  } catch {
+    return [];
+  }
+}
+
+function isValidCustomFolder(
+  raw: unknown,
+): raw is {
+  id: string;
+  name: string;
+  group: 'medical' | 'general';
+  chapterNumber?: unknown;
+  isSystem?: unknown;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+} {
+  return (
+    isRecord(raw) &&
+    typeof raw.id === 'string' &&
+    raw.id.trim().length > 0 &&
+    typeof raw.name === 'string' &&
+    raw.name.trim().length > 0 &&
+    (raw.group === 'medical' || raw.group === 'general')
+  );
+}
+
+function resolveFolderTimestamp(folder: { createdAt?: number; updatedAt?: number }): number {
+  if (typeof folder.updatedAt === 'number' && Number.isFinite(folder.updatedAt)) {
+    return folder.updatedAt;
+  }
+  if (typeof folder.createdAt === 'number' && Number.isFinite(folder.createdAt)) {
+    return folder.createdAt;
+  }
+  return 0;
+}
+
+function resolvePassageTimestamp(passage: ReadingPassage): number {
+  if (typeof passage.updatedAt === 'number' && Number.isFinite(passage.updatedAt)) {
+    return passage.updatedAt;
+  }
+  if (typeof passage.createdAt === 'number' && Number.isFinite(passage.createdAt)) {
+    return passage.createdAt;
+  }
+  return 0;
+}
+
+async function mergeReadingPassagesFromSync(
+  incomingPassages: ReadingPassage[],
+): Promise<{ added: number; updated: number }> {
+  if (incomingPassages.length === 0) {
+    return { added: 0, updated: 0 };
+  }
+
+  const existingList = await loadReadingPassages();
+  const existingMap = new Map<string, ReadingPassage>();
+  for (const passage of existingList) {
+    const id = passage.id.trim();
+    if (id) existingMap.set(id, passage);
+  }
+
+  const incomingMap = new Map<string, ReadingPassage>();
+  for (const passage of incomingPassages) {
+    if (!isValidReadingPassage(passage)) continue;
+    const id = passage.id.trim();
+    if (!id) continue;
+    const prev = incomingMap.get(id);
+    if (!prev || resolvePassageTimestamp(passage) > resolvePassageTimestamp(prev)) {
+      incomingMap.set(id, passage);
+    }
+  }
+
+  let added = 0;
+  let updated = 0;
+
+  for (const [id, candidate] of incomingMap.entries()) {
+    const existing = existingMap.get(id);
+    if (!existing) {
+      const saved = await saveReadingPassage(candidate);
+      existingMap.set(id, saved);
+      added += 1;
+      continue;
+    }
+
+    if (resolvePassageTimestamp(candidate) > resolvePassageTimestamp(existing)) {
+      const saved = await saveReadingPassage(candidate);
+      existingMap.set(id, saved);
+      updated += 1;
+    }
+  }
+
+  return { added, updated };
+}
+
+function mergeCustomFoldersFromSync<T extends { id: string; name: string; group: 'medical' | 'general'; createdAt?: number; updatedAt?: number }>(
+  existingFolders: T[],
+  incomingFolders: T[],
+  persistFn: (folders: T[]) => T[],
+): { added: number; updated: number } {
+  if (incomingFolders.length === 0) {
+    return { added: 0, updated: 0 };
+  }
+
+  const existingMap = new Map<string, T>();
+  for (const folder of existingFolders) {
+    const id = folder.id.trim();
+    if (id) existingMap.set(id, folder);
+  }
+
+  const incomingMap = new Map<string, T>();
+  for (const folder of incomingFolders) {
+    const id = folder.id.trim();
+    if (!id) continue;
+    const prev = incomingMap.get(id);
+    if (!prev || resolveFolderTimestamp(folder) > resolveFolderTimestamp(prev)) {
+      incomingMap.set(id, folder);
+    }
+  }
+
+  const mergedMap = new Map<string, T>(existingMap);
+  let candidateChanges = 0;
+
+  for (const [id, incoming] of incomingMap.entries()) {
+    const existing = mergedMap.get(id);
+    if (!existing) {
+      mergedMap.set(id, incoming);
+      candidateChanges += 1;
+    } else if (resolveFolderTimestamp(incoming) > resolveFolderTimestamp(existing)) {
+      mergedMap.set(id, incoming);
+      candidateChanges += 1;
+    }
+  }
+
+  if (candidateChanges === 0) {
+    return { added: 0, updated: 0 };
+  }
+
+  let persisted: T[];
+  try {
+    persisted = persistFn(Array.from(mergedMap.values()));
+  } catch {
+    return { added: 0, updated: 0 };
+  }
+
+  let added = 0;
+  let updated = 0;
+  for (const folder of persisted) {
+    const id = folder.id.trim();
+    const before = existingMap.get(id);
+    if (!before) {
+      added += 1;
+    } else if (
+      before.name !== folder.name ||
+      before.group !== folder.group ||
+      resolveFolderTimestamp(folder) > resolveFolderTimestamp(before)
+    ) {
+      updated += 1;
+    }
+  }
+
+  return { added, updated };
+}
+
 export async function buildCleanSyncPayload(): Promise<SyncBackupPayload> {
-  const [vocabCards, practiceRecords, writingLessons] = await Promise.all([
+  const [vocabCards, practiceRecords, writingLessons, readingPassages] = await Promise.all([
     getAllVocabCards(),
     getAllPracticeRecords(),
     getAllWritingLessons(),
+    loadReadingPassages(),
   ]);
+
+  const vocabCustomFolders = safeReadCustomVocabFolders();
+  const readingCustomFolders = safeReadCustomReadingFolders();
 
   return {
     version: 1,
@@ -58,6 +264,9 @@ export async function buildCleanSyncPayload(): Promise<SyncBackupPayload> {
     vocabCards,
     practiceRecords,
     writingLessons,
+    readingPassages,
+    vocabCustomFolders,
+    readingCustomFolders,
   };
 }
 
@@ -65,6 +274,9 @@ export function validateBackupPayload(raw: unknown): {
   vocabCards: VocabCard[];
   practiceRecords: SentencePracticeRecord[];
   writingLessons: WritingLesson[];
+  readingPassages: ReadingPassage[];
+  vocabCustomFolders: SyncableVocabFolder[];
+  readingCustomFolders: SyncableReadingFolder[];
 } {
   if (!isRecord(raw)) {
     throw new SyncServiceError(
@@ -109,32 +321,112 @@ export function validateBackupPayload(raw: unknown): {
     ? raw.writingLessons.filter(isValidWritingLesson)
     : [];
 
-  return { vocabCards, practiceRecords, writingLessons };
+  const readingPassages = Array.isArray(raw.readingPassages)
+    ? raw.readingPassages.filter(isValidReadingPassage)
+    : [];
+
+  const vocabCustomFolders: SyncableVocabFolder[] = Array.isArray(raw.vocabCustomFolders)
+    ? raw.vocabCustomFolders.filter(isValidCustomFolder).map((folder) => ({
+        id: folder.id.trim(),
+        name: folder.name.trim(),
+        group: folder.group,
+        ...(typeof folder.chapterNumber === 'number' && Number.isFinite(folder.chapterNumber)
+          ? { chapterNumber: folder.chapterNumber }
+          : {}),
+        isSystem: Boolean(folder.isSystem),
+        ...(typeof folder.createdAt === 'number' && Number.isFinite(folder.createdAt)
+          ? { createdAt: folder.createdAt }
+          : {}),
+        ...(typeof folder.updatedAt === 'number' && Number.isFinite(folder.updatedAt)
+          ? { updatedAt: folder.updatedAt }
+          : {}),
+      }))
+    : [];
+
+  const readingCustomFolders: SyncableReadingFolder[] = Array.isArray(raw.readingCustomFolders)
+    ? raw.readingCustomFolders.filter(isValidCustomFolder).map((folder) => ({
+        id: folder.id.trim(),
+        name: folder.name.trim(),
+        group: folder.group,
+        ...(typeof folder.chapterNumber === 'number' && Number.isFinite(folder.chapterNumber)
+          ? { chapterNumber: folder.chapterNumber }
+          : {}),
+        isSystem: false,
+        ...(typeof folder.createdAt === 'number' && Number.isFinite(folder.createdAt)
+          ? { createdAt: folder.createdAt }
+          : {}),
+        ...(typeof folder.updatedAt === 'number' && Number.isFinite(folder.updatedAt)
+          ? { updatedAt: folder.updatedAt }
+          : {}),
+      }))
+    : [];
+
+  return {
+    vocabCards,
+    practiceRecords,
+    writingLessons,
+    readingPassages,
+    vocabCustomFolders,
+    readingCustomFolders,
+  };
 }
 
 export async function executeMergeSummary(
   vocabCards: VocabCard[],
   practiceRecords: SentencePracticeRecord[],
   writingLessons: WritingLesson[],
+  readingPassages: ReadingPassage[] = [],
+  vocabCustomFolders: SyncableVocabFolder[] = [],
+  readingCustomFolders: SyncableReadingFolder[] = [],
 ): Promise<SyncMergeSummary> {
   try {
-    const [vocabMerge, practiceMerge, writingMerge] = await Promise.all([
+    const [vocabMerge, practiceMerge, writingMerge, readingMerge] = await Promise.all([
       mergeVocabCardsFromSync(vocabCards),
       mergePracticeRecordsFromSync(practiceRecords),
       bulkUpsertWritingLessons(writingLessons),
+      mergeReadingPassagesFromSync(readingPassages),
     ]);
 
-    return {
+    const vocabFoldersMerge = mergeCustomFoldersFromSync(
+      safeReadCustomVocabFolders(),
+      vocabCustomFolders,
+      saveCustomVocabFolders,
+    );
+
+    const readingFoldersMerge = mergeCustomFoldersFromSync(
+      safeReadCustomReadingFolders(),
+      readingCustomFolders,
+      saveCustomReadingFolders,
+    );
+
+    const summary: SyncMergeSummary = {
       vocabAdded: vocabMerge.added,
       vocabUpdated: vocabMerge.updated,
       practiceAdded: practiceMerge.added,
       practiceUpdated: practiceMerge.updated,
       writingAdded: writingMerge.added,
       writingUpdated: writingMerge.updated,
+      readingAdded: readingMerge.added,
+      readingUpdated: readingMerge.updated,
+      vocabFoldersAdded: vocabFoldersMerge.added,
+      vocabFoldersUpdated: vocabFoldersMerge.updated,
+      readingFoldersAdded: readingFoldersMerge.added,
+      readingFoldersUpdated: readingFoldersMerge.updated,
       totalIncomingVocab: vocabCards.length,
       totalIncomingPractice: practiceRecords.length,
       totalIncomingWriting: writingLessons.length,
+      totalIncomingReading: readingPassages.length,
+      totalIncomingVocabFolders: vocabCustomFolders.length,
+      totalIncomingReadingFolders: readingCustomFolders.length,
     };
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent<SyncMergeSummary>(SYNC_DATA_MERGED_EVENT, { detail: summary }),
+      );
+    }
+
+    return summary;
   } catch {
     throw new SyncServiceError(
       'STORAGE_BLOCKED',
@@ -148,6 +440,7 @@ export async function exportBackupJsonFile(): Promise<{
   vocabCount: number;
   practiceCount: number;
   writingCount: number;
+  readingCount: number;
 }> {
   const payload = await buildCleanSyncPayload();
   const now = new Date();
@@ -177,6 +470,7 @@ export async function exportBackupJsonFile(): Promise<{
     vocabCount: payload.vocabCards.length,
     practiceCount: payload.practiceRecords.length,
     writingCount: payload.writingLessons?.length ?? 0,
+    readingCount: payload.readingPassages?.length ?? 0,
   };
 }
 
@@ -215,5 +509,8 @@ export async function importBackupJsonFile(file: File): Promise<SyncMergeSummary
     validated.vocabCards,
     validated.practiceRecords,
     validated.writingLessons,
+    validated.readingPassages,
+    validated.vocabCustomFolders,
+    validated.readingCustomFolders,
   );
 }
