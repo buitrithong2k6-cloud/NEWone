@@ -64,7 +64,7 @@ export function VocabVaultList({
   onOpenAddModal,
 }: VocabVaultListProps) {
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const now = Date.now();
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const folderById = useMemo(() => {
     const map = new Map<string, VocabFolder>();
@@ -85,34 +85,41 @@ export function VocabVaultList({
   );
 
   const filteredCards = useMemo(() => {
+    const now = Date.now();
     const q = searchQuery.trim().toLowerCase();
-    return cards.filter((card) => {
-      if (selectedFolderId && selectedFolderId !== 'all') {
-        const cardFolderId = resolveCardFolderId(card);
-        if (selectedFolderId === 'group:medical') {
-          if (getFolderGroupById(cardFolderId, customFolders) !== 'medical') return false;
-        } else if (selectedFolderId === 'group:general') {
-          if (getFolderGroupById(cardFolderId, customFolders) !== 'general') return false;
-        } else if (cardFolderId !== selectedFolderId) {
-          return false;
+    return cards
+      .filter((card) => {
+        if (selectedFolderId && selectedFolderId !== 'all') {
+          const cardFolderId = resolveCardFolderId(card);
+          if (selectedFolderId === 'group:medical') {
+            if (getFolderGroupById(cardFolderId, customFolders) !== 'medical') return false;
+          } else if (selectedFolderId === 'group:general') {
+            if (getFolderGroupById(cardFolderId, customFolders) !== 'general') return false;
+          } else if (cardFolderId !== selectedFolderId) {
+            return false;
+          }
         }
-      }
 
-      if (activeFilter === 'due' && !isCardDue(card, now)) return false;
-      if (activeFilter === 'medical' && card.category !== 'medical') return false;
-      if (activeFilter === 'phrase' && card.category !== 'phrase') return false;
-      if (activeFilter === 'specialty' && card.category !== 'specialty') return false;
+        if (activeFilter === 'due' && !isCardDue(card, now)) return false;
+        if (activeFilter === 'medical' && card.category !== 'medical') return false;
+        if (activeFilter === 'phrase' && card.category !== 'phrase') return false;
+        if (activeFilter === 'specialty' && card.category !== 'specialty') return false;
 
-      if (!q) return true;
-      return (
-        card.term.toLowerCase().includes(q) ||
-        card.contextualMeaning.toLowerCase().includes(q) ||
-        card.domainLabel.toLowerCase().includes(q) ||
-        card.contextSentence.toLowerCase().includes(q) ||
-        (card.sourceLessonTitle?.toLowerCase().includes(q) ?? false)
-      );
-    });
-  }, [cards, activeFilter, selectedFolderId, customFolders, searchQuery, now]);
+        if (!q) return true;
+        return (
+          card.term.toLowerCase().includes(q) ||
+          card.contextualMeaning.toLowerCase().includes(q) ||
+          card.domainLabel.toLowerCase().includes(q) ||
+          card.contextSentence.toLowerCase().includes(q) ||
+          (card.sourceLessonTitle?.toLowerCase().includes(q) ?? false)
+        );
+      })
+      .map((card) => ({
+        card,
+        due: isCardDue(card, now),
+        dueLabel: formatDueStatusLabel(card, now),
+      }));
+  }, [cards, activeFilter, selectedFolderId, customFolders, searchQuery]);
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2 studio-scroll select-none">
@@ -205,10 +212,8 @@ export function VocabVaultList({
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-            {filteredCards.map((card) => {
+            {filteredCards.map(({ card, due, dueLabel }) => {
               const catStyle = getCategoryVisualStyle(card.category);
-              const due = isCardDue(card, now);
-              const dueLabel = formatDueStatusLabel(card, now);
               const cardFolderId = resolveCardFolderId(card);
               const cardFolder = folderById.get(cardFolderId);
               const cardFolderName = cardFolder?.name ?? cardFolderId;
@@ -216,6 +221,7 @@ export function VocabVaultList({
               const usKey = `${card.id}:us`;
               const isLoadingUs = audioState.key === usKey && audioState.phase === 'loading';
               const isPlayingUs = audioState.key === usKey && audioState.phase === 'playing';
+              const isConfirmingDelete = confirmDeleteId === card.id;
 
               return (
                 <article
@@ -223,36 +229,69 @@ export function VocabVaultList({
                   className="rounded-3xl bg-surface border border-border-hairline hover:border-accent/40 p-4.5 flex flex-col justify-between gap-3.5 transition-colors shadow-[var(--es-shadow-card)]"
                 >
                   <div>
-                    {/* Card Top: Domain Badge + Due Status + Delete */}
+                    {/* Card Top: Domain Badge + Due Status + 2-Step Delete */}
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold truncate ${catStyle.badgeClass}`}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold truncate min-w-0 ${catStyle.badgeClass}`}
                       >
                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${catStyle.dotClass}`} />
                         <span className="truncate">{card.domainLabel}</span>
                       </span>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold ${
-                            due
-                              ? 'bg-pastel-mint border border-correct/30 text-pastel-mint-fg'
-                              : 'bg-surface-inset/70 border border-border-hairline text-ink-muted'
-                          }`}
-                        >
-                          <Clock className="w-3 h-3" />
-                          <span>{dueLabel}</span>
-                        </span>
+                        {isConfirmingDelete ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteId(null);
+                                onDeleteCard(card.id);
+                              }}
+                              aria-label={`Xác nhận xóa thẻ ${card.term}`}
+                              className="min-h-[36px] px-2.5 rounded-xl bg-pastel-rose hover:bg-incorrect/20 border border-incorrect/35 text-pastel-rose-fg text-xs font-bold inline-flex items-center justify-center cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                            >
+                              Xóa?
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteId(null);
+                              }}
+                              aria-label={`Hủy xóa thẻ ${card.term}`}
+                              className="min-h-[36px] px-2.5 rounded-xl bg-surface-inset/70 hover:bg-surface border border-border-hairline text-ink-muted hover:text-ink text-xs font-semibold inline-flex items-center justify-center cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                            >
+                              Hủy
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold ${
+                                due
+                                  ? 'bg-pastel-mint border border-correct/30 text-pastel-mint-fg'
+                                  : 'bg-surface-inset/70 border border-border-hairline text-ink-muted'
+                              }`}
+                            >
+                              <Clock className="w-3 h-3" />
+                              <span>{dueLabel}</span>
+                            </span>
 
-                        <button
-                          type="button"
-                          onClick={() => onDeleteCard(card.id)}
-                          aria-label={`Xóa thẻ ${card.term}`}
-                          title="Xóa thẻ từ"
-                          className="w-8 h-8 rounded-xl bg-surface-inset/70 hover:bg-incorrect/15 border border-border-hairline hover:border-incorrect/40 text-ink-subtle hover:text-incorrect flex items-center justify-center cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteId(card.id);
+                              }}
+                              aria-label={`Xóa thẻ ${card.term}`}
+                              title="Xóa thẻ từ"
+                              className="min-h-[36px] min-w-[36px] rounded-xl bg-surface-inset/70 hover:bg-incorrect/15 border border-border-hairline hover:border-incorrect/40 text-ink-subtle hover:text-incorrect flex items-center justify-center cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 

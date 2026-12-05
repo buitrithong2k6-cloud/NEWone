@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -48,6 +48,16 @@ export function WritingLibraryView({
   const [level, setLevel] = useState<WritingCefrLevel>('B1');
   const [filter, setFilter] = useState<LibraryFilter>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const timeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current !== null) {
+        window.clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+    };
+  }, []);
 
   const inProgressCount = lessons.filter((l) => l.status === 'in_progress').length;
   const completedCount = lessons.filter((l) => l.status === 'completed').length;
@@ -65,13 +75,18 @@ export function WritingLibraryView({
 
   const handleDeleteClick = async (e: React.MouseEvent, lessonId: string) => {
     e.stopPropagation();
+    if (timeoutRef.current !== null) {
+      window.clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
     if (confirmDeleteId === lessonId) {
       setConfirmDeleteId(null);
       await onDeleteLesson(lessonId);
     } else {
       setConfirmDeleteId(lessonId);
-      window.setTimeout(() => {
+      timeoutRef.current = window.setTimeout(() => {
         setConfirmDeleteId((prev) => (prev === lessonId ? null : prev));
+        timeoutRef.current = null;
       }, 3000);
     }
   };

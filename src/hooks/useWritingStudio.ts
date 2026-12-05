@@ -87,6 +87,7 @@ export function useWritingStudio({ onNotify, onMutated }: UseWritingStudioProps)
         tutorAbortRef.current = null;
       }
       essayAbortRef.current = true;
+      stopWordPronunciation();
     };
   }, []);
 

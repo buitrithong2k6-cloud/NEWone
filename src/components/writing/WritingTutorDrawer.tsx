@@ -126,6 +126,9 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
+        if (document.querySelector('.word-lookup-modal')) {
+          return;
+        }
         onClose();
       }
     };
@@ -167,21 +170,21 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[999] overflow-hidden flex items-end md:items-stretch md:justify-end select-none">
+    <div className="fixed inset-0 z-[800] overflow-hidden flex items-end md:items-stretch md:justify-end select-none">
       <div
+        data-no-lookup="true"
         className="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      <div
+      <aside
+        aria-label={`AI Tutor Đoạn ${segmentIndex + 1}/3`}
         className="
           relative z-10 bg-surface flex flex-col w-full h-[78dvh] md:h-full md:w-[440px] md:max-w-[90vw]
           shadow-[var(--es-shadow-float)] transition-transform duration-300 ease-out rounded-t-2xl md:rounded-none
-          border-t md:border-t-0 md:border-l border-border-hairline pt-[env(safe-area-inset-top)] select-text
+          border-t md:border-t-0 md:border-l border-border-hairline md:pt-[env(safe-area-inset-top)] select-text
         "
-        role="dialog"
-        aria-modal="true"
       >
         {/* Header */}
         <div data-no-lookup="true" className="shrink-0 flex items-center justify-between px-4 py-3.5 border-b border-border-hairline bg-surface select-none">
@@ -270,7 +273,7 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
         </div>
 
         {/* 4 Suggested Chips */}
-        <div className="shrink-0 px-4 py-2 border-t border-border-hairline bg-surface select-none">
+        <div data-no-lookup="true" className="shrink-0 px-4 py-2 border-t border-border-hairline bg-surface select-none">
           <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar py-1">
             {SUGGESTED_QUESTIONS.map((chip, idx) => (
               <button
@@ -287,7 +290,7 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
         </div>
 
         {/* Input Area */}
-        <div className="shrink-0 p-4 border-t border-border-hairline bg-surface pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div data-no-lookup="true" className="shrink-0 p-4 border-t border-border-hairline bg-surface pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <div className="flex items-center space-x-2">
             <input
               ref={inputRef}
@@ -314,7 +317,7 @@ export const WritingTutorDrawer: React.FC<WritingTutorDrawerProps> = ({
             </button>
           </div>
         </div>
-      </div>
+      </aside>
     </div>,
     document.body
   );

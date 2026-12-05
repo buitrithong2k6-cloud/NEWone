@@ -1064,16 +1064,16 @@ export function ReadingPracticeView({
           type="button"
           data-no-lookup="true"
           onClick={openQuickPeek}
-          className="md:hidden fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-20 min-h-[44px] px-4 py-2.5 rounded-full bg-cta hover:bg-cta-hover text-cta-fg text-xs font-bold inline-flex items-center gap-2 shadow-[var(--es-shadow-float)] es-pressable transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          className="md:hidden fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] min-h-[44px] px-4 py-2.5 rounded-full bg-cta hover:bg-cta-hover text-cta-fg text-xs font-bold inline-flex items-center gap-2 shadow-[var(--es-shadow-float)] es-pressable transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
         >
           <BookOpenText className="w-4 h-4 shrink-0" />
           <span>Xem đoạn văn</span>
         </button>
       )}
 
-      {/* Mobile Quick-Peek Sheet (z-30 so SelectionLookupPill & WordLookupPopover stay above it; NO role="dialog" so global text selection works inside!) */}
+      {/* Mobile Quick-Peek Sheet (z-[700] sits above AppModeNav z-40 and below AI drawers z-[800] & WordLookupPopover z-[900]; NO role="dialog" so global text selection works inside!) */}
       {hasQuestions && isQuickPeekOpen && (
-        <div className="md:hidden fixed inset-0 z-30 flex flex-col justify-end">
+        <div className="md:hidden fixed inset-0 z-[700] flex flex-col justify-end">
           {/* Scrim backdrop */}
           <div
             data-no-lookup="true"

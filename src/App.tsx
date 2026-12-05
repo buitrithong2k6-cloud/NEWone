@@ -27,6 +27,7 @@ import { useVocabVault, VocabCardSaveOptions } from './hooks/useVocabVault';
 import { useWordLookup } from './hooks/useWordLookup';
 import { useWritingStudio } from './hooks/useWritingStudio';
 import { hasCustomGeminiApiKey } from './services/geminiDictionary';
+import { stopWordPronunciation } from './services/pronunciationService';
 import { resolveReadingFolderId } from './services/readingStorage';
 import type { SyncMergeSummary } from './services/syncService';
 import {
@@ -286,6 +287,7 @@ export default function App() {
   const handleChangeAppMode = useCallback(
     (nextMode: AppMode) => {
       if (nextMode === appMode) return;
+      stopWordPronunciation();
       if (appMode === 'shadowing') {
         mediaControlsRef.current.pauseMedia();
         wordLookup.closeLookup();

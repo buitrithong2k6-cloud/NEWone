@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkles, X, Send, Loader2, Bot, Quote } from 'lucide-react';
+import { AlertCircle, Bot, Loader2, Quote, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import { SpeakingCoachMessage, PronunciationWordIssue } from '../types/pronunciation';
 import { requestAskSpeakingCoach } from '../services/pronunciationService';
 
@@ -126,7 +126,11 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
   const [localMessages, setLocalMessages] = useState<SpeakingCoachMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [inputText, setInputText] = useState<string>('');
+  const [chatError, setChatError] = useState<string | null>(null);
 
+  const messagesRef = useRef<SpeakingCoachMessage[]>(localMessages);
+  messagesRef.current = localMessages;
+  const failedPromptRef = useRef<string>('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -134,11 +138,16 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
     setLocalMessages([]);
     setIsLoading(false);
     setInputText('');
+    setChatError(null);
+    failedPromptRef.current = '';
   }, [targetText]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
+        if (document.querySelector('.word-lookup-modal')) {
+          return;
+        }
         onClose();
       }
     };
@@ -150,7 +159,7 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
     if (isOpen) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [localMessages, isLoading, isOpen]);
+  }, [localMessages, isLoading, chatError, isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -163,23 +172,35 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const submitQuestion = async (rawText: string) => {
+  const submitQuestion = async (rawText: string, options?: { isRetry?: boolean }) => {
     const q = rawText.trim();
     if (!q || isLoading) return;
 
-    setInputText('');
-    const userMsg: SpeakingCoachMessage = {
-      id: `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      role: 'user',
-      text: q,
-      createdAt: Date.now(),
-    };
+    setChatError(null);
+    failedPromptRef.current = q;
 
-    let updatedHistory: SpeakingCoachMessage[] = [];
-    setLocalMessages((prev) => {
-      updatedHistory = [...prev, userMsg];
-      return updatedHistory;
-    });
+    const currentMessages = messagesRef.current;
+    const lastMessage = currentMessages[currentMessages.length - 1];
+    const reuseLastUserMessage =
+      Boolean(options?.isRetry) && lastMessage?.role === 'user' && lastMessage.text.trim() === q;
+
+    let nextHistorySource: SpeakingCoachMessage[];
+    if (reuseLastUserMessage) {
+      nextHistorySource = currentMessages;
+    } else {
+      if (!options?.isRetry) {
+        setInputText('');
+      }
+      const userMsg: SpeakingCoachMessage = {
+        id: `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        role: 'user',
+        text: q,
+        createdAt: Date.now(),
+      };
+      nextHistorySource = [...currentMessages, userMsg];
+      setLocalMessages(nextHistorySource);
+    }
+
     setIsLoading(true);
 
     try {
@@ -188,7 +209,7 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
         heardTranscript: evaluation?.heardTranscript,
         score: evaluation?.score ?? evaluation?.accuracyPercent ?? score,
         wordIssues: evaluation?.wordIssues,
-        history: updatedHistory.slice(-13, -1).map((m) => ({ role: m.role, text: m.text })),
+        history: nextHistorySource.slice(-13, -1).map((m) => ({ role: m.role, text: m.text })),
         question: q,
       };
 
@@ -201,19 +222,28 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
         createdAt: Date.now(),
       };
 
+      failedPromptRef.current = '';
       setLocalMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      const errorMsg: SpeakingCoachMessage = {
-        id: `error_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        role: 'assistant',
-        text: `Không thể kết nối AI Coach: ${message}`,
-        createdAt: Date.now(),
-      };
-      setLocalMessages((prev) => [...prev, errorMsg]);
+      setChatError(`Không thể kết nối AI Coach: ${message}`);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleRetry = () => {
+    if (isLoading) return;
+    let fallbackLastUserPrompt = '';
+    for (let i = localMessages.length - 1; i >= 0; i -= 1) {
+      if (localMessages[i].role === 'user') {
+        fallbackLastUserPrompt = localMessages[i].text;
+        break;
+      }
+    }
+    const targetPrompt = (failedPromptRef.current || fallbackLastUserPrompt).trim();
+    if (!targetPrompt) return;
+    void submitQuestion(targetPrompt, { isRetry: true });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -224,24 +254,24 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[999] overflow-hidden flex items-end md:items-stretch md:justify-end select-none">
+    <div className="fixed inset-0 z-[800] overflow-hidden flex items-end md:items-stretch md:justify-end select-none">
       <div
+        data-no-lookup="true"
         className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      <div
+      <aside
+        aria-label="AI Coach Phát âm"
         className="
           relative z-10 bg-surface flex flex-col w-full h-[82dvh] md:h-full md:w-[440px] md:max-w-[90vw]
           shadow-[var(--es-shadow-float)] transition-transform duration-300 ease-out rounded-t-2xl md:rounded-none
-          border-t md:border-t-0 md:border-l border-border-hairline pt-[env(safe-area-inset-top)] select-text
+          border-t md:border-t-0 md:border-l border-border-hairline md:pt-[env(safe-area-inset-top)] select-text
         "
-        role="dialog"
-        aria-modal="true"
       >
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between px-4 py-3.5 border-b border-border-hairline bg-surface">
+        <div data-no-lookup="true" className="shrink-0 flex items-center justify-between px-4 py-3.5 border-b border-border-hairline bg-surface select-none">
           <div className="flex items-center space-x-2.5">
             <div className="w-8 h-8 rounded-xl bg-pastel-lavender border border-border-hairline flex items-center justify-center text-pastel-lavender-fg shadow-xs">
               <Sparkles className="w-4 h-4" />
@@ -291,8 +321,8 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
 
         {/* Message List */}
         <div className="flex-1 min-h-0 overflow-y-auto studio-scroll p-4 space-y-4">
-          {localMessages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center p-6 text-ink-subtle">
+          {localMessages.length === 0 && !isLoading && !chatError ? (
+            <div data-no-lookup="true" className="h-full flex flex-col items-center justify-center text-center p-6 text-ink-subtle select-none">
               <div className="w-12 h-12 rounded-2xl bg-surface-inset/70 border border-border-hairline flex items-center justify-center text-accent mb-3 shadow-[var(--es-shadow-card)]">
                 <Bot className="w-6 h-6" />
               </div>
@@ -307,14 +337,18 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
               return (
                 <div key={msg.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                   <div
+                    data-no-lookup={isUser ? 'true' : undefined}
                     className={`max-w-[85%] rounded-2xl px-4 py-3 text-[13.5px] leading-relaxed shadow-[var(--es-shadow-card)] ${
                       isUser
                         ? 'bg-cta text-cta-fg rounded-tr-sm font-medium'
-                        : 'bg-surface-inset/70 border border-border-hairline text-ink rounded-tl-sm'
+                        : 'bg-surface-inset/70 border border-border-hairline text-ink rounded-tl-sm select-text'
                     }`}
                   >
                     {!isUser && (
-                      <div className="inline-flex items-center space-x-1.5 mb-2 px-2 py-0.5 rounded-lg bg-pastel-lavender text-pastel-lavender-fg text-[11px] font-bold">
+                      <div
+                        data-no-lookup="true"
+                        className="inline-flex items-center space-x-1.5 mb-2 px-2 py-0.5 rounded-lg bg-pastel-lavender text-pastel-lavender-fg text-[11px] font-bold select-none"
+                      >
                         <Sparkles className="w-3 h-3" />
                         <span>AI Coach</span>
                       </div>
@@ -331,10 +365,33 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
           )}
 
           {isLoading && (
-            <div className="flex justify-start">
+            <div data-no-lookup="true" className="flex justify-start select-none">
               <div className="bg-surface-inset/70 border border-border-hairline rounded-2xl rounded-tl-sm px-4 py-3 text-ink flex items-center space-x-2.5 shadow-[var(--es-shadow-card)]">
                 <Loader2 className="w-4 h-4 animate-spin text-accent" />
                 <span className="text-xs text-ink-muted font-medium">AI Coach đang phân tích & hướng dẫn...</span>
+              </div>
+            </div>
+          )}
+
+          {chatError && !isLoading && (
+            <div
+              role="alert"
+              data-no-lookup="true"
+              className="rounded-2xl bg-pastel-rose/75 border border-incorrect/25 p-3.5 space-y-2.5 text-pastel-rose-fg select-none"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <p className="text-xs font-medium leading-relaxed break-words">{chatError}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="es-pressable min-h-[44px] px-3.5 py-2 rounded-xl bg-surface border border-border-hairline text-xs font-semibold text-ink hover:text-accent inline-flex items-center gap-1.5 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span>Thử lại</span>
+                </button>
               </div>
             </div>
           )}
@@ -343,7 +400,7 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
         </div>
 
         {/* 3 Suggested Chips */}
-        <div className="shrink-0 px-4 py-2 border-t border-border-hairline bg-surface select-none">
+        <div data-no-lookup="true" className="shrink-0 px-4 py-2 border-t border-border-hairline bg-surface select-none">
           <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar py-1">
             {SUGGESTED_QUESTIONS.map((chip, idx) => (
               <button
@@ -361,6 +418,7 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
 
         {/* Input Area */}
         <form
+          data-no-lookup="true"
           onSubmit={(e) => {
             e.preventDefault();
             void submitQuestion(inputText);
@@ -388,7 +446,7 @@ export const SpeakingCoachDrawer: React.FC<SpeakingCoachDrawerProps> = ({
             </button>
           </div>
         </form>
-      </div>
+      </aside>
     </div>,
     document.body
   );
