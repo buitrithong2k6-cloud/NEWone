@@ -159,7 +159,7 @@ function selectBestUsVoice(): SpeechSynthesisVoice | null {
 
 function speakWithUsFallback(
   text: string,
-  rate: SentencePlaybackRate,
+  rate: number,
   seq: number,
 ): Promise<void> {
   return new Promise((resolve) => {
@@ -168,15 +168,21 @@ function speakWithUsFallback(
       return;
     }
 
-    const utterance = new SpeechSynthesisUtterance(text);
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text.trim());
     utterance.lang = 'en-US';
-    utterance.rate = rate === 0.8 ? 0.8 : 0.96;
+    utterance.rate = rate;
 
     const bestVoice = selectBestUsVoice();
     if (bestVoice) {
       utterance.voice = bestVoice;
     }
 
+    utterance.onstart = () => {
+      if (seq !== playbackSeq) {
+        window.speechSynthesis.cancel();
+      }
+    };
     utterance.onend = () => resolve();
     utterance.onerror = () => resolve();
     window.speechSynthesis.speak(utterance);
@@ -287,7 +293,7 @@ export async function playUsWord(term: string, playbackKey?: string): Promise<vo
   const normalized = normalizeAudioTerm(cleanTerm);
   if (!normalized) return;
 
-  const key = playbackKey ?? `word:${normalized}`;
+  const key = playbackKey ?? `word:${normalized}:${cleanTerm}`;
 
   // Lock against duplicate clicks while the exact same audio is already fetching
   if (currentPlaybackState.key === key && currentPlaybackState.phase === 'loading') {
@@ -326,7 +332,7 @@ export async function playUsWord(term: string, playbackKey?: string): Promise<vo
       }
     }
 
-    await speakWithUsFallback(cleanTerm, 1.0, seq);
+    await speakWithUsFallback(cleanTerm, 0.92, seq);
   } finally {
     if (seq === playbackSeq) {
       emitPlaybackState({ key: null, phase: 'idle' });

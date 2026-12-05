@@ -196,12 +196,12 @@ export function VocabFlashcardStage({
         )
       : [];
 
-  const wordAudioKey = `${card.id}:us`;
-  const exampleAudioKey = `${card.id}:example`;
-  const isLoadingUs = audioState.key === wordAudioKey && audioState.phase === 'loading';
-  const isPlayingUs = audioState.key === wordAudioKey && audioState.phase === 'playing';
-  const isLoadingExample = audioState.key === exampleAudioKey && audioState.phase === 'loading';
-  const isPlayingExample = audioState.key === exampleAudioKey && audioState.phase === 'playing';
+  const wordAudioKey = card ? `${card.id}:${card.term}` : null;
+  const exampleAudioKey = card ? `${card.id}:example` : null;
+  const isLoadingUs = wordAudioKey ? audioState.key === wordAudioKey && audioState.phase === 'loading' : false;
+  const isPlayingUs = wordAudioKey ? audioState.key === wordAudioKey && audioState.phase === 'playing' : false;
+  const isLoadingExample = exampleAudioKey ? audioState.key === exampleAudioKey && audioState.phase === 'loading' : false;
+  const isPlayingExample = exampleAudioKey ? audioState.key === exampleAudioKey && audioState.phase === 'playing' : false;
 
   const toggleExampleRate = () => {
     setExampleRate((prev) => (prev === 1.0 ? 0.8 : 1.0));

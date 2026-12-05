@@ -638,7 +638,7 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
   );
 
   const playCardUsAudio = useCallback(async (card: VocabCard) => {
-    await playUsWord(card.term, `${card.id}:us`);
+    await playUsWord(card.term, `${card.id}:${card.term}`);
   }, []);
 
   const playExampleUsAudio = useCallback(
