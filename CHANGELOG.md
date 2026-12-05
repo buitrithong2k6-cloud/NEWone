@@ -1,3 +1,10 @@
+## [2026-12-04] — Từ vựng Y khoa, Tối ưu Mobile & Repeat Pause
+### Tính năng & Nâng cấp mới
+- **Hệ thống thư mục phân cấp & Gói giáo trình Y khoa Ch.01:** Quản lý kho từ vựng theo cấu trúc thư mục `VocabFolder` (`medical`: `med-general` + `med-ch01..med-ch22`; `general`: `daily-life`, `daily-phrases`, `daily-work`), hỗ trợ lọc hàng đợi SRS theo `selectedFolderId` và gói dữ liệu tĩnh `public/vocab-packs/med-ch01.json`.
+- **Chiết tự Y khoa 3 vế song ngữ & Khử trùng lặp:** Chuẩn hóa chiết tự `prefix`, `root`, `suffix` theo định dạng chuẩn Chabner (`"<token>: <English meaning> (<Nghĩa tiếng Việt ngắn gọn>)"`), kết hợp cơ chế khử trùng lặp từ gốc và làm mới `medicalBreakdown` khi nạp lại gói sách nhưng vẫn giữ nguyên 100% lịch sử SRS.
+- **Tối ưu trải nghiệm Mobile:** Bỏ cố định khung Video để Video cuộn trôi tự nhiên theo nội dung ở chế độ Shadowing Mobile kèm nút ẩn/hiện video; gom nhóm tiêu đề và nút nghe thành 1 hàng ngang, tối ưu cỡ chữ & khoảng cách Flashcard trên Mobile giúp hiển thị trọn vẹn trong 1 khung nhìn không phải cuộn liên tục.
+- **Khoảng nghỉ 500ms khi lặp câu (`Repeat`):** Tạm dừng phát ở cuối câu và chờ đúng 500ms trước khi lặp lại, có cơ chế chống chồng timer và tự động hủy an toàn khi người dùng bấm pause, tua thanh thời gian, chuyển câu hoặc đổi bài học.
+
 ## [2026-12-04] — UI/UX System Overhaul & Design Token Standardization
 ### Tính năng & Nâng cấp mới
 - **UI/UX System Overhaul (Scoped Polish):** Chuẩn hóa toàn bộ ứng dụng sang hệ Design Token mới (nền giấy ấm `#F7F6F2` / tối `#0B0E14`, màu nhấn Indigo `#4F46E5` / `#6366F1`, bóng đổ bề mặt `--es-shadow-card` / `--es-shadow-float`, loại bỏ hoàn toàn viền đen cứng Wireframe Look).

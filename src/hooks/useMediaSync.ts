@@ -55,6 +55,11 @@ export function useMediaSync({
   const pendingRestoreTimeRef = useRef<number | null>(null);
   const lastPersistMsRef = useRef<number>(0);
   const currentTimeRef = useRef<number>(0);
+  const repeatPauseTimerRef = useRef<number | null>(null);
+  const ignoreNextPauseEventRef = useRef<boolean>(false);
+  const isRepeatRef = useRef<boolean>(false);
+  const playbackSpeedRef = useRef<PlaybackSpeed>(1);
+  const activeSegmentRef = useRef<Segment | null>(null);
   const [activeSegmentId, setActiveSegmentId] = useState<string>('');
   const [activeWordIndex, setActiveWordIndex] = useState<number>(-1);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -65,8 +70,19 @@ export function useMediaSync({
   const [isRepeat, setIsRepeat] = useState<boolean>(false);
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode>('stop_at_end');
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
+  const [repeatCycle, setRepeatCycle] = useState<number>(0);
 
   currentTimeRef.current = currentTime;
+  isRepeatRef.current = isRepeat;
+  playbackSpeedRef.current = playbackSpeed;
+
+  const clearRepeatPauseTimer = useCallback(() => {
+    if (repeatPauseTimerRef.current !== null) {
+      window.clearTimeout(repeatPauseTimerRef.current);
+      repeatPauseTimerRef.current = null;
+    }
+    ignoreNextPauseEventRef.current = false;
+  }, []);
 
   const persistCurrentPosition = useCallback(
     (timeSeconds: number) => {
@@ -75,6 +91,13 @@ export function useMediaSync({
     },
     [activeLessonKey],
   );
+
+  // Clear pending repeat pause timer when lesson changes or component unmounts
+  useEffect(() => {
+    return () => {
+      clearRepeatPauseTimer();
+    };
+  }, [activeLessonKey, clearRepeatPauseTimer]);
 
   // Save current playback position when leaving/refreshing browser tab
   useEffect(() => {
@@ -96,6 +119,7 @@ export function useMediaSync({
   }, [segments, activeSegmentId]);
 
   const activeSegment = activeSegmentIndex >= 0 ? segments[activeSegmentIndex] : null;
+  activeSegmentRef.current = activeSegment;
 
   // Sync HTML5 playbackRate when speed, lesson, or layout viewport changes
   useEffect(() => {
@@ -104,6 +128,46 @@ export function useMediaSync({
       media.playbackRate = playbackSpeed;
     }
   }, [playbackSpeed, loadedLesson, isMobile]);
+
+  const scheduleRepeatRestart = useCallback((targetSegment: Segment) => {
+    if (repeatPauseTimerRef.current !== null) return;
+
+    const media = mediaRef.current;
+    if (media && !media.paused) {
+      ignoreNextPauseEventRef.current = true;
+      media.pause();
+    }
+
+    setCurrentTime(targetSegment.endTime);
+    setActiveWordIndex(-1);
+
+    repeatPauseTimerRef.current = window.setTimeout(() => {
+      repeatPauseTimerRef.current = null;
+      ignoreNextPauseEventRef.current = false;
+
+      const liveMedia = mediaRef.current;
+      if (
+        !liveMedia ||
+        !isRepeatRef.current ||
+        activeSegmentRef.current?.id !== targetSegment.id
+      ) {
+        return;
+      }
+
+      liveMedia.playbackRate = playbackSpeedRef.current;
+      liveMedia.currentTime = targetSegment.startTime;
+      setCurrentTime(targetSegment.startTime);
+      setActiveWordIndex(getActiveWordIndex(targetSegment, targetSegment.startTime));
+      setRepeatCycle((prev) => prev + 1);
+
+      const playPromise = liveMedia.play();
+      if (playPromise !== undefined) {
+        playPromise.catch(() => {
+          setIsPlaying(false);
+        });
+      }
+    }, 500);
+  }, []);
 
   // Smooth 60fps requestAnimationFrame loop for karaoke highlight & segment boundaries
   useEffect(() => {
@@ -121,12 +185,7 @@ export function useMediaSync({
 
       if (now >= activeSegment.endTime - 0.025) {
         if (isRepeat) {
-          media.currentTime = activeSegment.startTime;
-          setCurrentTime(activeSegment.startTime);
-          const resetWord = getActiveWordIndex(activeSegment, activeSegment.startTime);
-          lastWordIdx = resetWord;
-          setActiveWordIndex(resetWord);
-          rafId = window.requestAnimationFrame(tick);
+          scheduleRepeatRestart(activeSegment);
           return;
         }
 
@@ -182,11 +241,14 @@ export function useMediaSync({
     segments,
     isRepeat,
     playbackMode,
+    repeatCycle,
+    scheduleRepeatRestart,
     onSegmentChanged,
     persistCurrentPosition,
   ]);
 
   const pauseMedia = useCallback(() => {
+    clearRepeatPauseTimer();
     const media = mediaRef.current;
     if (media) {
       if (!media.paused) {
@@ -196,42 +258,47 @@ export function useMediaSync({
     }
     setIsPlaying(false);
     setActiveWordIndex(-1);
-  }, [persistCurrentPosition]);
+  }, [clearRepeatPauseTimer, persistCurrentPosition]);
 
-  const resetForLesson = useCallback((lesson: LoadedLesson | null) => {
-    const segs = lesson?.data.segments ?? [];
-    const firstSeg = segs[0];
-    const lastSeg = segs[segs.length - 1];
+  const resetForLesson = useCallback(
+    (lesson: LoadedLesson | null) => {
+      clearRepeatPauseTimer();
+      const segs = lesson?.data.segments ?? [];
+      const firstSeg = segs[0];
+      const lastSeg = segs[segs.length - 1];
 
-    const saved = lesson ? storageService.getLastPlaybackPosition() : null;
-    const lessonKey = lesson?.data.id ?? '';
-    const shouldRestore = Boolean(
-      lesson &&
-        saved &&
-        (saved.lessonId === lessonKey || saved.lessonId === `local:${lessonKey}`) &&
-        saved.currentTime > 0.2,
-    );
+      const saved = lesson ? storageService.getLastPlaybackPosition() : null;
+      const lessonKey = lesson?.data.id ?? '';
+      const shouldRestore = Boolean(
+        lesson &&
+          saved &&
+          (saved.lessonId === lessonKey || saved.lessonId === `local:${lessonKey}`) &&
+          saved.currentTime > 0.2,
+      );
 
-    if (shouldRestore && saved) {
-      const matchedIdx = findSegmentIndexAtTime(segs, saved.currentTime);
-      const restoredSeg = matchedIdx >= 0 ? segs[matchedIdx] : firstSeg;
-      pendingRestoreTimeRef.current = saved.currentTime;
-      setActiveSegmentId(restoredSeg?.id ?? '');
-      setCurrentTime(saved.currentTime);
-    } else {
-      pendingRestoreTimeRef.current = null;
-      setActiveSegmentId(firstSeg?.id ?? '');
-      setCurrentTime(firstSeg?.startTime ?? 0);
-    }
+      if (shouldRestore && saved) {
+        const matchedIdx = findSegmentIndexAtTime(segs, saved.currentTime);
+        const restoredSeg = matchedIdx >= 0 ? segs[matchedIdx] : firstSeg;
+        pendingRestoreTimeRef.current = saved.currentTime;
+        setActiveSegmentId(restoredSeg?.id ?? '');
+        setCurrentTime(saved.currentTime);
+      } else {
+        pendingRestoreTimeRef.current = null;
+        setActiveSegmentId(firstSeg?.id ?? '');
+        setCurrentTime(firstSeg?.startTime ?? 0);
+      }
 
-    setIsPlaying(false);
-    setMediaError(false);
-    setDuration(lastSeg?.endTime ?? 0);
-    setActiveWordIndex(-1);
-  }, []);
+      setIsPlaying(false);
+      setMediaError(false);
+      setDuration(lastSeg?.endTime ?? 0);
+      setActiveWordIndex(-1);
+    },
+    [clearRepeatPauseTimer],
+  );
 
   const playFromTime = useCallback(
     (targetTime: number) => {
+      clearRepeatPauseTimer();
       const media = mediaRef.current;
       if (!media || mediaError) {
         onNotify('Chưa có file media để phát. Hãy thêm file vào thư mục bài học hoặc chọn từ máy.');
@@ -250,7 +317,7 @@ export function useMediaSync({
         });
       }
     },
-    [mediaError, playbackSpeed, onNotify],
+    [clearRepeatPauseTimer, mediaError, playbackSpeed, onNotify],
   );
 
   const togglePlay = useCallback(() => {
@@ -262,8 +329,12 @@ export function useMediaSync({
     }
 
     if (isPlaying) {
-      media.pause();
+      clearRepeatPauseTimer();
+      if (!media.paused) {
+        media.pause();
+      }
       setIsPlaying(false);
+      setActiveWordIndex(-1);
       return;
     }
 
@@ -272,10 +343,11 @@ export function useMediaSync({
       media.currentTime >= activeSegment.endTime - 0.08;
 
     playFromTime(shouldRestartSegment ? activeSegment.startTime : media.currentTime);
-  }, [activeSegment, isPlaying, mediaError, playFromTime, onNotify]);
+  }, [activeSegment, isPlaying, mediaError, clearRepeatPauseTimer, playFromTime, onNotify]);
 
   const selectSegment = useCallback(
     (segmentId: string) => {
+      clearRepeatPauseTimer();
       const target = segments.find((s) => s.id === segmentId);
       if (!target) return;
 
@@ -289,18 +361,19 @@ export function useMediaSync({
         playFromTime(target.startTime);
       }
     },
-    [segments, mediaError, playFromTime, onSegmentChanged, persistCurrentPosition],
+    [clearRepeatPauseTimer, segments, mediaError, playFromTime, onSegmentChanged, persistCurrentPosition],
   );
 
   const replaySegment = useCallback(
     (segmentId: string) => {
+      clearRepeatPauseTimer();
       const target = segments.find((s) => s.id === segmentId);
       if (!target) return;
       setActiveSegmentId(segmentId);
       persistCurrentPosition(target.startTime);
       playFromTime(target.startTime);
     },
-    [segments, playFromTime, persistCurrentPosition],
+    [clearRepeatPauseTimer, segments, playFromTime, persistCurrentPosition],
   );
 
   const prevSegment = useCallback(() => {
@@ -317,6 +390,7 @@ export function useMediaSync({
 
   const seekToTime = useCallback(
     (seconds: number) => {
+      clearRepeatPauseTimer();
       const media = mediaRef.current;
       if (media && !mediaError) {
         media.currentTime = seconds;
@@ -336,7 +410,7 @@ export function useMediaSync({
         setActiveWordIndex(getActiveWordIndex(activeSegment, seconds));
       }
     },
-    [mediaError, segments, activeSegmentId, activeSegment, onSegmentChanged, persistCurrentPosition],
+    [clearRepeatPauseTimer, mediaError, segments, activeSegmentId, activeSegment, onSegmentChanged, persistCurrentPosition],
   );
 
   const handleMediaLoadedMetadata = useCallback(
@@ -357,27 +431,50 @@ export function useMediaSync({
     [playbackSpeed],
   );
 
-  const handleMediaPlayStateChange = useCallback((playing: boolean) => {
-    setIsPlaying(playing);
-    if (!playing) {
-      setActiveWordIndex(-1);
-    }
-  }, []);
+  const handleMediaPlayStateChange = useCallback(
+    (playing: boolean) => {
+      if (!playing && ignoreNextPauseEventRef.current) {
+        ignoreNextPauseEventRef.current = false;
+        return;
+      }
+      if (!playing) {
+        clearRepeatPauseTimer();
+      }
+      setIsPlaying(playing);
+      if (!playing) {
+        setActiveWordIndex(-1);
+      }
+    },
+    [clearRepeatPauseTimer],
+  );
 
   const handleMediaEnded = useCallback(() => {
+    if (isRepeat && activeSegment) {
+      scheduleRepeatRestart(activeSegment);
+      return;
+    }
+    clearRepeatPauseTimer();
     setIsPlaying(false);
     setActiveWordIndex(-1);
-  }, []);
+  }, [isRepeat, activeSegment, scheduleRepeatRestart, clearRepeatPauseTimer]);
 
   const handleMediaError = useCallback(() => {
+    clearRepeatPauseTimer();
     setMediaError(true);
     setIsPlaying(false);
     setActiveWordIndex(-1);
-  }, []);
+  }, [clearRepeatPauseTimer]);
 
   const toggleRepeat = useCallback(() => {
+    if (isRepeat && repeatPauseTimerRef.current !== null) {
+      clearRepeatPauseTimer();
+      if (mediaRef.current?.paused) {
+        setIsPlaying(false);
+        setActiveWordIndex(-1);
+      }
+    }
     setIsRepeat((prev) => !prev);
-  }, []);
+  }, [isRepeat, clearRepeatPauseTimer]);
 
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => !prev);

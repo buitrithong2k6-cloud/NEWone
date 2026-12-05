@@ -614,16 +614,24 @@ export function mergeCardsIntoFolder(
   const cleanFolderId = targetFolderId.trim() || 'med-general';
   const now = options?.now ?? Date.now();
   const targetGroup = getFolderGroupById(cleanFolderId);
+  const existingMap = new Map<string, VocabCard>();
   const existingTerms = new Set<string>();
   const existingIds = new Set<string>();
 
   for (const card of existingCards) {
     const key = card.term.trim().toLowerCase();
-    if (key) existingTerms.add(key);
-    if (card.id) existingIds.add(card.id);
+    if (key) {
+      existingTerms.add(key);
+      existingMap.set(key, card);
+    }
+    if (card.id) {
+      existingIds.add(card.id);
+      existingMap.set(card.id, card);
+    }
   }
 
   const addedCards: VocabCard[] = [];
+  const updatedExistingCards = new Map<string, VocabCard>();
   let skippedCount = 0;
 
   for (let idx = 0; idx < incomingCards.length; idx += 1) {
@@ -640,8 +648,43 @@ export function mergeCardsIntoFolder(
         ? raw.id.trim()
         : buildVocabCardId(cleanTerm, contextSentence);
 
-    if (existingTerms.has(termKey) || existingIds.has(candidateId)) {
-      skippedCount += 1;
+    const existingCard = existingMap.get(candidateId) || existingMap.get(termKey);
+
+    if (existingCard) {
+      if (raw.medicalBreakdown) {
+        const explicitIsMedical = 'isMedicalTerm' in raw ? raw.isMedicalTerm : true;
+        const category = inferVocabCategory(cleanTerm, explicitIsMedical, raw.category);
+        const domainLabel =
+          typeof raw.domainLabel === 'string' && raw.domainLabel.trim()
+            ? raw.domainLabel.trim()
+            : getDefaultDomainLabel(category);
+
+        const updatedCard: VocabCard = {
+          ...existingCard,
+          ipa: typeof raw.ipa === 'string' && raw.ipa.trim() ? raw.ipa.trim() : existingCard.ipa,
+          partOfSpeech: typeof raw.partOfSpeech === 'string' && raw.partOfSpeech.trim() ? raw.partOfSpeech.trim() : existingCard.partOfSpeech,
+          cefrLevel: typeof raw.cefrLevel === 'string' && raw.cefrLevel.trim() ? raw.cefrLevel.trim().toUpperCase() : existingCard.cefrLevel,
+          contextualMeaning: typeof raw.contextualMeaning === 'string' && raw.contextualMeaning.trim() ? raw.contextualMeaning.trim() : existingCard.contextualMeaning,
+          nuance: typeof raw.nuance === 'string' && raw.nuance.trim() ? raw.nuance.trim() : existingCard.nuance,
+          contextSentence: contextSentence || existingCard.contextSentence,
+          example: typeof raw.example === 'string' && raw.example.trim() ? raw.example.trim() : existingCard.example,
+          medicalBreakdown: raw.medicalBreakdown ?? existingCard.medicalBreakdown,
+          category,
+          domainLabel,
+          // VẪN GIỮ NGUYÊN 100% lịch sử ôn tập SRS và folderId của thẻ cũ
+          folderId: existingCard.folderId,
+          repetitions: existingCard.repetitions,
+          intervalDays: existingCard.intervalDays,
+          nextReviewAt: existingCard.nextReviewAt,
+          lastReviewedAt: existingCard.lastReviewedAt,
+          updatedAt: now,
+        };
+
+        updatedExistingCards.set(existingCard.id, updatedCard);
+        addedCards.push(updatedCard);
+      } else {
+        skippedCount += 1;
+      }
       continue;
     }
 
@@ -744,8 +787,11 @@ export function mergeCardsIntoFolder(
     addedCards.push(newCard);
   }
 
+  const finalExistingCards = existingCards.map((c) => updatedExistingCards.get(c.id) || c);
+  const brandNewCards = addedCards.filter((c) => !updatedExistingCards.has(c.id));
+
   return {
-    mergedCards: [...addedCards, ...existingCards],
+    mergedCards: [...brandNewCards, ...finalExistingCards],
     addedCards,
     skippedCount,
   };

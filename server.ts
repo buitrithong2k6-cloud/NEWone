@@ -18,6 +18,11 @@ import {
   generateWritingLesson,
 } from './server/writingEngine.ts';
 import {
+  chatWithReadingCoach,
+  classifyReadingEngineError,
+  processReadingPassage,
+} from './server/readingEngine.ts';
+import {
   createGeminiClient,
   isThinkingConfigParamError,
   runWithFixedGeminiModels,
@@ -1276,7 +1281,107 @@ app.post('/api/writing/tutor', async (req: Request, res: Response) => {
   }
 });
 
+// ==================== READING COMPREHENSION ENGINE ====================
 
+app.post('/api/reading/process', async (req: Request, res: Response) => {
+  try {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      mode?: unknown;
+      title?: unknown;
+      rawText?: unknown;
+      rawQuestions?: unknown;
+      topic?: unknown;
+      cefrLevel?: unknown;
+      topicTag?: unknown;
+      folderId?: unknown;
+      genre?: unknown;
+      questionCount?: unknown;
+      apiKey?: unknown;
+    };
+
+    const headerKey = req.header('x-gemini-api-key');
+    const rawKey =
+      typeof headerKey === 'string' && headerKey.trim().length > 0
+        ? headerKey
+        : body.apiKey;
+
+    const processed = await processReadingPassage(
+      {
+        mode: body.mode,
+        title: body.title,
+        rawText: body.rawText,
+        rawQuestions: body.rawQuestions,
+        topic: body.topic,
+        cefrLevel: body.cefrLevel,
+        topicTag: body.topicTag,
+        folderId: body.folderId,
+        genre: body.genre,
+        questionCount: body.questionCount,
+      },
+      rawKey,
+    );
+
+    if (processed.model) {
+      res.setHeader('x-gemini-model', processed.model);
+      res.setHeader('x-gemini-latency-ms', String(processed.latencyMs));
+    }
+    res.json(processed.result);
+  } catch (err) {
+    const classified = classifyReadingEngineError(err);
+    console.error(
+      `[POST /api/reading/process] Failed (${classified.status} ${classified.code}):`,
+      err instanceof Error ? err.message : String(err),
+    );
+    res.status(classified.status).json({ code: classified.code, error: classified.error });
+  }
+});
+
+app.post('/api/reading/chat', async (req: Request, res: Response) => {
+  try {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      passageTitle?: unknown;
+      paragraphs?: unknown;
+      questions?: unknown;
+      userAnswers?: unknown;
+      isSubmitted?: unknown;
+      history?: unknown;
+      message?: unknown;
+      apiKey?: unknown;
+    };
+
+    const headerKey = req.header('x-gemini-api-key');
+    const rawKey =
+      typeof headerKey === 'string' && headerKey.trim().length > 0
+        ? headerKey
+        : body.apiKey;
+
+    const chatted = await chatWithReadingCoach(
+      {
+        passageTitle: body.passageTitle,
+        paragraphs: body.paragraphs,
+        questions: body.questions,
+        userAnswers: body.userAnswers,
+        isSubmitted: body.isSubmitted,
+        history: body.history,
+        message: body.message,
+      },
+      rawKey,
+    );
+
+    if (chatted.model) {
+      res.setHeader('x-gemini-model', chatted.model);
+      res.setHeader('x-gemini-latency-ms', String(chatted.latencyMs));
+    }
+    res.json(chatted.result);
+  } catch (err) {
+    const classified = classifyReadingEngineError(err);
+    console.error(
+      `[POST /api/reading/chat] Failed (${classified.status} ${classified.code}):`,
+      err instanceof Error ? err.message : String(err),
+    );
+    res.status(classified.status).json({ code: classified.code, error: classified.error });
+  }
+});
 
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({

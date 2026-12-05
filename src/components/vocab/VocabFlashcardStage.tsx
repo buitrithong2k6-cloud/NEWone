@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   BookOpenText,
@@ -68,6 +68,9 @@ export function VocabFlashcardStage({
   onOpenAddModal,
 }: VocabFlashcardStageProps) {
   const [exampleRate, setExampleRate] = useState<SentencePlaybackRate>(1.0);
+  const touchStartYRef = useRef<number | null>(null);
+  const pointerStartYRef = useRef<number | null>(null);
+  const suppressFlipRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (isMobile || !card || keyboardDisabled) return;
@@ -204,6 +207,94 @@ export function VocabFlashcardStage({
     setExampleRate((prev) => (prev === 1.0 ? 0.8 : 1.0));
   };
 
+  const renderMedicalBreakdown = () => {
+    if (medicalParts.length === 0) return null;
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative mt-3.5 sm:mt-4 rounded-2xl bg-surface-inset/70 border border-border-hairline p-3 sm:p-4 text-center sm:text-left"
+      >
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted flex items-center gap-1.5 select-none">
+            <Sparkles className="w-3.5 h-3.5 text-pastel-mint-fg" />
+            Chiết tự Y khoa
+          </span>
+          <span className="text-[10px] sm:text-[11px] text-ink-subtle font-medium select-none">Thành tố</span>
+        </div>
+        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 sm:gap-2">
+          {medicalParts.map((part, idx) => (
+            <div key={idx} className="flex items-center gap-1.5 sm:gap-2">
+              <div className="inline-flex flex-col items-center rounded-xl bg-surface border border-border-hairline px-3 py-1.5 shadow-2xs">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-subtle leading-none select-none">
+                  {part.role}
+                </span>
+                <div className="mt-1 flex items-center gap-1 font-mono text-xs sm:text-[13px] font-bold text-accent">
+                  <span>{part.parsed.token}</span>
+                  <span className="text-ink-subtle">·</span>
+                  <span className="text-xs font-medium text-ink font-sans">{part.parsed.meaning || part.role}</span>
+                </div>
+              </div>
+              {idx < medicalParts.length - 1 && (
+                <span className="text-xs font-bold text-ink-subtle select-none">+</span>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const handleCardTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    touchStartYRef.current = e.touches[0]?.clientY ?? null;
+    suppressFlipRef.current = false;
+  };
+
+  const handleCardTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartYRef.current === null) return;
+    const currentY = e.touches[0]?.clientY;
+    if (typeof currentY === 'number' && Math.abs(currentY - touchStartYRef.current) > 10) {
+      suppressFlipRef.current = true;
+    }
+  };
+
+  const handleCardTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartYRef.current !== null) {
+      const endY = e.changedTouches[0]?.clientY;
+      if (typeof endY === 'number' && Math.abs(endY - touchStartYRef.current) > 10) {
+        suppressFlipRef.current = true;
+      }
+    }
+    touchStartYRef.current = null;
+  };
+
+  const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointerStartYRef.current = e.clientY;
+    suppressFlipRef.current = false;
+  };
+
+  const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerStartYRef.current === null) return;
+    if (Math.abs(e.clientY - pointerStartYRef.current) > 10) {
+      suppressFlipRef.current = true;
+    }
+  };
+
+  const handleCardPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerStartYRef.current !== null && Math.abs(e.clientY - pointerStartYRef.current) > 10) {
+      suppressFlipRef.current = true;
+    }
+    pointerStartYRef.current = null;
+  };
+
+  const handleCardClick = () => {
+    if (suppressFlipRef.current) {
+      suppressFlipRef.current = false;
+      return;
+    }
+    if (window.getSelection()?.toString().trim()) return;
+    onFlip();
+  };
+
   const renderUsAudioButton = () => (
     <div className="flex items-center gap-1.5 shrink-0">
       <button
@@ -288,17 +379,26 @@ export function VocabFlashcardStage({
   if (isMobile) {
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden select-none">
-        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 flex flex-col studio-scroll">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] px-3.5 pt-3 pb-6 flex flex-col studio-scroll">
           {!isFlipped ? (
             /* Mobile Front Face */
-            <div className="flex-1 flex items-center justify-center py-4">
+            <div className="w-full my-auto py-2 [@media(max-height:520px)]:py-1 shrink-0">
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => {
-                  if (window.getSelection()?.toString().trim()) return;
-                  onFlip();
+                onTouchStart={handleCardTouchStart}
+                onTouchMove={handleCardTouchMove}
+                onTouchEnd={handleCardTouchEnd}
+                onTouchCancel={() => {
+                  touchStartYRef.current = null;
                 }}
+                onPointerDown={handleCardPointerDown}
+                onPointerMove={handleCardPointerMove}
+                onPointerUp={handleCardPointerUp}
+                onPointerCancel={() => {
+                  pointerStartYRef.current = null;
+                }}
+                onClick={handleCardClick}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -317,7 +417,7 @@ export function VocabFlashcardStage({
                   {renderUsAudioButton()}
                 </div>
 
-                <div className="relative py-12 text-center">
+                <div className="relative py-10 [@media(max-height:520px)]:py-4 text-center">
                   <h2 className="font-en text-[30px] font-bold tracking-tight text-ink break-words select-text">
                     {card.term}
                   </h2>
@@ -325,7 +425,7 @@ export function VocabFlashcardStage({
                     <p className="mt-2 font-mono text-sm text-ink-subtle font-medium select-none">{card.ipa}</p>
                   )}
 
-                  <div className="mt-5 flex justify-center">
+                  <div className="mt-5 [@media(max-height:520px)]:mt-3 flex justify-center">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -362,22 +462,33 @@ export function VocabFlashcardStage({
             <div
               role="button"
               tabIndex={0}
-              onClick={() => {
-                if (window.getSelection()?.toString().trim()) return;
-                onFlip();
+              onTouchStart={handleCardTouchStart}
+              onTouchMove={handleCardTouchMove}
+              onTouchEnd={handleCardTouchEnd}
+              onTouchCancel={() => {
+                touchStartYRef.current = null;
               }}
+              onPointerDown={handleCardPointerDown}
+              onPointerMove={handleCardPointerMove}
+              onPointerUp={handleCardPointerUp}
+              onPointerCancel={() => {
+                pointerStartYRef.current = null;
+              }}
+              onClick={handleCardClick}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onFlip();
                 }
               }}
-              className="relative w-full rounded-3xl bg-surface border border-border-hairline p-4 pb-5 overflow-hidden shadow-[var(--es-shadow-card)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              className="relative w-full shrink-0 mb-2 rounded-3xl bg-surface border border-border-hairline p-4 pb-5 overflow-visible shadow-[var(--es-shadow-card)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <div
-                className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.08),transparent_70%)]"
+                className="pointer-events-none absolute inset-x-0 top-0 h-28 overflow-hidden rounded-t-3xl"
                 aria-hidden="true"
-              />
+              >
+                <div className="h-full w-full bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.08),transparent_70%)]" />
+              </div>
 
               <div className="relative flex items-center justify-between gap-2">
                 {renderDomainBadge()}
@@ -396,35 +507,7 @@ export function VocabFlashcardStage({
               </div>
 
               {/* Medical Etymology Breakdown */}
-              {medicalParts.length > 0 && (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="relative mt-4 rounded-2xl bg-surface-inset/70 border border-border-hairline p-3.5"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-pastel-mint-fg" />
-                      Thành tố
-                    </span>
-                    <span className="text-[11px] text-ink-subtle font-medium">Chiết tự Y khoa</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {medicalParts.map((part, index) => (
-                      <div
-                        key={index}
-                        className="rounded-xl bg-surface border border-border-hairline px-2 py-2 text-center"
-                      >
-                        <div className="font-mono text-xs font-bold text-accent truncate">
-                          {part.parsed.token}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-ink-muted leading-tight font-medium">
-                          {part.parsed.meaning || part.role}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {renderMedicalBreakdown()}
 
               {/* Contextual Meaning */}
               <div
@@ -572,12 +655,12 @@ export function VocabFlashcardStage({
         </div>
 
         {/* Pinned Bottom 3-Button SRS Bar */}
-        <div className="shrink-0 border-t border-border-hairline bg-canvas/95 backdrop-blur-xs px-3.5 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] select-none">
+        <div className="shrink-0 border-t border-border-hairline bg-canvas/95 backdrop-blur-xs px-3.5 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] [@media(max-height:520px)]:py-1.5 [@media(max-height:520px)]:pt-1.5 [@media(max-height:520px)]:pb-[calc(0.375rem+env(safe-area-inset-bottom))] select-none">
           <div className="grid grid-cols-3 gap-2.5">
             <button
               type="button"
               onClick={() => onRate('forgot')}
-              className="min-h-[48px] px-2 rounded-2xl bg-pastel-rose hover:bg-pastel-rose/80 border border-incorrect/35 text-pastel-rose-fg text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              className="min-h-[48px] [@media(max-height:520px)]:min-h-[38px] px-2 rounded-2xl bg-pastel-rose hover:bg-pastel-rose/80 border border-incorrect/35 text-pastel-rose-fg text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <X className="w-4 h-4 shrink-0" />
               <span>Quên</span>
@@ -586,7 +669,7 @@ export function VocabFlashcardStage({
             <button
               type="button"
               onClick={() => onRate('hard')}
-              className="min-h-[48px] px-2 rounded-2xl bg-pastel-peach hover:bg-pastel-peach/80 border border-amber-500/35 text-pastel-peach-fg text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              className="min-h-[48px] [@media(max-height:520px)]:min-h-[38px] px-2 rounded-2xl bg-pastel-peach hover:bg-pastel-peach/80 border border-amber-500/35 text-pastel-peach-fg text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <CircleDot className="w-4 h-4 shrink-0" />
               <span>Khó</span>
@@ -595,7 +678,7 @@ export function VocabFlashcardStage({
             <button
               type="button"
               onClick={() => onRate('good')}
-              className="min-h-[48px] px-2 rounded-2xl bg-pastel-mint hover:bg-pastel-mint/80 border border-correct/35 text-pastel-mint-fg text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              className="min-h-[48px] [@media(max-height:520px)]:min-h-[38px] px-2 rounded-2xl bg-pastel-mint hover:bg-pastel-mint/80 border border-correct/35 text-pastel-mint-fg text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <Check className="w-4 h-4 shrink-0" />
               <span>Thuộc</span>
@@ -689,33 +772,7 @@ export function VocabFlashcardStage({
               )}
 
               {/* Back-face horizontal morpheme breakdown */}
-              {isFlipped && medicalParts.length > 0 && (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="mt-4 flex flex-col items-center gap-2"
-                >
-                  <span className="px-3.5 py-1 rounded-full bg-surface-inset/70 border border-border-hairline text-xs font-bold text-ink-muted inline-flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-pastel-mint-fg" />
-                    <span>Chiết tự Y khoa (Thành tố)</span>
-                  </span>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    {medicalParts.map((part, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <span className="px-3.5 py-1.5 rounded-xl bg-surface-inset/70 border border-border-hairline text-xs">
-                          <span className="font-mono font-bold text-accent">
-                            {part.parsed.token}
-                          </span>
-                          <span className="mx-1.5 text-ink-subtle">·</span>
-                          <span className="text-ink font-medium">{part.parsed.meaning || part.role}</span>
-                        </span>
-                        {idx < medicalParts.length - 1 && (
-                          <span className="text-xs font-bold text-ink-subtle">+</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {isFlipped && renderMedicalBreakdown()}
             </div>
 
             {/* Back-face 2-Column Parallel Body */}
@@ -900,20 +957,20 @@ export function VocabFlashcardStage({
       </div>
 
       {/* Pinned Bottom SRS Rating Footer */}
-      <div className="shrink-0 border-t border-border-hairline bg-canvas/95 backdrop-blur-xs px-6 pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom))] select-none">
-        <div className="w-full max-w-[780px] mx-auto space-y-2.5">
+      <div className="shrink-0 border-t border-border-hairline bg-canvas/95 backdrop-blur-xs px-6 pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom))] [@media(max-height:520px)]:py-1.5 [@media(max-height:520px)]:pt-1.5 [@media(max-height:520px)]:pb-[calc(0.375rem+env(safe-area-inset-bottom))] select-none">
+        <div className="w-full max-w-[780px] mx-auto space-y-2.5 [@media(max-height:520px)]:space-y-0">
           <div className="grid grid-cols-3 gap-3.5">
             <button
               type="button"
               onClick={() => onRate('forgot')}
-              className="rounded-2xl bg-pastel-rose hover:bg-pastel-rose/80 border border-incorrect/35 px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              className="rounded-2xl bg-pastel-rose hover:bg-pastel-rose/80 border border-incorrect/35 px-4 py-3 [@media(max-height:520px)]:py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <div>
                 <div className="flex items-center gap-1.5 text-[15px] font-bold text-pastel-rose-fg">
                   <X className="w-4 h-4" />
                   <span>Quên</span>
                 </div>
-                <div className="mt-0.5 text-xs text-pastel-rose-fg/80 font-medium">Ôn lại ngay</div>
+                <div className="mt-0.5 text-xs text-pastel-rose-fg/80 font-medium [@media(max-height:520px)]:hidden">Ôn lại ngay</div>
               </div>
               <span className="px-2 py-0.5 rounded-lg bg-surface border border-incorrect/35 font-mono text-xs font-bold text-pastel-rose-fg">
                 [1]
@@ -923,14 +980,14 @@ export function VocabFlashcardStage({
             <button
               type="button"
               onClick={() => onRate('hard')}
-              className="rounded-2xl bg-pastel-peach hover:bg-pastel-peach/80 border border-amber-500/35 px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              className="rounded-2xl bg-pastel-peach hover:bg-pastel-peach/80 border border-amber-500/35 px-4 py-3 [@media(max-height:520px)]:py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <div>
                 <div className="flex items-center gap-1.5 text-[15px] font-bold text-pastel-peach-fg">
                   <CircleDot className="w-4 h-4" />
                   <span>Khó</span>
                 </div>
-                <div className="mt-0.5 text-xs text-pastel-peach-fg/80 font-medium">1 ngày sau</div>
+                <div className="mt-0.5 text-xs text-pastel-peach-fg/80 font-medium [@media(max-height:520px)]:hidden">1 ngày sau</div>
               </div>
               <span className="px-2 py-0.5 rounded-lg bg-surface border border-amber-500/35 font-mono text-xs font-bold text-pastel-peach-fg">
                 [2]
@@ -940,14 +997,14 @@ export function VocabFlashcardStage({
             <button
               type="button"
               onClick={() => onRate('good')}
-              className="rounded-2xl bg-pastel-mint hover:bg-pastel-mint/80 border border-correct/35 px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              className="rounded-2xl bg-pastel-mint hover:bg-pastel-mint/80 border border-correct/35 px-4 py-3 [@media(max-height:520px)]:py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer shadow-xs es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <div>
                 <div className="flex items-center gap-1.5 text-[15px] font-bold text-pastel-mint-fg">
                   <Check className="w-4 h-4" />
                   <span>Thuộc</span>
                 </div>
-                <div className="mt-0.5 text-xs text-pastel-mint-fg/80 font-medium">{nextGoodDays} ngày sau</div>
+                <div className="mt-0.5 text-xs text-pastel-mint-fg/80 font-medium [@media(max-height:520px)]:hidden">{nextGoodDays} ngày sau</div>
               </div>
               <span className="px-2 py-0.5 rounded-lg bg-surface border border-correct/35 font-mono text-xs font-bold text-pastel-mint-fg">
                 [3]
@@ -955,7 +1012,7 @@ export function VocabFlashcardStage({
             </button>
           </div>
 
-          <p className="text-center text-xs text-ink-subtle font-medium">
+          <p className="text-center text-xs text-ink-subtle font-medium [@media(max-height:520px)]:hidden">
             Phím tắt: <span className="font-mono text-ink font-semibold">[Space]</span> lật thẻ ·{' '}
             <span className="font-mono text-ink font-semibold">[←/→]</span> chuyển thẻ ·{' '}
             <span className="font-mono text-ink font-semibold">[1/2/3]</span> đánh giá SRS.

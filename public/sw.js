@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'english-studio-shell-v6';
+const CACHE_VERSION = 'english-studio-shell-v7';
 const APP_SHELL_ASSETS = [
   '/',
   '/index.html',

@@ -42,3 +42,8 @@
   - Chuẩn hóa toàn bộ ứng dụng sang hệ Design Token mới (nền giấy ấm `#F7F6F2` / tối `#0B0E14`, màu nhấn Indigo `#4F46E5` / `#6366F1`, bóng đổ bề mặt `--es-shadow-card` / `--es-shadow-float`, loại bỏ hoàn toàn viền đen cứng Wireframe Look).
   - Hoàn tất tách font tiếng Anh `.font-en` (`Satoshi`), giữ `Plus Jakarta Sans` chuẩn dấu cho UI tiếng Việt và `JetBrains Mono` cho IPA/thời gian; bổ sung phản hồi chạm `.es-pressable` và `safe-area-inset` cho Safari iPadOS/Mobile.
   - Đồng bộ 100% 3 phân hệ chính (Shadowing, Writing, Từ vựng SRS + Popup Tra từ) cùng 11 tệp phụ (Modal, Menu nổi, AI Coach Drawer, Writing Tutor/Summary, Kho bài Writing, Tạo từ AI, Fallback).
+- [x] **Task 15: Hệ thống thư mục phân cấp Từ vựng & Gói giáo trình Y khoa Ch.01**
+  - Xây dựng cây thư mục phân cấp `VocabFolder` (`medical`: `med-general` + `med-ch01..med-ch22`; `general`: `daily-life`, `daily-phrases`, `daily-work`), bộ lọc hàng đợi SRS theo `selectedFolderId`, chuẩn hóa định dạng chiết tự 3 vế song ngữ Chabner (`"<token>: <English meaning> (<Nghĩa tiếng Việt ngắn gọn>)"`), gói dữ liệu tĩnh `med-ch01.json` và cơ chế làm mới `medicalBreakdown` khi nạp lại sách nhưng bảo tồn 100% lịch sử SRS.
+- [x] **Task 16: Tối ưu Shadowing Mobile & Khoảng nghỉ 500ms Repeat**
+  - Bỏ cố định khung Video trên Mobile (`MobileWorkspace.tsx`, `MediaPlayerCard.tsx`) để Video cuộn trôi tự nhiên theo nội dung kèm nút ẩn/hiện video; tối ưu mật độ phụ đề Mobile (`SentenceStage.tsx`) với tiêu đề và nút nghe gom 1 hàng ngang, cỡ chữ & khoảng cách gọn gàng; bổ sung khoảng nghỉ 500ms khi lặp câu (`useMediaSync.ts`) có chống lỗi cạnh và hủy timer an toàn.
+- [ ] **Xây dựng phân hệ Reading (Đọc hiểu tài liệu/bệnh án Y khoa & tra từ trực tiếp)**

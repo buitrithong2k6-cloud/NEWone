@@ -1,4 +1,5 @@
-import { AlertTriangle, CheckCircle2, FolderOpen } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, FolderOpen } from 'lucide-react';
+import { useState } from 'react';
 import {
   HtmlMediaElement,
   MediaTransportBar,
@@ -8,13 +9,19 @@ import {
 interface MediaPlayerCardProps extends SharedMediaPlayerProps {
   completedCount: number;
   averageAccuracy: number | null;
+  enableVideoToggle?: boolean;
 }
 
 export function MediaPlayerCard({
   completedCount,
   averageAccuracy,
+  enableVideoToggle = false,
   ...media
 }: MediaPlayerCardProps) {
+  const [isVideoCollapsed, setIsVideoCollapsed] = useState(false);
+  const canToggleVideo = enableVideoToggle && media.mediaType === 'video' && !media.mediaError;
+  const shouldHideVideo = canToggleVideo && isVideoCollapsed;
+
   return (
     <section
       aria-label="Trình phát Media HTML5 và tiến độ"
@@ -27,7 +34,11 @@ export function MediaPlayerCard({
         mediaUrl={media.mediaUrl}
         isMuted={media.isMuted}
         mediaError={media.mediaError}
-        videoWrapperClassName="bg-surface-inset border-b border-border-hairline relative flex items-center justify-center"
+        videoWrapperClassName={
+          shouldHideVideo
+            ? 'bg-surface-inset relative flex items-center justify-center transition-[max-height,opacity] duration-200 max-h-0 overflow-hidden opacity-0 pointer-events-none border-b-0'
+            : 'bg-surface-inset border-b border-border-hairline relative flex items-center justify-center transition-[max-height,opacity] duration-200 max-h-[220px] opacity-100'
+        }
         videoClassName="w-full max-h-[190px] object-contain bg-black cursor-pointer"
         onTogglePlay={media.onTogglePlay}
         onMediaLoadedMetadata={media.onMediaLoadedMetadata}
@@ -87,13 +98,39 @@ export function MediaPlayerCard({
         />
       )}
 
-      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-1.5 text-ink-muted">
+      <div
+        className={`flex items-center justify-between gap-2 text-xs ${
+          enableVideoToggle ? 'px-3 py-2' : 'px-3.5 py-2.5 gap-3'
+        }`}
+      >
+        <div className="flex items-center gap-1.5 text-ink-muted whitespace-nowrap">
           <span className="font-mono font-semibold text-ink tabular-nums">
             {completedCount}/{media.totalSegments}
           </span>
-          <span>câu đã làm</span>
+          <span>{enableVideoToggle ? 'câu' : 'câu đã làm'}</span>
         </div>
+
+        {canToggleVideo && (
+          <button
+            type="button"
+            onClick={() => setIsVideoCollapsed((prev) => !prev)}
+            aria-expanded={!isVideoCollapsed}
+            aria-label={isVideoCollapsed ? 'Hiện khung hình video' : 'Ẩn khung hình video'}
+            className="es-pressable min-h-[34px] px-2.5 py-1 rounded-lg bg-surface-inset hover:bg-surface border border-border-hairline text-[11px] font-semibold text-ink-muted hover:text-ink flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          >
+            {isVideoCollapsed ? (
+              <>
+                <Eye className="w-3.5 h-3.5 shrink-0" />
+                <span>Hiện video</span>
+              </>
+            ) : (
+              <>
+                <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                <span>Ẩn video</span>
+              </>
+            )}
+          </button>
+        )}
 
         <div className="flex items-center gap-1.5 whitespace-nowrap">
           <CheckCircle2

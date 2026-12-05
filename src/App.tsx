@@ -12,6 +12,7 @@ import { SyncBackupModal } from './components/SyncBackupModal';
 import { VocabWorkspace } from './components/vocab/VocabWorkspace';
 import { WordLookupPopover } from './components/WordLookupPopover';
 import { SelectionLookupPill } from './components/SelectionLookupPill';
+import { ReadingWorkspace } from './components/reading/ReadingWorkspace';
 import { WritingWorkspace } from './components/writing/WritingWorkspace';
 import { useAuthSync } from './hooks/useAuthSync';
 import { useIsMobile } from './hooks/useIsMobile';
@@ -20,11 +21,13 @@ import { useLessonLibrary } from './hooks/useLessonLibrary';
 import { useMediaSync } from './hooks/useMediaSync';
 import { usePronunciationPractice } from './hooks/usePronunciationPractice';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { useReadingStudio } from './hooks/useReadingStudio';
 import { useTheme } from './hooks/useTheme';
 import { useVocabVault, VocabCardSaveOptions } from './hooks/useVocabVault';
 import { useWordLookup } from './hooks/useWordLookup';
 import { useWritingStudio } from './hooks/useWritingStudio';
 import { hasCustomGeminiApiKey } from './services/geminiDictionary';
+import { resolveReadingFolderId } from './services/readingStorage';
 import type { SyncMergeSummary } from './services/syncService';
 import {
   getAllVocabFolders,
@@ -45,9 +48,6 @@ export default function App() {
   const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => !localStorage.getItem('es_onboarding_seen'));
   const hasModalOpen = isApiKeyModalOpen || isLocalModalOpen || isSyncModalOpen || isOnboardingOpen;
-  const globalSelection = useGlobalTextSelection(
-    (appMode === 'shadowing' || appMode === 'vocab' || appMode === 'writing') && !hasModalOpen,
-  );
   const [hasCustomApiKey, setHasCustomApiKey] = useState<boolean>(() => hasCustomGeminiApiKey());
   const [mobileTab, setMobileTab] = useState<MobilePracticeTab>('practice');
   const [showIPA, setShowIPA] = useState<boolean>(true);
@@ -103,6 +103,22 @@ export default function App() {
     onMutated: scheduleCloudSync,
   });
 
+  const readingStudio = useReadingStudio({
+    isActive: appMode === 'reading',
+    onNotify: showToast,
+  });
+
+  const isReadingLookupLocked = appMode === 'reading' && readingStudio.isLookupLocked;
+  const isGlobalLookupAllowed =
+    !hasModalOpen &&
+    !isReadingLookupLocked &&
+    (appMode === 'shadowing' ||
+      appMode === 'vocab' ||
+      appMode === 'writing' ||
+      appMode === 'reading');
+
+  const globalSelection = useGlobalTextSelection(isGlobalLookupAllowed);
+
   const mediaControlsRef = useRef<{
     pauseMedia: () => void;
     resetForLesson: (lesson: LoadedLesson | null) => void;
@@ -141,6 +157,13 @@ export default function App() {
     isTermInContextSaved: vocabVault.isTermInContextSaved,
     onToggleVocabCard: handleToggleVocabFromLookup,
   });
+
+  useEffect(() => {
+    if (isReadingLookupLocked) {
+      wordLookup.closeLookup();
+      globalSelection.clearSelection();
+    }
+  }, [isReadingLookupLocked, wordLookup.closeLookup, globalSelection.clearSelection]);
 
   const resetPracticeUi = useCallback(
     (lesson: LoadedLesson | null) => {
@@ -250,6 +273,9 @@ export default function App() {
       if (appMode === 'writing') {
         writing.stopAudio();
       }
+      if (appMode === 'reading') {
+        wordLookup.closeLookup();
+      }
       setAppMode(nextMode);
     },
     [appMode, wordLookup.closeLookup, practice.abortAndCleanup, writing.stopAudio],
@@ -334,7 +360,9 @@ export default function App() {
       ? library.loadedLesson?.data.title
       : appMode === 'writing'
         ? writing.activeLesson?.title
-        : undefined;
+        : appMode === 'reading'
+          ? readingStudio.activePassage?.title
+          : undefined;
 
   const savedLookupCard = useMemo(() => {
     if (!wordLookup.selectedWord) return undefined;
@@ -357,6 +385,14 @@ export default function App() {
     () => (savedLookupCard ? resolveCardFolderId(savedLookupCard) : undefined),
     [savedLookupCard],
   );
+
+  const preferredVocabFolderId = useMemo(() => {
+    if (appMode !== 'reading' || !readingStudio.activePassage) return undefined;
+    const resolvedId = resolveReadingFolderId(readingStudio.activePassage);
+    return allVocabFolders.some((folder) => folder.id === resolvedId)
+      ? resolvedId
+      : undefined;
+  }, [appMode, readingStudio.activePassage, allVocabFolders]);
 
   return (
     <div className="h-[100dvh] overflow-hidden flex flex-col bg-canvas text-ink">
@@ -444,9 +480,17 @@ export default function App() {
         />
       )}
 
+      {/* Reading Comprehension Workspace */}
+      {appMode === 'reading' && (
+        <ReadingWorkspace
+          studio={readingStudio}
+          onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+        />
+      )}
+
       <WordLookupPopover
         isMobile={isMobile}
-        selectedWord={wordLookup.selectedWord}
+        selectedWord={isReadingLookupLocked ? null : wordLookup.selectedWord}
         result={wordLookup.result}
         phraseResult={wordLookup.phraseResult}
         isLoading={wordLookup.isLoading}
@@ -456,6 +500,7 @@ export default function App() {
         folders={allVocabFolders}
         savedCard={wordLookup.savedCard ?? savedLookupCard}
         savedCardFolderId={savedLookupCardFolderId}
+        preferredFolderId={preferredVocabFolderId}
         sourceLessonTitle={currentSourceLessonTitle}
         onClose={wordLookup.closeLookup}
         onRetry={wordLookup.retryLookup}
@@ -472,7 +517,7 @@ export default function App() {
         }}
       />
 
-      {!hasModalOpen && globalSelection.selectedText && !wordLookup.selectedWord && (
+      {isGlobalLookupAllowed && globalSelection.selectedText && !wordLookup.selectedWord && (
         <SelectionLookupPill
           selectedText={globalSelection.selectedText}
           onLookup={() => {

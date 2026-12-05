@@ -36,6 +36,7 @@ interface WordLookupPopoverProps {
   folders?: VocabFolder[];
   savedCard?: VocabCard | null;
   savedCardFolderId?: string;
+  preferredFolderId?: string;
   sourceLessonTitle?: string;
   onClose: () => void;
   onRetry: () => void;
@@ -68,6 +69,7 @@ export function WordLookupPopover({
   folders = DEFAULT_VOCAB_FOLDERS,
   savedCard,
   savedCardFolderId,
+  preferredFolderId,
   sourceLessonTitle,
   onClose,
   onRetry,
@@ -81,8 +83,16 @@ export function WordLookupPopover({
     return savedCardFolderId;
   }, [savedCard, savedCardFolderId]);
 
+  const validPreferredFolderId = useMemo(() => {
+    if (!preferredFolderId) return undefined;
+    return folders.some((folder) => folder.id === preferredFolderId)
+      ? preferredFolderId
+      : undefined;
+  }, [preferredFolderId, folders]);
+
   const defaultFolderId = useMemo(() => {
     if (resolvedSavedFolderId) return resolvedSavedFolderId;
+    if (validPreferredFolderId) return validPreferredFolderId;
     if (phraseResult) return 'daily-phrases';
     if (result) {
       if (result.isMedicalTerm || result.category === 'medical') return 'med-general';
@@ -90,7 +100,7 @@ export function WordLookupPopover({
       return 'daily-life';
     }
     return 'daily-life';
-  }, [resolvedSavedFolderId, phraseResult, result]);
+  }, [resolvedSavedFolderId, validPreferredFolderId, phraseResult, result]);
 
   const [targetFolderId, setTargetFolderId] = useState<string>(defaultFolderId);
   const [pendingFolderId, setPendingFolderId] = useState<string | null>(null);

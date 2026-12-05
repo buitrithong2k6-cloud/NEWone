@@ -18,6 +18,14 @@ import {
 const CLIENT_GENERATE_TIMEOUT_MS = 30_000;
 const VALID_CEFR = new Set(['A2', 'B1', 'B2', 'C1', 'C2']);
 
+/**
+ * AI Prompt Instruction for Medical Vocabulary Generation:
+ * For all medical terms (category: "medical"), medicalBreakdown fields (prefix, root, suffix)
+ * MUST always follow the bilingual Chabner standard format:
+ * "<token>: <English meaning> (<Nghĩa tiếng Việt ngắn gọn>)"
+ * e.g. root: "hemat/o: blood (máu)", suffix: "-logy: study of (ngành học, nghiên cứu)".
+ */
+
 
 function isGeneratorErrorCode(value: unknown): value is VocabGeneratorErrorCode {
   return (

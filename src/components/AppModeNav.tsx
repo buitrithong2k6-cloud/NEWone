@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
+  BookOpenText,
   Check,
   ChevronDown,
   Cloud,
@@ -42,6 +43,12 @@ const MODE_OPTIONS: Array<{
     label: 'Shadowing',
     desc: 'Nghe nhại & chấm phát âm',
     Icon: Headphones,
+  },
+  {
+    id: 'reading',
+    label: 'Reading',
+    desc: 'Đọc hiểu & làm đề bấm giờ',
+    Icon: BookOpenText,
   },
   {
     id: 'vocab',

@@ -32,6 +32,14 @@ export {
 // In-flight deduplication map: rapid repeated clicks share a single Promise
 const inFlightLookups = new Map<string, Promise<WordLookupResult>>();
 
+/**
+ * AI Prompt Instruction for Medical Term Lookup:
+ * For all medical terms (category: "medical"), medicalBreakdown fields (prefix, root, suffix)
+ * MUST always be written in bilingual Chabner standard format:
+ * "<token>: <English meaning> (<Nghĩa tiếng Việt ngắn gọn>)"
+ * e.g. prefix: "dia-: complete, through (xuyên suốt, hoàn toàn)", root: "gnos/o: knowledge (kiến thức, nhận biết)".
+ */
+
 
 function isErrorCode(value: unknown): value is DictionaryErrorCode {
   return (

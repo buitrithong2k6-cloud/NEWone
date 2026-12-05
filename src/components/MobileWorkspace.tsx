@@ -5,10 +5,10 @@ import {
   SelectedWordInfo,
 } from '../types/lesson';
 import { ActivePracticePanel } from './ActivePracticePanel';
+import { MediaPlayerCard } from './MediaPlayerCard';
 import { SharedMediaPlayerProps } from './MediaPlayerCore';
 import { MobileTabSwitcher } from './MobileTabSwitcher';
 import { SentenceList } from './SentenceList';
-import { StickyMediaBar } from './StickyMediaBar';
 
 interface MobileWorkspaceProps {
   mediaPlayerProps: SharedMediaPlayerProps;
@@ -56,17 +56,26 @@ export function MobileWorkspace({
   const activeRecord = practice.practiceMap[String(activeSegment.id)];
 
   return (
-    <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      <StickyMediaBar {...mediaPlayerProps} />
+    <main className="flex-1 min-h-0 overflow-y-auto studio-scroll pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+      <div className="px-3 pt-2.5">
+        <MediaPlayerCard
+          {...mediaPlayerProps}
+          completedCount={practice.completedCount}
+          averageAccuracy={practice.averageAccuracy}
+          enableVideoToggle
+        />
+      </div>
 
-      <MobileTabSwitcher
-        activeTab={activeTab}
-        totalSegments={segments.length}
-        onChangeTab={onChangeTab}
-      />
+      <div className="mt-2.5">
+        <MobileTabSwitcher
+          activeTab={activeTab}
+          totalSegments={segments.length}
+          onChangeTab={onChangeTab}
+        />
+      </div>
 
       {activeTab === 'practice' ? (
-        <div className="flex-1 min-h-0 overflow-y-auto studio-scroll px-3 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+        <div className="px-3 pt-2.5">
           <ActivePracticePanel
             segment={activeSegment}
             segmentIndex={activeSegmentIndex}
@@ -90,7 +99,7 @@ export function MobileWorkspace({
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col px-3 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-hidden">
+        <div className="px-3 pt-2.5 flex flex-col">
           <SentenceList
             segments={segments}
             activeSegmentId={activeSegment.id}

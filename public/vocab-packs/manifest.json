@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "med-ch01",
+      "folderId": "med-ch01",
+      "chapterNumber": 1,
+      "title": "Ch.01 · Basic Word Structure",
+      "subtitle": "Cấu tạo từ Y khoa cơ bản: Tiền tố, Gốc từ & Hậu tố cốt lõi",
+      "sourceBook": "The Language of Medicine (10th Ed.)",
+      "termCount": 20,
+      "file": "/vocab-packs/med-ch01.json"
+    }
+  ]
+}
