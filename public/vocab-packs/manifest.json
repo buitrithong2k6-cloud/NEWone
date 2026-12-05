@@ -10,6 +10,16 @@
       "sourceBook": "The Language of Medicine (10th Ed.)",
       "termCount": 20,
       "file": "/vocab-packs/med-ch01.json"
+    },
+    {
+      "id": "med-ch07",
+      "folderId": "med-ch07",
+      "chapterNumber": 7,
+      "title": "Ch.07 · Urinary System",
+      "subtitle": "Hệ tiết niệu: Giải phẫu thận - niệu quản - bàng quang, bệnh lý & thủ thuật",
+      "sourceBook": "The Language of Medicine (10th Ed.)",
+      "termCount": 45,
+      "file": "/vocab-packs/med-ch07.json"
     }
   ]
 }
