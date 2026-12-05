@@ -9,7 +9,10 @@
 - Tuyệt đối không tự ý thêm tính năng ngoài SPEC.md. Nếu yêu cầu còn mơ hồ, hãy hỏi lại tối đa 3 câu để làm rõ trước khi viết code.
 - Chia nhỏ code thành các component/module độc lập. Sửa tính năng A không được làm hỏng giao diện hay logic của tính năng B.
 - Sau mỗi bước hoàn thành, tự động đối chiếu lại code với SPEC.md (Converge) và cập nhật trạng thái [x] vào TASKS.md.
-- **Drawer trợ lý AI độc lập:** Các Drawer trợ lý AI theo phiên (`SpeakingCoachDrawer`) phải tự quản lý state và gọi API độc lập qua `createPortal` (không truyền prop vòng qua `App.tsx`); luôn tạm dừng media và hủy ghi âm trước khi mở Drawer trên Safari iPadOS.
+- **Thang z-index chuẩn & Drawer trợ lý AI:** 
+  - Khóa thang chuẩn: `AppModeNav` (`z-40`) < Quick-Peek FAB (`z-[60]`) < Quick-Peek Sheet (`z-[700]`) < 3 AI Drawers (`z-[800]`, không dùng `role="dialog"` để hỗ trợ bôi đen tra từ bên trong) < `WordLookupPopover` (`z-[900]`) < `SelectionLookupPill` (`z-[950]`) < Modals hệ thống (`z-[1000]`).
+  - Các Drawer trợ lý AI (`SpeakingCoachDrawer`, `ReadingCoachDrawer`, `WritingTutorDrawer`) tự quản lý state và gọi API độc lập qua `createPortal` (không truyền prop vòng qua `App.tsx`); luôn tạm dừng media và hủy ghi âm trước khi mở Drawer trên Safari iPadOS.
+- **An toàn Lưu trữ Trình duyệt:** Mọi thao tác đọc/ghi `localStorage` hoặc `IndexedDB` phải được bọc trong `try/catch` an toàn chống sập Safari Private Mode / QuotaExceededError.
 
 ## 3. Kiểm thử & Bảo mật (QA & Security Gate)
 - Không bao giờ đặt API Key hoặc thông tin nhạy cảm trực tiếp ở mã nguồn phía giao diện (Client-side); luôn đưa vào biến môi trường / Secrets.

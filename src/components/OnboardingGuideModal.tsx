@@ -9,27 +9,32 @@ interface OnboardingGuideModalProps {
 
 const STEPS = [
   {
-    title: '3 Không gian học tập chuyên sâu',
+    title: '4 Không gian học tập khép kín',
     subtitle: 'Bước 1/4',
-    description: 'Chuyển đổi nhanh chóng giữa Shadowing (nghe nhại & chấm phát âm), Từ vựng SRS (flashcard ôn tập thông minh), và Writing (luyện dịch Việt - Anh 3 đoạn) thông qua menu thả xuống ở góc trên bên trái.',
+    description: 'Chuyển đổi nhanh chóng giữa Shadowing (nghe nhại & chấm phát âm), Reading (đọc hiểu y khoa & luyện đề), Từ vựng SRS (flashcard ôn tập thông minh), và Writing (luyện dịch Việt - Anh 3 đoạn) thông qua menu trên thanh điều hướng.',
     icon: Headphones,
     badgeColor: 'bg-blue-500/15 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300',
     illustration: (
-      <div className="grid grid-cols-3 gap-3 my-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 my-4">
         <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
-          <Headphones className="w-6 h-6 text-blue-500 mb-1.5" />
+          <Headphones className="w-5 h-5 text-blue-500 mb-1" />
           <span className="text-xs font-bold text-ink">Shadowing</span>
-          <span className="text-[10px] text-ink-muted mt-0.5">Nghe nhại US</span>
+          <span className="text-[10px] text-ink-muted">Nghe nhại US</span>
         </div>
         <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
-          <BookOpen className="w-6 h-6 text-emerald-500 mb-1.5" />
+          <BookOpen className="w-5 h-5 text-emerald-500 mb-1" />
+          <span className="text-xs font-bold text-ink">Reading</span>
+          <span className="text-[10px] text-ink-muted">Đọc hiểu y khoa</span>
+        </div>
+        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
+          <BookOpen className="w-5 h-5 text-amber-500 mb-1" />
           <span className="text-xs font-bold text-ink">Từ vựng SRS</span>
-          <span className="text-[10px] text-ink-muted mt-0.5">Kho từ & flashcard</span>
+          <span className="text-[10px] text-ink-muted">Kho từ & flashcard</span>
         </div>
         <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
-          <PenLine className="w-6 h-6 text-purple-500 mb-1.5" />
+          <PenLine className="w-5 h-5 text-purple-500 mb-1" />
           <span className="text-xs font-bold text-ink">Writing Lab</span>
-          <span className="text-[10px] text-ink-muted mt-0.5">Dịch 3 đoạn</span>
+          <span className="text-[10px] text-ink-muted">Dịch 3 đoạn</span>
         </div>
       </div>
     ),
@@ -76,18 +81,18 @@ const STEPS = [
     ),
   },
   {
-    title: 'Tài khoản Google & Đồng bộ đám mây',
+    title: 'Đăng nhập Google & Đồng bộ đám mây',
     subtitle: 'Bước 4/4',
-    description: 'Bạn có thể bắt đầu học ngay lập tức mà không cần đăng nhập. Khi muốn đồng bộ tiến độ, từ vựng và bài viết giữa iPad, điện thoại và máy tính, hãy sử dụng tính năng Đồng bộ & Sao lưu ở góc trên phải.',
+    description: 'Bạn có thể bắt đầu học ngay lập tức mà không cần đăng nhập (Guest-First). Khi muốn đồng bộ tiến độ, từ vựng và bài viết giữa iPad, điện thoại và máy tính, hãy sử dụng tính năng Đăng nhập Google (Supabase Cloud Sync) hoặc sao lưu/khôi phục tệp JSON ở góc trên phải.',
     icon: Cloud,
     badgeColor: 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
     illustration: (
       <div className="p-4 rounded-xl bg-surface-inset/70 border border-border-hairline my-4 flex items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="text-xs font-bold text-ink flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Guest-First & Đồng bộ PIN
+            <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Supabase Google OAuth & JSON Backup
           </div>
-          <p className="text-[11px] text-ink-muted">Dữ liệu được lưu an toàn trên thiết bị và đồng bộ mượt mà qua mã bảo mật.</p>
+          <p className="text-[11px] text-ink-muted">Dữ liệu tự động đồng bộ ngầm an toàn trên đám mây và hỗ trợ sao lưu ngoại tuyến.</p>
         </div>
         <Cloud className="w-8 h-8 text-emerald-500 shrink-0" />
       </div>

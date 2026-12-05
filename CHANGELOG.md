@@ -1,4 +1,12 @@
+## [2026-12-05] — Supabase Cloud Sync, Phân hệ Reading, Gói Vocab Ch.07 & Gia cố Kiểm toán Safari
+### Tính năng & Nâng cấp mới
+- **Chuyển đổi sang Supabase Google OAuth Cloud Sync:** Thay thế cơ chế Mã PIN cũ bằng xác thực Google OAuth (PKCE) qua Supabase, đồng bộ ngầm 2 chiều với bảng `user_cloud_states` (hỗ trợ `vocabCards`, `practiceRecords`, `writingLessons`, `readingPassages`, `vocabCustomFolders`, `readingCustomFolders`) kết hợp sao lưu/khôi phục tệp JSON ngoại tuyến.
+- **Ra mắt phân hệ Reading (Đọc hiểu Y khoa & Luyện đề):** Hỗ trợ 3 chế độ nạp bài (`digitize-exam`, `raw-passage`, `topic-generate`) + Đọc tự do (`free`), cây thư mục 2 nhánh (`medical` trùng khớp Vocab + `general`), tự động nhận diện CEFR & genre, khóa tra từ + AI Reading Coach khi bật `Thi thử bấm giờ`, bố cục 2 cột iPad / Quick-Peek Mobile (`z-[700]`), tô sáng dẫn chứng và liên kết thư mục từ vựng `preferredFolderId`.
+- **Mở rộng kho giáo trình Y khoa Ch.07 & Vá lỗi phát âm:** Bổ sung gói `med-ch07.json` (45 từ Hệ tiết niệu) vào kho giáo trình tĩnh; dứt điểm lỗi phát âm thuật ngữ Y khoa dài và thêm ngắt âm thanh tức thì khi chuyển phân hệ.
+- **Gia cố kiểm toán kỹ thuật (Safari iPadOS & Mobile):** Chuẩn hóa thang `z-index` (`AppModeNav` `z-40` < FAB `z-[60]` < Quick-Peek `z-[700]` < AI Drawers `z-[800]` < Lookup `z-[900]` < Selection `z-[950]` < Modals `z-[1000]`); gỡ nhân đôi `safe-area-inset` trên `body`; bổ sung dọn dẹp audio/timer khi unmount/chuyển tab; nâng cấp xác nhận xóa 2 bước trên `VocabVaultList` với vùng chạm chuẩn di động; bổ sung nút `Thử lại` khi lỗi chat trong `SpeakingCoachDrawer`; tối ưu giới hạn cache và phiên bản `public/sw.js` (v8).
+
 ## [2026-12-04] — Từ vựng Y khoa, Tối ưu Mobile & Repeat Pause
+
 ### Tính năng & Nâng cấp mới
 - **Hệ thống thư mục phân cấp & Gói giáo trình Y khoa Ch.01:** Quản lý kho từ vựng theo cấu trúc thư mục `VocabFolder` (`medical`: `med-general` + `med-ch01..med-ch22`; `general`: `daily-life`, `daily-phrases`, `daily-work`), hỗ trợ lọc hàng đợi SRS theo `selectedFolderId` và gói dữ liệu tĩnh `public/vocab-packs/med-ch01.json`.
 - **Chiết tự Y khoa 3 vế song ngữ & Khử trùng lặp:** Chuẩn hóa chiết tự `prefix`, `root`, `suffix` theo định dạng chuẩn Chabner (`"<token>: <English meaning> (<Nghĩa tiếng Việt ngắn gọn>)"`), kết hợp cơ chế khử trùng lặp từ gốc và làm mới `medicalBreakdown` khi nạp lại gói sách nhưng vẫn giữ nguyên 100% lịch sử SRS.

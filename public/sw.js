@@ -1,9 +1,9 @@
-const CACHE_VERSION = 'english-studio-shell-v7';
+const CACHE_VERSION = 'english-studio-shell-v8';
 const APP_SHELL_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/icons/app-icon.png',
+  '/icons/app-icon.png?v=2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -71,6 +71,20 @@ function shouldBypassRequest(request) {
   return false;
 }
 
+const MAX_RUNTIME_CACHE_ITEMS = 60;
+
+async function trimCache(cacheName, maxItems) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length > maxItems) {
+    // Delete oldest items (FIFO) to keep storage bounded on Safari iOS
+    const excess = keys.length - maxItems;
+    for (let i = 0; i < excess; i++) {
+      await cache.delete(keys[i]);
+    }
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (shouldBypassRequest(request)) {
@@ -89,7 +103,10 @@ self.addEventListener('fetch', (event) => {
           const clone = networkResponse.clone();
           caches
             .open(CACHE_VERSION)
-            .then((cache) => cache.put(request, clone))
+            .then(async (cache) => {
+              await cache.put(request, clone);
+              await trimCache(CACHE_VERSION, MAX_RUNTIME_CACHE_ITEMS);
+            })
             .catch(() => undefined);
         }
         return networkResponse;

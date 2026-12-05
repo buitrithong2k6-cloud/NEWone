@@ -2,12 +2,12 @@
   "id": "/",
   "name": "English Studio",
   "short_name": "English Studio",
-  "description": "Ứng dụng luyện phát âm Shadowing tiếng Anh & Flashcard SRS tối ưu cho iPadOS và Android.",
+  "description": "Ứng dụng học tiếng Anh toàn diện — Shadowing, Đọc hiểu Y khoa, Writing Lab & Kho từ vựng SRS tối ưu cho iPadOS và Android.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0B0E14",
-  "theme_color": "#0B0E14",
+  "background_color": "#F7F6F2",
+  "theme_color": "#F7F6F2",
   "orientation": "any",
   "icons": [
     {
