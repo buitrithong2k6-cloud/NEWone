@@ -1,9 +1,10 @@
-const CACHE_VERSION = 'english-studio-shell-v8';
+const CACHE_VERSION = 'english-studio-shell-v10';
 const APP_SHELL_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
   '/icons/app-icon.png?v=2',
+  '/grammar-packs/sample-tenses.json',
 ];
 
 self.addEventListener('install', (event) => {

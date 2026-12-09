@@ -12,6 +12,7 @@ import { SyncBackupModal } from './components/SyncBackupModal';
 import { VocabWorkspace } from './components/vocab/VocabWorkspace';
 import { WordLookupPopover } from './components/WordLookupPopover';
 import { SelectionLookupPill } from './components/SelectionLookupPill';
+import { GrammarWorkspace } from './components/grammar/GrammarWorkspace';
 import { ReadingWorkspace } from './components/reading/ReadingWorkspace';
 import { WritingWorkspace } from './components/writing/WritingWorkspace';
 import { useAuthSync } from './hooks/useAuthSync';
@@ -38,6 +39,24 @@ import type { WordLookupResult } from './types/dictionary';
 import { LoadedLesson, MobilePracticeTab } from './types/lesson';
 import { AppMode } from './types/vocab';
 import type { WritingHintItem } from './types/writing';
+
+function isSelectionInsideEditableField(): boolean {
+  if (typeof document === 'undefined') return false;
+  const active = document.activeElement;
+  if (!active) return false;
+  const tag = active.tagName.toLowerCase();
+  if (tag === 'input' || tag === 'textarea') {
+    const inputEl = active as HTMLInputElement | HTMLTextAreaElement;
+    if (
+      typeof inputEl.selectionStart === 'number' &&
+      typeof inputEl.selectionEnd === 'number' &&
+      inputEl.selectionStart !== inputEl.selectionEnd
+    ) {
+      return true;
+    }
+  }
+  return active.getAttribute('contenteditable') === 'true';
+}
 
 export default function App() {
   const isMobile = useIsMobile();
@@ -126,7 +145,8 @@ export default function App() {
     (appMode === 'shadowing' ||
       appMode === 'vocab' ||
       appMode === 'writing' ||
-      appMode === 'reading');
+      appMode === 'reading' ||
+      appMode === 'grammar');
 
   const globalSelection = useGlobalTextSelection(isGlobalLookupAllowed);
 
@@ -242,10 +262,16 @@ export default function App() {
           summary.vocabFoldersAdded +
           summary.vocabFoldersUpdated +
           summary.readingFoldersAdded +
-          summary.readingFoldersUpdated;
+          summary.readingFoldersUpdated +
+          summary.grammarPacksAdded +
+          summary.grammarPacksUpdated +
+          summary.grammarAttemptsAdded +
+          summary.grammarAttemptsUpdated +
+          summary.grammarFoldersAdded +
+          summary.grammarFoldersUpdated;
         if (totalChanges > 0) {
           showToast(
-            `Đã đồng bộ Cloud: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết · +${summary.readingAdded} mới / ${summary.readingUpdated} bài đọc.`,
+            `Đã đồng bộ Cloud: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết · +${summary.readingAdded} mới / ${summary.readingUpdated} bài đọc · +${summary.grammarPacksAdded} mới / ${summary.grammarPacksUpdated} đề ngữ pháp.`,
           );
         }
       } finally {
@@ -296,7 +322,7 @@ export default function App() {
       if (appMode === 'writing') {
         writing.stopAudio();
       }
-      if (appMode === 'reading') {
+      if (appMode === 'reading' || appMode === 'grammar') {
         wordLookup.closeLookup();
       }
       setAppMode(nextMode);
@@ -313,7 +339,7 @@ export default function App() {
         readingStudio.reload(),
       ]);
       showToast(
-        `Đã gộp từ ${sourceLabel}: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết · +${summary.readingAdded} mới / ${summary.readingUpdated} bài đọc.`,
+        `Đã gộp từ ${sourceLabel}: +${summary.vocabAdded} mới / ${summary.vocabUpdated} cập nhật từ vựng · +${summary.practiceAdded} mới / ${summary.practiceUpdated} câu nói · +${summary.writingAdded} mới / ${summary.writingUpdated} bài viết · +${summary.readingAdded} mới / ${summary.readingUpdated} bài đọc · +${summary.grammarPacksAdded} mới / ${summary.grammarPacksUpdated} đề ngữ pháp.`,
       );
       authSync.triggerDebouncedSync();
     },
@@ -523,6 +549,14 @@ export default function App() {
         />
       )}
 
+      {/* Grammar Practice & AI Tutor Workspace */}
+      {appMode === 'grammar' && (
+        <GrammarWorkspace
+          onMutated={scheduleCloudSync}
+          onNotify={showToast}
+        />
+      )}
+
       <WordLookupPopover
         isMobile={isMobile}
         selectedWord={isReadingLookupLocked ? null : wordLookup.selectedWord}
@@ -552,11 +586,14 @@ export default function App() {
         }}
       />
 
-      {isGlobalLookupAllowed && globalSelection.selectedText && !wordLookup.selectedWord && (
+      {isGlobalLookupAllowed &&
+        globalSelection.selectedText &&
+        !wordLookup.selectedWord &&
+        !isSelectionInsideEditableField() && (
         <SelectionLookupPill
           selectedText={globalSelection.selectedText}
           onLookup={() => {
-            if (globalSelection.selectedText) {
+            if (globalSelection.selectedText && !isSelectionInsideEditableField()) {
               wordLookup.selectWord({
                 segmentId: 'global-selection',
                 wordIndex: 0,

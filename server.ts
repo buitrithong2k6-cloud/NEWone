@@ -23,10 +23,23 @@ import {
   processReadingPassage,
 } from './server/readingEngine.ts';
 import {
-  createGeminiClient,
+  askGrammarFollowUp,
+  classifyGrammarEngineError,
+  diagnoseGrammarMistake,
+  summarizeGrammarTopic,
+  translateGrammarText,
+} from './server/grammarEngine.ts';
+import {
+  callGeminiWithFallback,
+  FAST_LOOKUP_TIMEOUT_MS,
+  getInteractiveTimeoutMs,
+  HEAVY_JSON_TIMEOUT_MS,
   isThinkingConfigParamError,
-  runWithFixedGeminiModels,
+  normalizeAiTier,
+  runWithGeminiExecutionContext,
+  shouldUseMinimalThinking,
   withTimeout,
+  type AiTier,
 } from './server/geminiModels.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -54,10 +67,9 @@ interface RawDictionaryPayload {
 
 
 
-const PER_MODEL_TIMEOUT_MS = 15_000;
-
 async function runStructuredGeminiJson<T>(options: {
   apiKey: string;
+  tier?: AiTier;
   systemInstruction: string;
   prompt: string;
   responseSchema: Schema;
@@ -68,36 +80,49 @@ async function runStructuredGeminiJson<T>(options: {
   res: Response;
   startedAt: number;
 }): Promise<T | null> {
-  const ai = createGeminiClient(options.apiKey);
+  const tier: AiTier = options.tier ?? 'fast';
 
-  const callModel = async (modelName: string, disableThinking: boolean) =>
-    withTimeout(
-      ai.models.generateContent({
-        model: modelName,
-        contents: options.prompt,
-        config: {
-          systemInstruction: options.systemInstruction,
-          maxOutputTokens: options.maxOutputTokens,
-          ...(disableThinking
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
-            : {}),
-          responseMimeType: 'application/json',
-          responseSchema: options.responseSchema,
-        },
-      }),
-      options.timeoutMs,
-      modelName,
-    );
+  const { data: rawText, usedModel } = await callGeminiWithFallback<string>({
+    apiKey: options.apiKey.trim(),
+    tier,
+    timeoutMs: options.timeoutMs,
+    execute: async (ai, modelId, signal) => {
+      const invoke = async (useMinimalThinking: boolean): Promise<string> => {
+        const response = await ai.models.generateContent({
+          model: modelId,
+          contents: options.prompt,
+          config: {
+            systemInstruction: options.systemInstruction,
+            maxOutputTokens: options.maxOutputTokens,
+            abortSignal: signal,
+            ...(useMinimalThinking
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+              : {}),
+            responseMimeType: 'application/json',
+            responseSchema: options.responseSchema,
+          },
+        });
+        return (response.text ?? '').trim();
+      };
 
-  const { data: response, usedModel } = await runWithFixedGeminiModels(async (modelName) => {
-    try {
-      return await callModel(modelName, true);
-    } catch (thinkingErr) {
-      if (isThinkingConfigParamError(thinkingErr)) {
-        return await callModel(modelName, false);
+      const useMinimal = shouldUseMinimalThinking(tier, modelId);
+      let output: string;
+      try {
+        output = await invoke(useMinimal);
+      } catch (thinkingErr) {
+        if (useMinimal && isThinkingConfigParamError(thinkingErr)) {
+          output = await invoke(false);
+        } else {
+          throw thinkingErr;
+        }
       }
-      throw thinkingErr;
-    }
+
+      if (!output) {
+        throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty JSON (502)`);
+      }
+
+      return output;
+    },
   });
 
   if (usedModel) {
@@ -105,7 +130,6 @@ async function runStructuredGeminiJson<T>(options: {
     options.res.setHeader('x-gemini-latency-ms', String(Date.now() - options.startedAt));
   }
 
-  const rawText = (response.text ?? '').trim();
   if (!rawText) {
     options.res.status(502).json({
       code: 'NETWORK_ERROR',
@@ -176,9 +200,24 @@ function resolveApiKey(req: Request, bodyApiKey?: unknown): string {
   const headerKey = req.header('x-gemini-api-key');
   const candidate =
     typeof headerKey === 'string' && headerKey.trim().length > 0
-      ? headerKey
-      : bodyApiKey;
-  return sanitizeEvaluationApiKey(candidate).key;
+      ? headerKey.trim()
+      : typeof bodyApiKey === 'string'
+        ? bodyApiKey.trim()
+        : bodyApiKey;
+  return sanitizeEvaluationApiKey(candidate).key.trim();
+}
+
+function resolveBodyFirstApiKey(req: Request, bodyApiKey?: unknown): {
+  rawKey: string | undefined;
+  effectiveKey: string;
+} {
+  const trimmedBody = typeof bodyApiKey === 'string' ? bodyApiKey.trim() : '';
+  const trimmedHeader = (req.header('x-gemini-api-key') ?? '').trim();
+  const rawKey = trimmedBody || trimmedHeader || undefined;
+  return {
+    rawKey,
+    effectiveKey: sanitizeEvaluationApiKey(rawKey).key.trim(),
+  };
 }
 
 const app = express();
@@ -265,11 +304,12 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
 
     const parsed = await runStructuredGeminiJson<RawDictionaryPayload>({
       apiKey,
+      tier: 'fast',
       systemInstruction,
       prompt,
       responseSchema,
       maxOutputTokens: 480,
-      timeoutMs: PER_MODEL_TIMEOUT_MS,
+      timeoutMs: FAST_LOOKUP_TIMEOUT_MS,
       emptyError: 'AI không trả về dữ liệu tra từ. Vui lòng thử lại.',
       parseError: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.',
       res,
@@ -357,7 +397,6 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
   }
 });
 
-const VOCAB_GENERATE_TIMEOUT_MS = 25_000;
 const VOCAB_GENERATE_MAX_ITEMS = 8;
 const VALID_CEFR_LEVELS = new Set(['A2', 'B1', 'B2', 'C1', 'C2']);
 
@@ -387,6 +426,7 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
       rawInput?: unknown;
       exampleLevel?: unknown;
+      tier?: unknown;
       apiKey?: unknown;
     };
     const rawInput =
@@ -395,6 +435,7 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
       body.exampleLevel === 'basic' || body.exampleLevel === 'advanced'
         ? body.exampleLevel
         : 'auto';
+    const tier = normalizeAiTier(body.tier, 'fast');
 
     if (!rawInput) {
       res.status(400).json({
@@ -497,13 +538,15 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
       required: ['items'],
     };
 
+    const isLongPassageInput = rawInput.length > 160 || rawInput.includes('\n');
     const parsed = await runStructuredGeminiJson<RawVocabGeneratePayload>({
       apiKey,
+      tier,
       systemInstruction,
       prompt: `Input (${exampleLevel}):\n${rawInput}`,
       responseSchema,
       maxOutputTokens: 2500,
-      timeoutMs: VOCAB_GENERATE_TIMEOUT_MS,
+      timeoutMs: isLongPassageInput ? HEAVY_JSON_TIMEOUT_MS : getInteractiveTimeoutMs(tier),
       emptyError: 'AI không trả về danh sách từ vựng. Vui lòng thử lại.',
       parseError: 'Dữ liệu JSON từ AI bị cắt hoặc không hợp lệ. Hãy rút gọn văn bản và thử lại.',
       res,
@@ -634,11 +677,13 @@ app.post('/api/vocab/lookup-phrase', async (req: Request, res: Response) => {
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
       phrase?: unknown;
       contextSentence?: unknown;
+      tier?: unknown;
       apiKey?: unknown;
     };
     const phrase = typeof body.phrase === 'string' ? body.phrase.trim() : '';
     const contextSentence =
       typeof body.contextSentence === 'string' ? body.contextSentence.trim().slice(0, 1000) : '';
+    const tier = normalizeAiTier(body.tier, 'fast');
 
     if (!phrase || phrase.length < 1 || phrase.length > 60 || !/[a-zA-Z]/.test(phrase)) {
       res.status(400).json({
@@ -687,11 +732,12 @@ app.post('/api/vocab/lookup-phrase', async (req: Request, res: Response) => {
 
     const parsed = await runStructuredGeminiJson<RawPhraseLookupPayload>({
       apiKey,
+      tier,
       systemInstruction,
       prompt,
       responseSchema,
       maxOutputTokens: 500,
-      timeoutMs: PER_MODEL_TIMEOUT_MS,
+      timeoutMs: getInteractiveTimeoutMs(tier),
       emptyError: 'AI không trả về dữ liệu tra cụm từ. Vui lòng thử lại.',
       parseError: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.',
       res,
@@ -1091,20 +1137,23 @@ app.post('/api/pronunciation/evaluate', async (req: Request, res: Response) => {
       audioBase64?: unknown;
       mimeType?: unknown;
       targetText?: unknown;
+      tier?: unknown;
       apiKey?: unknown;
     };
 
-    const rawBodyKey =
-      typeof body?.apiKey === 'string' && body.apiKey.trim().length > 0
-        ? body.apiKey
-        : req.header('x-gemini-api-key');
+    const { rawKey, effectiveKey } = resolveBodyFirstApiKey(req, body?.apiKey);
+    const tier = normalizeAiTier(body?.tier, 'fast');
 
-    const evaluated = await evaluatePronunciationAudio({
-      audioBase64: body?.audioBase64,
-      mimeType: body?.mimeType,
-      targetText: body?.targetText,
-      apiKey: rawBodyKey,
-    });
+    const evaluated = await runWithGeminiExecutionContext(
+      { apiKey: effectiveKey, tier, timeoutMs: HEAVY_JSON_TIMEOUT_MS },
+      () =>
+        evaluatePronunciationAudio({
+          audioBase64: body?.audioBase64,
+          mimeType: body?.mimeType,
+          targetText: body?.targetText,
+          apiKey: rawKey,
+        }),
+    );
 
     if (evaluated.model) {
       res.setHeader('x-gemini-model', evaluated.model);
@@ -1135,22 +1184,25 @@ app.post('/api/pronunciation/coach', async (req: Request, res: Response) => {
       wordIssues?: unknown;
       history?: unknown;
       question?: unknown;
+      tier?: unknown;
       apiKey?: unknown;
     };
-    const rawBodyKey =
-      typeof body?.apiKey === 'string' && body.apiKey.trim().length > 0
-        ? body.apiKey
-        : req.header('x-gemini-api-key');
+    const { rawKey, effectiveKey } = resolveBodyFirstApiKey(req, body?.apiKey);
+    const tier = normalizeAiTier(body?.tier, 'fast');
 
-    const coached = await askSpeakingCoach({
-      targetText: body?.targetText,
-      heardTranscript: body?.heardTranscript,
-      score: body?.score,
-      wordIssues: body?.wordIssues,
-      history: body?.history,
-      question: body?.question,
-      apiKey: rawBodyKey,
-    });
+    const coached = await runWithGeminiExecutionContext(
+      { apiKey: effectiveKey, tier, timeoutMs: getInteractiveTimeoutMs(tier) },
+      () =>
+        askSpeakingCoach({
+          targetText: body?.targetText,
+          heardTranscript: body?.heardTranscript,
+          score: body?.score,
+          wordIssues: body?.wordIssues,
+          history: body?.history,
+          question: body?.question,
+          apiKey: rawKey,
+        }),
+    );
 
     if (coached.model) {
       res.setHeader('x-gemini-model', coached.model);
@@ -1176,13 +1228,14 @@ app.post('/api/pronunciation/coach', async (req: Request, res: Response) => {
 
 app.post('/api/writing/generate', async (req: Request, res: Response) => {
   try {
-    const body = req.body as { topic?: unknown; level?: unknown; apiKey?: unknown };
-    const rawKey =
-      typeof body?.apiKey === 'string' && body.apiKey.trim().length > 0
-        ? body.apiKey
-        : req.header('x-gemini-api-key');
+    const body = req.body as { topic?: unknown; level?: unknown; tier?: unknown; apiKey?: unknown };
+    const { rawKey, effectiveKey } = resolveBodyFirstApiKey(req, body?.apiKey);
+    const tier = normalizeAiTier(body?.tier, 'fast');
 
-    const generated = await generateWritingLesson(body?.topic, body?.level, rawKey);
+    const generated = await runWithGeminiExecutionContext(
+      { apiKey: effectiveKey, tier, timeoutMs: HEAVY_JSON_TIMEOUT_MS },
+      () => generateWritingLesson(body?.topic, body?.level, rawKey),
+    );
     if (generated.model) {
       res.setHeader('x-gemini-model', generated.model);
       res.setHeader('x-gemini-latency-ms', String(generated.latencyMs));
@@ -1205,24 +1258,27 @@ app.post('/api/writing/evaluate', async (req: Request, res: Response) => {
       previousEnglish?: unknown;
       level?: unknown;
       targetHints?: unknown;
+      tier?: unknown;
       apiKey?: unknown;
     };
-    const rawKey =
-      typeof body?.apiKey === 'string' && body.apiKey.trim().length > 0
-        ? body.apiKey
-        : req.header('x-gemini-api-key');
+    const { rawKey, effectiveKey } = resolveBodyFirstApiKey(req, body?.apiKey);
+    const tier = normalizeAiTier(body?.tier, 'fast');
 
-    const evaluated = await evaluateWritingSegment(
-      {
-        segmentIndex: body?.segmentIndex,
-        vietnamese: body?.vietnamese,
-        userTranslation: body?.userTranslation,
-        previousVietnamese: body?.previousVietnamese,
-        previousEnglish: body?.previousEnglish,
-        level: body?.level,
-        targetHints: body?.targetHints,
-      },
-      rawKey,
+    const evaluated = await runWithGeminiExecutionContext(
+      { apiKey: effectiveKey, tier, timeoutMs: HEAVY_JSON_TIMEOUT_MS },
+      () =>
+        evaluateWritingSegment(
+          {
+            segmentIndex: body?.segmentIndex,
+            vietnamese: body?.vietnamese,
+            userTranslation: body?.userTranslation,
+            previousVietnamese: body?.previousVietnamese,
+            previousEnglish: body?.previousEnglish,
+            level: body?.level,
+            targetHints: body?.targetHints,
+          },
+          rawKey,
+        ),
     );
     if (evaluated.model) {
       res.setHeader('x-gemini-model', evaluated.model);
@@ -1248,26 +1304,29 @@ app.post('/api/writing/tutor', async (req: Request, res: Response) => {
       lastEvaluation?: unknown;
       history?: unknown;
       question?: unknown;
+      tier?: unknown;
       apiKey?: unknown;
     };
-    const rawKey =
-      typeof body?.apiKey === 'string' && body.apiKey.trim().length > 0
-        ? body.apiKey
-        : req.header('x-gemini-api-key');
+    const { rawKey, effectiveKey } = resolveBodyFirstApiKey(req, body?.apiKey);
+    const tier = normalizeAiTier(body?.tier, 'fast');
 
-    const answered = await askWritingTutor(
-      {
-        segmentIndex: body?.segmentIndex,
-        vietnamese: body?.vietnamese,
-        userTranslation: body?.userTranslation,
-        previousVietnamese: body?.previousVietnamese,
-        previousEnglish: body?.previousEnglish,
-        level: body?.level,
-        lastEvaluation: body?.lastEvaluation,
-        history: body?.history,
-        question: body?.question,
-      },
-      rawKey,
+    const answered = await runWithGeminiExecutionContext(
+      { apiKey: effectiveKey, tier, timeoutMs: getInteractiveTimeoutMs(tier) },
+      () =>
+        askWritingTutor(
+          {
+            segmentIndex: body?.segmentIndex,
+            vietnamese: body?.vietnamese,
+            userTranslation: body?.userTranslation,
+            previousVietnamese: body?.previousVietnamese,
+            previousEnglish: body?.previousEnglish,
+            level: body?.level,
+            lastEvaluation: body?.lastEvaluation,
+            history: body?.history,
+            question: body?.question,
+          },
+          rawKey,
+        ),
     );
     if (answered.model) {
       res.setHeader('x-gemini-model', answered.model);
@@ -1296,29 +1355,34 @@ app.post('/api/reading/process', async (req: Request, res: Response) => {
       folderId?: unknown;
       genre?: unknown;
       questionCount?: unknown;
+      tier?: unknown;
       apiKey?: unknown;
     };
 
-    const headerKey = req.header('x-gemini-api-key');
-    const rawKey =
-      typeof headerKey === 'string' && headerKey.trim().length > 0
-        ? headerKey
-        : body.apiKey;
+    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
+    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const rawKey = headerKey || bodyKey || undefined;
+    const effectiveKey = sanitizeEvaluationApiKey(rawKey).key.trim();
+    const tier = normalizeAiTier(body.tier, 'fast');
 
-    const processed = await processReadingPassage(
-      {
-        mode: body.mode,
-        title: body.title,
-        rawText: body.rawText,
-        rawQuestions: body.rawQuestions,
-        topic: body.topic,
-        cefrLevel: body.cefrLevel,
-        topicTag: body.topicTag,
-        folderId: body.folderId,
-        genre: body.genre,
-        questionCount: body.questionCount,
-      },
-      rawKey,
+    const processed = await runWithGeminiExecutionContext(
+      { apiKey: effectiveKey, tier, timeoutMs: HEAVY_JSON_TIMEOUT_MS },
+      () =>
+        processReadingPassage(
+          {
+            mode: body.mode,
+            title: body.title,
+            rawText: body.rawText,
+            rawQuestions: body.rawQuestions,
+            topic: body.topic,
+            cefrLevel: body.cefrLevel,
+            topicTag: body.topicTag,
+            folderId: body.folderId,
+            genre: body.genre,
+            questionCount: body.questionCount,
+          },
+          rawKey,
+        ),
     );
 
     if (processed.model) {
@@ -1346,26 +1410,31 @@ app.post('/api/reading/chat', async (req: Request, res: Response) => {
       isSubmitted?: unknown;
       history?: unknown;
       message?: unknown;
+      tier?: unknown;
       apiKey?: unknown;
     };
 
-    const headerKey = req.header('x-gemini-api-key');
-    const rawKey =
-      typeof headerKey === 'string' && headerKey.trim().length > 0
-        ? headerKey
-        : body.apiKey;
+    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
+    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const rawKey = headerKey || bodyKey || undefined;
+    const effectiveKey = sanitizeEvaluationApiKey(rawKey).key.trim();
+    const tier = normalizeAiTier(body.tier, 'fast');
 
-    const chatted = await chatWithReadingCoach(
-      {
-        passageTitle: body.passageTitle,
-        paragraphs: body.paragraphs,
-        questions: body.questions,
-        userAnswers: body.userAnswers,
-        isSubmitted: body.isSubmitted,
-        history: body.history,
-        message: body.message,
-      },
-      rawKey,
+    const chatted = await runWithGeminiExecutionContext(
+      { apiKey: effectiveKey, tier, timeoutMs: getInteractiveTimeoutMs(tier) },
+      () =>
+        chatWithReadingCoach(
+          {
+            passageTitle: body.passageTitle,
+            paragraphs: body.paragraphs,
+            questions: body.questions,
+            userAnswers: body.userAnswers,
+            isSubmitted: body.isSubmitted,
+            history: body.history,
+            message: body.message,
+          },
+          rawKey,
+        ),
     );
 
     if (chatted.model) {
@@ -1378,6 +1447,176 @@ app.post('/api/reading/chat', async (req: Request, res: Response) => {
     console.error(
       `[POST /api/reading/chat] Failed (${classified.status} ${classified.code}):`,
       err instanceof Error ? err.message : String(err),
+    );
+    res.status(classified.status).json({ code: classified.code, error: classified.error });
+  }
+});
+
+// ==================== GRAMMAR PRACTICE ENGINE (FAST LITE) ====================
+
+app.post('/api/grammar/translate', async (req: Request, res: Response) => {
+  try {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      text?: unknown;
+      context?: unknown;
+      apiKey?: unknown;
+    };
+
+    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
+    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const rawKey = headerKey || bodyKey || undefined;
+
+    const translated = await translateGrammarText(
+      {
+        text: body.text,
+        context: body.context,
+      },
+      rawKey,
+    );
+
+    if (translated.model) {
+      res.setHeader('x-gemini-model', translated.model);
+      res.setHeader('x-gemini-latency-ms', String(translated.latencyMs));
+    }
+    res.json(translated.result);
+  } catch (err) {
+    const classified = classifyGrammarEngineError(err);
+    console.error(
+      `[POST /api/grammar/translate] Failed (${classified.status} ${classified.code}):`,
+      err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180),
+    );
+    res.status(classified.status).json({ code: classified.code, error: classified.error });
+  }
+});
+
+app.post('/api/grammar/diagnose', async (req: Request, res: Response) => {
+  try {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      questionPrompt?: unknown;
+      questionType?: unknown;
+      options?: unknown;
+      userAnswer?: unknown;
+      correctAnswer?: unknown;
+      topicTitle?: unknown;
+      existingExplanation?: unknown;
+      tier?: unknown;
+      apiKey?: unknown;
+    };
+
+    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
+    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const rawKey = headerKey || bodyKey || undefined;
+
+    const diagnosed = await diagnoseGrammarMistake(
+      {
+        questionPrompt: body.questionPrompt,
+        questionType: body.questionType,
+        options: body.options,
+        userAnswer: body.userAnswer,
+        correctAnswer: body.correctAnswer,
+        topicTitle: body.topicTitle,
+        existingExplanation: body.existingExplanation,
+        tier: body.tier,
+      },
+      rawKey,
+    );
+
+    if (diagnosed.model) {
+      res.setHeader('x-gemini-model', diagnosed.model);
+      res.setHeader('x-gemini-latency-ms', String(diagnosed.latencyMs));
+    }
+    res.json(diagnosed.result);
+  } catch (err) {
+    const classified = classifyGrammarEngineError(err);
+    console.error(
+      `[POST /api/grammar/diagnose] Failed (${classified.status} ${classified.code}):`,
+      err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180),
+    );
+    res.status(classified.status).json({ code: classified.code, error: classified.error });
+  }
+});
+
+app.post('/api/grammar/summarize', async (req: Request, res: Response) => {
+  try {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      topicTitle?: unknown;
+      totalQuestions?: unknown;
+      correctCount?: unknown;
+      wrongItems?: unknown;
+      tier?: unknown;
+      apiKey?: unknown;
+    };
+
+    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
+    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const rawKey = headerKey || bodyKey || undefined;
+
+    const summarized = await summarizeGrammarTopic(
+      {
+        topicTitle: body.topicTitle,
+        totalQuestions: body.totalQuestions,
+        correctCount: body.correctCount,
+        wrongItems: body.wrongItems,
+        tier: body.tier,
+      },
+      rawKey,
+    );
+
+    if (summarized.model) {
+      res.setHeader('x-gemini-model', summarized.model);
+      res.setHeader('x-gemini-latency-ms', String(summarized.latencyMs));
+    }
+    res.json(summarized.result);
+  } catch (err) {
+    const classified = classifyGrammarEngineError(err);
+    console.error(
+      `[POST /api/grammar/summarize] Failed (${classified.status} ${classified.code}):`,
+      err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180),
+    );
+    res.status(classified.status).json({ code: classified.code, error: classified.error });
+  }
+});
+
+app.post('/api/grammar/ask', async (req: Request, res: Response) => {
+  try {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+      questionPrompt?: unknown;
+      userAnswer?: unknown;
+      correctAnswer?: unknown;
+      initialDiagnosis?: unknown;
+      history?: unknown;
+      userMessage?: unknown;
+      tier?: unknown;
+      apiKey?: unknown;
+    };
+
+    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
+    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const rawKey = headerKey || bodyKey || undefined;
+
+    const answered = await askGrammarFollowUp(
+      {
+        questionPrompt: body.questionPrompt,
+        userAnswer: body.userAnswer,
+        correctAnswer: body.correctAnswer,
+        initialDiagnosis: body.initialDiagnosis,
+        history: body.history,
+        userMessage: body.userMessage,
+        tier: body.tier,
+      },
+      rawKey,
+    );
+
+    if (answered.model) {
+      res.setHeader('x-gemini-model', answered.model);
+      res.setHeader('x-gemini-latency-ms', String(answered.latencyMs));
+    }
+    res.json(answered.result);
+  } catch (err) {
+    const classified = classifyGrammarEngineError(err);
+    console.error(
+      `[POST /api/grammar/ask] Failed (${classified.status} ${classified.code}):`,
+      err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180),
     );
     res.status(classified.status).json({ code: classified.code, error: classified.error });
   }

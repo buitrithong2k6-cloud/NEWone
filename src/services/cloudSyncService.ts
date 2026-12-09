@@ -33,6 +33,8 @@ export interface CloudPushResult {
   practiceCount: number;
   writingCount: number;
   readingCount: number;
+  grammarPackCount: number;
+  grammarAttemptCount: number;
 }
 
 export interface CloudPullResult {
@@ -234,6 +236,8 @@ export async function pushLocalStateToCloud(
       practiceCount: basePayload.practiceRecords.length,
       writingCount: basePayload.writingLessons?.length ?? 0,
       readingCount: basePayload.readingPassages?.length ?? 0,
+      grammarPackCount: basePayload.grammarTopicPacks?.length ?? 0,
+      grammarAttemptCount: basePayload.grammarAttempts?.length ?? 0,
     };
   } catch (err) {
     if (err instanceof CloudSyncError) {
@@ -295,6 +299,9 @@ export async function pullAndMergeCloudState(
       validated.readingPassages,
       validated.vocabCustomFolders,
       validated.readingCustomFolders,
+      validated.grammarTopicPacks,
+      validated.grammarAttempts,
+      validated.grammarCustomFolders,
     );
 
     applyCloudPreferences(cloudPreferences);

@@ -1,18 +1,20 @@
-# SPEC.md — English Studio (Shadowing · Vocab SRS · Writing Lab)
+# SPEC.md — English Studio (Shadowing · Reading · Grammar · Writing · Vocab SRS)
 
 ## 1. Tổng quan & Phạm vi
 - **Tên ứng dụng:** English Studio
-- **Mục tiêu:** Xây dựng hoàn chỉnh 3 không gian học tập liền mạch tối ưu cho cả Desktop/iPad Landscape (`>= 768px`) và Mobile (`< 768px`, Safari iPadOS / iOS / Chrome):
+- **Mục tiêu:** Xây dựng hoàn chỉnh **5 không gian học tập** liền mạch tối ưu cho cả Desktop/iPad Landscape (`>= 768px`) và Mobile (`< 768px`, Safari iPadOS / iOS / Chrome):
   1. **Shadowing:** Nghe - Nói - Đọc hiểu theo chuẩn CEFR A2–C1 kèm tra từ ngữ cảnh, bóc tách Y khoa, Speaking Studio 2.0 & AI Coach.
-  2. **Từ vựng (Vocab Vault & Flashcard SRS):** Ôn tập Flashcard theo thuật toán giãn cách 3 mức, AI Vocabulary Generator và quản lý kho từ chuyên ngành/cụm từ.
-  3. **Writing (Dịch Việt – Anh 3 đoạn):** Sinh bài luyện viết 3 đoạn theo CEFR kèm 15 gợi ý ẩn, chấm sửa 3 tầng, phân tích thì và AI Tutor theo từng đoạn.
+  2. **Reading:** Đọc hiểu Y khoa & luyện đề bấm giờ (3 chế độ nạp bài + Đọc tự do, thư mục 2 nhánh, Quick-Peek Mobile, AI Reading Coach).
+  3. **Grammar (Ngữ pháp):** Luyện đề chuyên đề 3 dạng câu hỏi (`mcq`, `fill_blank`, `rewrite`), chấm điểm thông minh (hỗ trợ viết tắt/đầy đủ & nhiều biến thể), dịch câu tức thì, gia sư AI giải thích công thức và tổng kết lỗi sai.
+  4. **Writing (Dịch Việt – Anh 3 đoạn):** Sinh bài luyện viết 3 đoạn theo CEFR kèm 15 gợi ý ẩn, chấm sửa 3 tầng, phân tích thì và AI Tutor theo từng đoạn.
+  5. **Từ vựng (Vocab Vault & Flashcard SRS):** Ôn tập Flashcard theo thuật toán giãn cách 3 mức, AI Vocabulary Generator và quản lý kho từ chuyên ngành/cụm từ.
 
 ## 2. Hệ thống Thiết kế (Dual-Theme Design System: Warm Pastel Bento Light Mode mặc định + Flat Matte Dark Mode)
 - **Màu sắc & Giao diện:** Hỗ trợ đồng bộ 100% Light Mode (Warm Pastel Bento `--es-canvas: #F7F6F2`, `--es-surface: #FFFFFF`, `--es-surface-inset: #F1EFEA`, `--es-border: #E5E2DC`, `--es-ink: #111827`) và Dark Mode (Flat Matte Dark `--es-canvas: #0B0E14`, `--es-surface: #181B22`, `--es-surface-inset: #12151B`, `--es-border: #262A34`, `--es-ink: #F1F5F9`) thông qua CSS Variables (`:root` & `.dark`), `@custom-variant dark` trong `src/index.css`, và nút gạt trên Header (`useTheme`). Toàn bộ component và modal dùng semantic tokens (`bg-canvas`, `bg-surface`, `bg-surface-inset`, `border-hairline`, `text-ink`, `text-ink-muted`, `bg-cta`, `bg-pastel-*`).
-- **Thanh điều hướng trên cùng (`AppModeNav`):** Logo `/icons/app-icon.png` + "English Studio / AI Language Lab" và nút Pill Dropdown chuyển đổi giữa `Shadowing` | `Từ vựng` | `Writing` (portal `z-[999]`, kèm chấm báo số thẻ SRS đến hạn ôn); bên phải gồm nút chuyển chế độ Sáng/Tối, nút Đồng bộ Mã PIN / Sao lưu JSON / Cài đặt PWA (`SyncBackupModal`) và nút bánh răng cài đặt Gemini API Key cá nhân (`ApiKeyModal`).
+- **Thanh điều hướng trên cùng (`AppModeNav`):** Logo `/icons/app-icon.png` + "English Studio / AI Language Lab" và nút Pill Dropdown chuyển đổi giữa `Shadowing` | `Reading` | `Ngữ pháp` | `Writing` | `Từ vựng` (portal `z-[999]`, kèm chấm báo số thẻ SRS đến hạn ôn); bên phải gồm nút hướng dẫn (`OnboardingGuideModal`), nút chuyển chế độ Sáng/Tối, nút Đồng bộ Google Cloud / Sao lưu JSON / Cài đặt PWA (`SyncBackupModal`) và nút bánh răng cài đặt Gemini API Key cá nhân (`ApiKeyModal`).
 - **Phân tầng hiển thị (`z-index`) & Safari iPadOS:**
-  - `StickyMediaBar` (`z-20`), `AppModeNav` header (`z-40`), `WordLookupPopover` (`z-[900]`), `SelectionLookupPill` (`z-[950]`), các menu & drawer độc lập qua `createPortal(..., document.body)` (`AppModeNav` menu, `MediaSettingsMenu`, `SpeakingCoachDrawer`, `WritingTutorDrawer`) ở mức `z-[999]`, hộp thoại modal (`SyncBackupModal`, `LocalLessonModal`, `AiVocabGeneratorModal` ở `z-[1000]`; `ApiKeyModal` ở `z-[1005]`), toast thông báo (`z-[1010]`).
-  - `SpeakingCoachDrawer` tự tạm dừng media và hủy ghi âm trước khi mở trên Safari iPadOS; `useGlobalTextSelection` tự tắt và xóa vùng chọn khi bất kỳ modal cài đặt nào đang mở (`isApiKeyModalOpen || isLocalModalOpen || isSyncModalOpen`).
+  - `StickyMediaBar` (`z-20`), `AppModeNav` header (`z-40`), Quick-Peek FAB (`z-[60]`), Quick-Peek Sheet (`z-[700]`), 3 AI Drawers (`SpeakingCoachDrawer`, `ReadingCoachDrawer`, `WritingTutorDrawer` ở `z-[800]`, không dùng `role="dialog"` để hỗ trợ bôi đen tra từ bên trong), `WordLookupPopover` (`z-[900]`), `SelectionLookupPill` (`z-[950]`), menu dropdown (`AppModeNav` menu, `MediaSettingsMenu`) ở `z-[999]`, hộp thoại modal (`SyncBackupModal`, `LocalLessonModal`, `AiVocabGeneratorModal` ở `z-[1000]`; `ApiKeyModal` ở `z-[1005]`), toast thông báo (`z-[1010]`).
+  - `SpeakingCoachDrawer` tự tạm dừng media và hủy ghi âm trước khi mở trên Safari iPadOS; `useGlobalTextSelection` tự tắt và xóa vùng chọn khi bất kỳ modal cài đặt nào đang mở (`isApiKeyModalOpen || isLocalModalOpen || isSyncModalOpen || isOnboardingOpen`), đồng thời chặn kích hoạt popup tra từ khi đang chọn văn bản trong `<input>` hoặc `<textarea>`.
 - **Không gian Shadowing (ẩn bằng CSS `hidden` khi chuyển chế độ, không unmount để giữ nguyên media & câu đang học):**
   - **Thanh bài học (`ShadowingLessonBar`):** Menu chọn bài học gộp từ `public/lessons/index.json` + IndexedDB (`[Từ máy]`), nút xóa bài từ máy (chỉ hiện khi đang chọn bài `[Từ máy]`), nhãn CEFR và nút "Mở từ máy" (thu gọn thành icon thư mục nhỏ trên Mobile `< 768px`).
   - **Bố cục Desktop / iPad Landscape (`>= 768px`):** 2 cột cố định chiều cao: cột trái (35%) chứa trình phát HTML5 `<audio>` / `<video>` + `Segment List`; cột phải (65%) chứa thanh công cụ, Khung câu trọng tâm (karaoke từng từ) và `Speaking Studio`.
@@ -38,13 +40,13 @@
    - Đồng bộ chạy chữ từng từ mượt mà bằng `requestAnimationFrame` và `src/utils/syncEngine.ts`; tự động tạm dừng media khi chuyển sang tab `Từ vựng` (không unmount) và lưu `lastLessonId` + `lastCurrentTime` vào `localStorage` để mở lại trình duyệt vẫn nhớ đúng đoạn đang học dở.
 2. **Chạm từ để tra cứu ngữ cảnh, Bóc tách Y khoa, Phát âm chuẩn Mỹ (US-only) & AI Caching 2 tầng:**
    - Chạm vào bất kỳ từ nào trong câu trọng tâm để tự động tạm dừng media và mở `WordLookupPopover` (Popover neo gọn trong viewport trên Desktop/iPad `>= 768px`; Bottom Sheet tối màu có lớp phủ trên Mobile `< 768px`).
-   - Gọi Gemini qua chuỗi model khóa cứng `runWithFixedGeminiModels` trong `server/geminiModels.ts` (`gemini-3.1-flash-lite` và dự phòng `gemini-3.5-flash-lite`) cho toàn bộ route AI (`/api/dictionary/lookup`, `/api/vocab/generate`, `/api/vocab/lookup-phrase`, `/api/pronunciation/evaluate`, `/api/pronunciation/coach`, `/api/writing/*`); mọi route API trong `server.ts` luôn trả về `Content-Type: application/json` chuẩn ngay cả khi lỗi mạng, timeout hay API Key sai. Timeout tra từ `15s` server / `20s` `AbortController` frontend, `maxOutputTokens: 480`, tắt suy luận thừa `ThinkingLevel.MINIMAL`, trả về từ loại, IPA, nghĩa tiếng Việt sát ngữ cảnh, ví dụ, phân loại `category`/`domainLabel` và `medicalBreakdown` chỉ khi `isMedicalTerm === true`.
+   - **Lõi AI Chung v2 (`server/geminiModels.ts`) & Toàn bộ Route Backend:** Tự dò `ListModels` động (`fetchSupportedGenerateModels`, tối đa 5 trang, timeout `8s`/trang, lọc bỏ model không chuyên văn bản, model cũ và tuyệt đối loại bỏ model khóa `0/0` `neon`/`carbon`/`argon`, cache RAM tối đa 20 key TTL 30 phút kèm chống gọi trùng song song); phân luồng 3 tầng `fast` / `advanced` / `deep` (`resolveDynamicModelChain`, mặc định `'fast'`, tự fallback danh sách tĩnh `[keyword, "${keyword}-preview"]` khi lỗi mạng); hàm gọi thống nhất `callGeminiWithFallback` luôn `.trim()` API Key, bọc `AbortController` + `Promise.race` theo nhóm tác vụ (`8000ms` khóa cứng `'fast'` cho `/api/dictionary/lookup` và `/api/grammar/translate`; `12000ms` `'fast'` / `16000ms` `'advanced'` / `18000ms` `'deep'` cho Chat Coach, Giải thích Ngữ pháp, Tạo từ vựng ngắn; `28000ms` cho tác vụ nặng xuất JSON dài như số hóa/tạo bài Reading, tạo/chấm Writing, đánh giá phát âm), dừng ngay khi `401/403` và tự nhảy model khi `timeout/404/429/5xx/rỗng/lỗi mạng`. Mọi route API trong `server.ts` luôn trả `Content-Type: application/json` chuẩn; tra từ dùng `maxOutputTokens: 480`, `ThinkingLevel.MINIMAL` cho tầng `'fast'`.
    - **Hệ thống phát âm chuẩn Mỹ 100% (US-only) & Cache Audio Blob IndexedDB:**
      + Loại bỏ hoàn toàn nút loa UK trên toàn ứng dụng; chỉ dùng duy nhất nút `US` (có vòng xoay tải & khóa bấm đúp).
      + Backend `GET /api/audio/us-word?term=...` lấy âm thanh theo chuỗi ưu tiên: (1) Cambridge Dictionary US (`us_pron` `.mp3`) → (2) Free Dictionary API US (chỉ chọn `-us.mp3`) → (3) Microsoft Edge Neural TTS (`en-US-AndrewNeural`, dự phòng `en-US-AvaNeural`, timeout 8s).
      + Backend `POST /api/audio/tts` đọc câu ví dụ tiếng Anh bằng Edge Neural TTS US (`en-US-AndrewNeural`) với ngữ điệu Shadowing tự nhiên (trả HTTP 503 JSON sạch nếu lỗi để frontend fallback).
      + Module `src/services/pronunciationService.ts` (`playUsWord`, `playUsSentence`) lưu `Blob` âm thanh vào IndexedDB (`english_studio_audio_cache_db`, khóa `word:<normalizedTerm>` & `sentence:<hash>`) giúp phát tức thì 0ms và offline từ lần bấm thứ 2, hỗ trợ `playbackRate` `0.8x / 1.0x` giữ cao độ tự nhiên, tự động fallback `Web Speech API` (`en-US`) nếu mất mạng mà chưa có cache.
-   - **Caching 2 tầng từ điển (`src/services/dictionaryCache.ts`):** Tầng 1 là `Map` trên RAM (0ms); Tầng 2 là IndexedDB (lưu bền vững dùng được offline).
+   - **Caching tra từ 0ms & 2 tầng (`src/services/geminiDictionary.ts`, `src/services/dictionaryCache.ts`):** Bổ sung lớp cache đồng bộ 0ms trong `localStorage` (`es_dict_lookup_cache`, vòng xoay FIFO tối đa 200 mục gần nhất, khóa `${term}::${context}`, bọc `try/catch` an toàn Safari) kết hợp cùng vệ sinh `.trim()` API Key cá nhân (`storageService.ts`) và cache 2 tầng RAM + IndexedDB.
    - Nút "Lưu từ" đồng bộ trực tiếp vào kho từ vựng IndexedDB (`src/services/vocabStorage.ts`).
 3. **Không gian Từ vựng, AI Vocabulary Generator, Kho thẻ IndexedDB & Thuật toán SRS 3 mức:**
    - Lưu trữ bền vững bằng IndexedDB (`src/services/vocabStorage.ts`), tự động di trú dữ liệu cũ từ `saved_vocab` trong `localStorage` ở lần chạy đầu tiên; tương thích ngược 100% với các trường mở rộng tùy chọn (`cefrLevel`, `nuance`, `collocations`).
@@ -66,19 +68,26 @@
   - Gom về 1 cổng `WordLookup` duy nhất (tự động phân luồng tra từ đơn hoặc tra cụm từ qua `lookupPhraseWithCache` với session cache `Map`, hỗ trợ phát âm và lưu Sổ từ vựng).
    - Mở khóa tô đen mượt mà trên Safari iPadOS (`select-text` cho văn bản tiếng Anh, `select-none` cho IPA/số thứ tự/mốc thời gian, `data-no-lookup="true"` cho bản dịch tiếng Việt & header).
 
-## Không gian Writing (Dịch ngược Việt – Anh 3 đoạn, AI Tutor & Đồng bộ Mã PIN)
+## Không gian Ngữ pháp (Grammar Workspace, Chấm điểm 3 dạng & AI Tutor)
+- **Kiểu dữ liệu & Chế độ (`src/types/vocab.ts`, `src/modules/grammar/grammarTypes.ts`):**
+  - Mở rộng `AppMode = 'shadowing' | 'reading' | 'grammar' | 'writing' | 'vocab'`.
+  - Hỗ trợ 3 dạng câu hỏi chuẩn hóa (`mcq`, `fill_blank` 1–N ô trống `{{1}}`, `{{2}}`, và `rewrite` viết lại câu giữ nguyên nghĩa); bộ chấm điểm cục bộ `src/modules/grammar/gradingEngine.ts` chuẩn hóa khoảng trắng, dấu câu cuối câu, dạng viết tắt/viết đầy đủ và nhiều biến thể đáp án đúng.
+- **Lưu trữ, Nạp đề mẫu & Caching (`src/modules/grammar/grammarStorage.ts`, `src/hooks/useGrammarStudio.ts`):**
+  - Cơ sở dữ liệu IndexedDB riêng **`es_grammar_db`** (2 object stores: `topicPacks` & `attempts` có index `topicId`), kết hợp thư mục tùy chỉnh `es_gm_custom_folders` và cache AI cục bộ dạng FIFO tối đa 200 mục (`es_gm_translations`, `es_gm_ai_cache`) trong `localStorage` bọc `try/catch` an toàn cho Safari Private Mode.
+  - Tự động nạp lần đầu bộ đề mẫu tĩnh `/grammar-packs/sample-tenses.json` (*Chuyên đề mẫu: Các thì cơ bản (Basic Tenses)* — 6 câu chia đều 3 dạng) khi `es_grammar_db` rỗng và chưa có cờ `es_gm_sample_seeded = '1'`.
+  - Bật bôi đen tra từ toàn cục (`isGlobalLookupAllowed`) ngay trên đề bài và khung giải thích AI để mở `WordLookupPopover` lưu thẳng vào `VocabVault`, đồng thời chặn kích hoạt khi chọn chữ trong `<input>` hoặc `<textarea>`.
+- **Backend AI (`server/grammarEngine.ts`, `server.ts`):**
+  - 4 route chuẩn JSON tái sử dụng Lõi AI Chung v2 (`callGeminiWithFallback`, `ThinkingLevel.MINIMAL` cho tầng `'fast'`, hỗ trợ tầng `fast/advanced/deep` trừ dịch câu khóa cứng `'fast'` `8000ms`) + cache cục bộ client (`0ms` từ lần gọi thứ 2): `POST /api/grammar/translate` (dịch câu tức thì `8s`), `POST /api/grammar/diagnose`, `POST /api/grammar/summarize` và `POST /api/grammar/ask` (`12s/16s/18s`).
+
+## Không gian Writing (Dịch ngược Việt – Anh 3 đoạn, AI Tutor & Đồng bộ Đám mây)
 - **Kiểu dữ liệu & Chế độ (`src/types/vocab.ts`, `src/types/writing.ts`):**
-  - Mở rộng `AppMode = 'shadowing' | 'vocab' | 'writing'`.
   - Cấu trúc `WritingLesson` gồm 3 đoạn (`segments`), 15 cụm từ gợi ý ẩn, trạng thái `in_progress | completed`, điểm `overallScore`, và bộ đếm `readAloudCount`.
   - Giải thích 3 tầng & phân tích thì (`tenseAnalysis`).
-  - **AI Tutor (`WritingTutorDrawer`):** Render qua `createPortal(..., document.body)` với `z-[999]` (đồng bộ tầng hiển thị với `SpeakingCoachDrawer`), lưu tối đa 12 tin nhắn (6 lượt hỏi–đáp) mỗi đoạn, render Markdown sạch (bold/code/list) và cung cấp 4 chip gợi ý 1 chạm.
-- **Backend & Đồng bộ:**
-  - Route backend: `POST /api/writing/generate`, `POST /api/writing/evaluate`, `POST /api/writing/tutor`.
-  - **Onboarding Guide & Supabase Google Cloud Sync (`src/components/OnboardingGuideModal.tsx`, `src/services/supabaseClient.ts`, `src/services/cloudSyncService.ts`, `src/hooks/useAuthSync.ts`):**
-    - Hướng dẫn thao tác nhanh Guest-First 4 bước qua `OnboardingGuideModal` (`z-[999]`, Warm Pastel Bento, lưu cờ `es_onboarding_seen`).
+  - **AI Tutor (`WritingTutorDrawer`):** Render qua `createPortal(..., document.body)` với `z-[800]` (đồng bộ tầng hiển thị với `SpeakingCoachDrawer` & `ReadingCoachDrawer`), lưu tối đa 12 tin nhắn (6 lượt hỏi–đáp) mỗi đoạn, render Markdown sạch (bold/code/list) và cung cấp 4 chip gợi ý 1 chạm.
+- **Backend, Đồng bộ & PWA:**
+  - Route backend Writing: `POST /api/writing/generate`, `POST /api/writing/evaluate`, `POST /api/writing/tutor`.
+  - **Onboarding Guide & Supabase Google Cloud Sync (`src/components/OnboardingGuideModal.tsx`, `src/services/supabaseClient.ts`, `src/services/cloudSyncService.ts`, `src/hooks/useAuthSync.ts`, `src/services/syncService.ts`):**
+    - Hướng dẫn thao tác nhanh Guest-First 4 bước giới thiệu trọn vẹn **5 không gian học tập** qua `OnboardingGuideModal` (`z-[999]`, Warm Pastel Bento, lưu cờ `es_onboarding_seen`).
     - Kiến trúc xác thực Google OAuth (chuẩn PKCE, tương thích tuyệt đối Safari iPadOS PWA) qua Supabase.
-    - Dịch vụ đồng bộ ngầm Local-First 2 chiều với bảng `user_cloud_states` (`pullAndMergeCloudState`, `pushLocalStateToCloud`), tự động đồng bộ debounce 2000ms sau thao tác học và kéo lại khi `visibilitychange` trên iPad; kết hợp xuất/nhập tệp JSON sao lưu ngoại tuyến làm phương án dự phòng offline.
-  - App Icon `ES` mới (`/icons/app-icon.png`) được cập nhật đồng bộ trong `index.html`, `manifest.webmanifest`, `AppModeNav.tsx` và `public/sw.js`.
-
-## Định hướng tương lai (Roadmap)
-- **Phân hệ Reading (Đọc hiểu lâm sàng & Bôi đen tra từ theo chương):** Tích hợp phân hệ đọc tài liệu/bệnh án y khoa chuyên sâu kèm tra từ trực tiếp và lưu tự động vào kho SRS.
+    - Dịch vụ đồng bộ ngầm Local-First 2 chiều với bảng `user_cloud_states` (`pullAndMergeCloudState`, `pushLocalStateToCloud`), tự động đồng bộ debounce 2000ms sau thao tác học và kéo lại khi `visibilitychange` trên iPad; `SyncBackupPayload` hỗ trợ đầy đủ `vocabCards`, `practiceRecords`, `writingLessons`, `readingPassages`, `vocabCustomFolders`, `readingCustomFolders` cùng **3 khóa mới cho Ngữ pháp** (`grammarTopicPacks`, `grammarAttempts`, `grammarCustomFolders`), kết hợp xuất/nhập tệp JSON sao lưu ngoại tuyến.
+  - App Icon `ES` mới (`/icons/app-icon.png`) và Service Worker `public/sw.js` phiên bản **`english-studio-shell-v9`** (pre-cache `/grammar-packs/sample-tenses.json`, giới hạn runtime cache tối đa 60 mục).

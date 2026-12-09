@@ -1,0 +1,109 @@
+{
+  "id": "sample-basic-tenses",
+  "title": "Chuyên đề mẫu: Các thì cơ bản (Basic Tenses)",
+  "subtitle": "6 câu hỏi mẫu chia đều 3 dạng Trắc nghiệm, Điền từ và Viết lại câu giúp làm quen nhanh với phân hệ Ngữ pháp.",
+  "createdAt": 1764892800000,
+  "updatedAt": 1764892800000,
+  "questions": [
+    {
+      "id": "tense-mcq-1",
+      "type": "mcq",
+      "prompt": "Dr. Nguyen _____ at this teaching hospital since she graduated from medical school in 2019.",
+      "options": [
+        "worked",
+        "has worked",
+        "is working",
+        "works"
+      ],
+      "correctOptionIndex": 1,
+      "explanation": "Dấu hiệu 'since + mốc thời gian trong quá khứ' (since she graduated... in 2019) yêu cầu dùng thì Hiện tại hoàn thành (S + has/have + V3/ed) để diễn tả hành động bắt đầu trong quá khứ và kéo dài đến hiện tại."
+    },
+    {
+      "id": "tense-mcq-2",
+      "type": "mcq",
+      "prompt": "While the nurses _____ the patient's vital signs, the attending physician walked into the ward.",
+      "options": [
+        "checked",
+        "have checked",
+        "were checking",
+        "are checking"
+      ],
+      "correctOptionIndex": 2,
+      "explanation": "Cấu trúc 'While + S + was/were + V-ing, S + V2/ed' diễn tả một hành động đang diễn ra trong quá khứ (were checking) thì có một hành động khác bất ngờ xen vào (walked into)."
+    },
+    {
+      "id": "tense-fill-1",
+      "type": "fill_blank",
+      "prompt": "My brother usually drinks black coffee in the morning, but he {{1}} (not / like) green tea.",
+      "blanks": [
+        {
+          "index": 1,
+          "hint": "not / like",
+          "acceptedAnswers": [
+            "doesn't like",
+            "does not like"
+          ]
+        }
+      ],
+      "explanation": "Diễn tả thói quen, sở thích cố định ở hiện tại dùng thì Hiện tại đơn. Với chủ ngữ ngôi thứ ba số ít 'he', dạng phủ định là 'does not + V-inf' hoặc dạng viết tắt 'doesn't + V-inf'."
+    },
+    {
+      "id": "tense-fill-2",
+      "type": "fill_blank",
+      "prompt": "She {{1}} (not / finish) her lab report yet, so she {{2}} (not / join) us for dinner tonight.",
+      "blanks": [
+        {
+          "index": 1,
+          "hint": "not / finish",
+          "acceptedAnswers": [
+            "hasn't finished",
+            "has not finished"
+          ]
+        },
+        {
+          "index": 2,
+          "hint": "not / join",
+          "acceptedAnswers": [
+            "won't join",
+            "will not join",
+            "isn't joining",
+            "is not joining"
+          ]
+        }
+      ],
+      "explanation": "Ô (1) có dấu hiệu 'yet' ở câu phủ định nên dùng Hiện tại hoàn thành ('hasn't finished' / 'has not finished'). Ô (2) diễn tả kết quả hoặc kế hoạch tối nay nên dùng 'won't join' / 'will not join' (hoặc 'isn't joining' / 'is not joining')."
+    },
+    {
+      "id": "tense-rewrite-1",
+      "type": "rewrite",
+      "prompt": "Rewrite the sentence using the Present Perfect tense without changing the meaning:\n\"I started learning English five years ago.\"",
+      "acceptedAnswers": [
+        "I have learned English for five years.",
+        "I've learned English for five years.",
+        "I have learnt English for five years.",
+        "I've learnt English for five years.",
+        "I have been learning English for five years.",
+        "I've been learning English for five years.",
+        "I have learned English for 5 years.",
+        "I've learned English for 5 years.",
+        "I have been learning English for 5 years.",
+        "I've been learning English for 5 years."
+      ],
+      "explanation": "Cấu trúc 'S + started + V-ing + khoảng thời gian + ago' tương đương với thì Hiện tại hoàn thành hoặc Hiện tại hoàn thành tiếp diễn: 'S + have/has + (been) + V3/V-ing + for + khoảng thời gian'."
+    },
+    {
+      "id": "tense-rewrite-2",
+      "type": "rewrite",
+      "prompt": "Rewrite the sentence using the Present Perfect tense (negative form):\n\"The last time she visited Hanoi was three years ago.\"",
+      "acceptedAnswers": [
+        "She hasn't visited Hanoi for three years.",
+        "She has not visited Hanoi for three years.",
+        "She hasn't visited Hanoi for 3 years.",
+        "She has not visited Hanoi for 3 years.",
+        "She hasn't been to Hanoi for three years.",
+        "She has not been to Hanoi for three years."
+      ],
+      "explanation": "Cấu trúc 'The last time + S + V2/ed + was + khoảng thời gian + ago' được viết lại bằng thì Hiện tại hoàn thành dạng phủ định: 'S + haven't/hasn't + V3/ed + for + khoảng thời gian'."
+    }
+  ]
+}

@@ -1,3 +1,12 @@
+## [2026-12-09] — Phân hệ Ngữ pháp (Không gian thứ 5) & Lõi AI Chung v2
+### Tính năng & Nâng cấp mới
+- **Hoàn thiện phân hệ Ngữ pháp (`GrammarWorkspace` & `es_grammar_db`):** Nâng cấp bộ đề luyện tập đa dạng 3 dạng câu hỏi (`mcq`, `fill_blank`, `rewrite`), hỗ trợ linh hoạt cấu trúc JSON cũ và `folderTitle`, bố cục `GrammarPracticeView` tối ưu (`[ ← ] [ ⊞ Câu X/Y ⌄ ] [ → ]`), gia sư AI hỏi tiếp nối (`/api/grammar/ask`) với bộ chọn 3 tầng (`fast`/`advanced`/`deep`) và tổng kết chuyên đề.
+- **Nâng cấp Lõi AI Chung v2 (`server/geminiModels.ts`):** Tự dò `ListModels` động trên RAM server (tối đa 5 trang, lọc model không chuyên văn bản/model cũ/model khóa `0/0`), phân luồng 3 tầng `fast`/`advanced`/`deep`, `AbortController` timeout theo nhóm tác vụ (`8s`, `12s–18s`, `28s`), và cơ chế fast-fail `401`/`403` – tự nhảy model khi gặp lỗi mạng/timeout.
+- **Cache tra từ 0ms & Vệ sinh API Key:** Bổ sung bộ nhớ cache đồng bộ cục bộ trong `localStorage` (`es_dict_lookup_cache`, FIFO 200 mục) cho tính năng Tra từ bôi đen; vệ sinh `.trim()` API Key an toàn cho Safari Private Mode.
+- **Service Worker v10:** Nâng cấp `public/sw.js` lên phiên bản `v10` để tự động cập nhật asset trình duyệt trên iPadOS và Mobile.
+
+
+
 ## [2026-12-05] — Supabase Cloud Sync, Phân hệ Reading, Gói Vocab Ch.07 & Gia cố Kiểm toán Safari
 ### Tính năng & Nâng cấp mới
 - **Chuyển đổi sang Supabase Google OAuth Cloud Sync:** Thay thế cơ chế Mã PIN cũ bằng xác thực Google OAuth (PKCE) qua Supabase, đồng bộ ngầm 2 chiều với bảng `user_cloud_states` (hỗ trợ `vocabCards`, `practiceRecords`, `writingLessons`, `readingPassages`, `vocabCustomFolders`, `readingCustomFolders`) kết hợp sao lưu/khôi phục tệp JSON ngoại tuyến.

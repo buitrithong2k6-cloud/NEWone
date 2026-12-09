@@ -1,6 +1,6 @@
 import { MedicalBreakdown } from './dictionary';
 
-export type AppMode = 'shadowing' | 'reading' | 'vocab' | 'writing';
+export type AppMode = 'shadowing' | 'reading' | 'grammar' | 'writing' | 'vocab';
 
 export type VocabSubTab = 'srs' | 'vault';
 

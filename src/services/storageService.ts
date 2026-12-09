@@ -13,7 +13,9 @@ export interface SavedPlaybackPosition {
 
 export function getStoredGeminiApiKey(): string {
   try {
-    return window.localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY)?.trim() ?? '';
+    if (typeof window === 'undefined') return '';
+    const raw = window.localStorage.getItem(GEMINI_API_KEY_STORAGE_KEY);
+    return typeof raw === 'string' ? raw.trim() : '';
   } catch {
     return '';
   }
@@ -21,19 +23,21 @@ export function getStoredGeminiApiKey(): string {
 
 export function saveStoredGeminiApiKey(apiKey: string): void {
   try {
-    const trimmed = apiKey.trim();
+    if (typeof window === 'undefined') return;
+    const trimmed = typeof apiKey === 'string' ? apiKey.trim() : '';
     if (!trimmed) {
       window.localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY);
     } else {
       window.localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, trimmed);
     }
   } catch {
-    // Ignore storage errors gracefully
+    // Ignore storage errors gracefully (Safari Private Mode / QuotaExceededError)
   }
 }
 
 export function clearStoredGeminiApiKey(): void {
   try {
+    if (typeof window === 'undefined') return;
     window.localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY);
   } catch {
     // Ignore storage errors gracefully
@@ -47,10 +51,10 @@ export function hasCustomGeminiApiKey(): boolean {
 /**
  * Single source of truth for resolving the client-side Gemini API Key:
  * Only reads the user's personal key stored in localStorage (`english_studio_gemini_key`).
- * Returns '' when unset so backend `server.ts` falls back to server-side `process.env.GEMINI_API_KEY`.
+ * Always returns a trimmed key, or '' when unset so backend `server.ts` falls back to `process.env.GEMINI_API_KEY`.
  */
 export function resolveClientGeminiApiKey(): string {
-  return getStoredGeminiApiKey();
+  return getStoredGeminiApiKey().trim();
 }
 
 

@@ -32,6 +32,102 @@ export {
 // In-flight deduplication map: rapid repeated clicks share a single Promise
 const inFlightLookups = new Map<string, Promise<WordLookupResult>>();
 
+const DICT_LOOKUP_LOCAL_CACHE_KEY = 'es_dict_lookup_cache';
+const DICT_LOOKUP_LOCAL_CACHE_MAX_ITEMS = 200;
+
+function buildLocalDictLookupKey(term: string, contextSentence?: string): string {
+  const normalizedTerm = term.trim().toLowerCase();
+  const trimmedContext = typeof contextSentence === 'string' ? contextSentence.trim() : '';
+  const normalizedContext = trimmedContext
+    ? trimmedContext.toLowerCase().slice(0, 140)
+    : 'no-context';
+  return `${normalizedTerm}::${normalizedContext}`;
+}
+
+function isCachedWordLookupResult(value: unknown): value is WordLookupResult {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.word === 'string' &&
+    typeof value.ipa === 'string' &&
+    typeof value.partOfSpeech === 'string' &&
+    typeof value.contextualMeaning === 'string' &&
+    typeof value.example === 'string' &&
+    typeof value.isMedicalTerm === 'boolean'
+  );
+}
+
+function readLocalLookupCacheMap(): Record<string, WordLookupResult> {
+  try {
+    if (typeof window === 'undefined') return {};
+    const raw = window.localStorage.getItem(DICT_LOOKUP_LOCAL_CACHE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return {};
+
+    const cleanMap: Record<string, WordLookupResult> = {};
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (isCachedWordLookupResult(entry)) {
+        cleanMap[key] = entry;
+      }
+    }
+    return cleanMap;
+  } catch {
+    return {};
+  }
+}
+
+function readLocalLookupCache(cacheKey: string): WordLookupResult | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem(DICT_LOOKUP_LOCAL_CACHE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return null;
+    const hit = parsed[cacheKey];
+    return isCachedWordLookupResult(hit) ? hit : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalLookupCache(cacheKey: string, result: WordLookupResult): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const map = readLocalLookupCacheMap();
+
+    if (Object.prototype.hasOwnProperty.call(map, cacheKey)) {
+      delete map[cacheKey];
+    }
+    map[cacheKey] = result;
+
+    const keys = Object.keys(map);
+    if (keys.length > DICT_LOOKUP_LOCAL_CACHE_MAX_ITEMS) {
+      const overflow = keys.length - DICT_LOOKUP_LOCAL_CACHE_MAX_ITEMS;
+      for (let i = 0; i < overflow; i++) {
+        delete map[keys[i]];
+      }
+    }
+
+    try {
+      window.localStorage.setItem(DICT_LOOKUP_LOCAL_CACHE_KEY, JSON.stringify(map));
+    } catch {
+      // Fallback on QuotaExceededError: keep the 50 most recent items
+      const trimmedKeys = Object.keys(map).slice(-50);
+      const compactMap: Record<string, WordLookupResult> = {};
+      for (const k of trimmedKeys) {
+        compactMap[k] = map[k];
+      }
+      try {
+        window.localStorage.setItem(DICT_LOOKUP_LOCAL_CACHE_KEY, JSON.stringify(compactMap));
+      } catch {
+        // Ignore Safari Private Mode or full storage gracefully
+      }
+    }
+  } catch {
+    // Ignore storage errors gracefully
+  }
+}
+
 /**
  * AI Prompt Instruction for Medical Term Lookup:
  * For all medical terms (category: "medical"), medicalBreakdown fields (prefix, root, suffix)
@@ -142,10 +238,17 @@ export async function lookupWordInContext(
     ? cleanedPhrase.toLowerCase()
     : normalizeLookupWord(word) || cleanedPhrase.toLowerCase();
   const cacheKey = buildDictionaryCacheKey(normalizedWord, contextSentence);
+  const localCacheKey = buildLocalDictLookupKey(normalizedWord, contextSentence);
 
   if (!options?.bypassCache) {
+    const localCached = readLocalLookupCache(localCacheKey);
+    if (localCached) {
+      return localCached;
+    }
+
     const cached = await dictionaryCache.get(normalizedWord, contextSentence);
     if (cached) {
+      writeLocalLookupCache(localCacheKey, cached);
       return cached;
     }
   }
@@ -160,7 +263,7 @@ export async function lookupWordInContext(
       'Content-Type': 'application/json',
     };
 
-    const clientKey = resolveClientGeminiApiKey();
+    const clientKey = resolveClientGeminiApiKey().trim();
     if (clientKey) {
       headers['x-gemini-api-key'] = clientKey;
     }
@@ -226,6 +329,7 @@ export async function lookupWordInContext(
       cachedAt: Date.now(),
     };
 
+    writeLocalLookupCache(localCacheKey, fullResult);
     await dictionaryCache.set(normalizedWord, contextSentence, fullResult);
     return fullResult;
   })();

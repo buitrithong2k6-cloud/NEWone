@@ -1,6 +1,17 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Headphones, BookOpen, PenLine, Sparkles, Cloud, CheckCircle2, ChevronRight, ChevronLeft } from 'lucide-react';
+import {
+  Headphones,
+  BookOpen,
+  BookOpenCheck,
+  BookOpenText,
+  PenLine,
+  Sparkles,
+  Cloud,
+  CheckCircle2,
+  ChevronRight,
+  ChevronLeft,
+} from 'lucide-react';
 
 interface OnboardingGuideModalProps {
   isOpen: boolean;
@@ -9,32 +20,37 @@ interface OnboardingGuideModalProps {
 
 const STEPS = [
   {
-    title: '4 Không gian học tập khép kín',
+    title: '5 Không gian học tập khép kín',
     subtitle: 'Bước 1/4',
-    description: 'Chuyển đổi nhanh chóng giữa Shadowing (nghe nhại & chấm phát âm), Reading (đọc hiểu y khoa & luyện đề), Từ vựng SRS (flashcard ôn tập thông minh), và Writing (luyện dịch Việt - Anh 3 đoạn) thông qua menu trên thanh điều hướng.',
+    description: 'Chuyển đổi nhanh chóng giữa Shadowing (nghe nhại & chấm phát âm), Reading (đọc hiểu y khoa & luyện đề), Ngữ pháp (luyện đề 3 dạng câu hỏi, dịch câu tức thì & gia sư AI giải thích công thức), Writing (luyện dịch Việt - Anh 3 đoạn) và Từ vựng SRS (flashcard ôn tập thông minh) thông qua menu trên thanh điều hướng.',
     icon: Headphones,
     badgeColor: 'bg-blue-500/15 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300',
     illustration: (
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 my-4">
-        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
+      <div className="flex flex-wrap justify-center gap-2.5 my-4">
+        <div className="w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.45rem)] p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
           <Headphones className="w-5 h-5 text-blue-500 mb-1" />
           <span className="text-xs font-bold text-ink">Shadowing</span>
           <span className="text-[10px] text-ink-muted">Nghe nhại US</span>
         </div>
-        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
-          <BookOpen className="w-5 h-5 text-emerald-500 mb-1" />
+        <div className="w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.45rem)] p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
+          <BookOpenText className="w-5 h-5 text-emerald-500 mb-1" />
           <span className="text-xs font-bold text-ink">Reading</span>
           <span className="text-[10px] text-ink-muted">Đọc hiểu y khoa</span>
         </div>
-        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
-          <BookOpen className="w-5 h-5 text-amber-500 mb-1" />
-          <span className="text-xs font-bold text-ink">Từ vựng SRS</span>
-          <span className="text-[10px] text-ink-muted">Kho từ & flashcard</span>
+        <div className="w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.45rem)] p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
+          <BookOpenCheck className="w-5 h-5 text-indigo-500 mb-1" />
+          <span className="text-xs font-bold text-ink">Ngữ pháp</span>
+          <span className="text-[10px] text-ink-muted">3 dạng đề, dịch & AI</span>
         </div>
-        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
+        <div className="w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.45rem)] p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
           <PenLine className="w-5 h-5 text-purple-500 mb-1" />
           <span className="text-xs font-bold text-ink">Writing Lab</span>
           <span className="text-[10px] text-ink-muted">Dịch 3 đoạn</span>
+        </div>
+        <div className="w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.45rem)] p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
+          <BookOpen className="w-5 h-5 text-amber-500 mb-1" />
+          <span className="text-xs font-bold text-ink">Từ vựng SRS</span>
+          <span className="text-[10px] text-ink-muted">Kho từ & flashcard</span>
         </div>
       </div>
     ),

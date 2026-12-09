@@ -1,3 +1,19 @@
+import type {
+  GrammarAttempt,
+  GrammarFolder,
+  GrammarTopicPack,
+} from '../modules/grammar/grammarTypes';
+import {
+  getCustomGrammarFolders,
+  isValidGrammarAttempt,
+  isValidGrammarFolder,
+  isValidGrammarTopicPack,
+  loadAllGrammarAttempts,
+  loadGrammarTopicPacks,
+  mergeGrammarAttemptsFromSync,
+  mergeGrammarTopicPacksFromSync,
+  saveCustomGrammarFolders,
+} from '../modules/grammar/grammarStorage';
 import type { SentencePracticeRecord } from '../types/pronunciation';
 import type { ReadingFolder, ReadingPassage } from '../types/reading';
 import type { VocabCard, VocabFolder } from '../types/vocab';
@@ -41,6 +57,9 @@ export interface SyncBackupPayload {
   readingPassages?: ReadingPassage[];
   vocabCustomFolders?: VocabFolder[];
   readingCustomFolders?: ReadingFolder[];
+  grammarTopicPacks?: GrammarTopicPack[];
+  grammarAttempts?: GrammarAttempt[];
+  grammarCustomFolders?: GrammarFolder[];
 }
 
 export interface SyncMergeSummary {
@@ -56,12 +75,21 @@ export interface SyncMergeSummary {
   vocabFoldersUpdated: number;
   readingFoldersAdded: number;
   readingFoldersUpdated: number;
+  grammarPacksAdded: number;
+  grammarPacksUpdated: number;
+  grammarAttemptsAdded: number;
+  grammarAttemptsUpdated: number;
+  grammarFoldersAdded: number;
+  grammarFoldersUpdated: number;
   totalIncomingVocab: number;
   totalIncomingPractice: number;
   totalIncomingWriting: number;
   totalIncomingReading: number;
   totalIncomingVocabFolders: number;
   totalIncomingReadingFolders: number;
+  totalIncomingGrammarPacks: number;
+  totalIncomingGrammarAttempts: number;
+  totalIncomingGrammarFolders: number;
 }
 
 export class SyncServiceError extends Error {
@@ -85,6 +113,14 @@ function safeReadCustomVocabFolders(): VocabFolder[] {
 function safeReadCustomReadingFolders(): ReadingFolder[] {
   try {
     return getCustomReadingFolders();
+  } catch {
+    return [];
+  }
+}
+
+function safeReadCustomGrammarFolders(): GrammarFolder[] {
+  try {
+    return getCustomGrammarFolders();
   } catch {
     return [];
   }
@@ -247,16 +283,93 @@ function mergeCustomFoldersFromSync<T extends { id: string; name: string; group:
   return { added, updated };
 }
 
+function mergeGrammarFoldersFromSync(
+  existingFolders: GrammarFolder[],
+  incomingFolders: GrammarFolder[],
+): { added: number; updated: number } {
+  if (incomingFolders.length === 0) {
+    return { added: 0, updated: 0 };
+  }
+
+  const existingMap = new Map<string, GrammarFolder>();
+  for (const folder of existingFolders) {
+    const id = folder.id.trim();
+    if (id) existingMap.set(id, folder);
+  }
+
+  const incomingMap = new Map<string, GrammarFolder>();
+  for (const folder of incomingFolders) {
+    const id = folder.id.trim();
+    if (!id) continue;
+    const prev = incomingMap.get(id);
+    if (!prev || resolveFolderTimestamp(folder) > resolveFolderTimestamp(prev)) {
+      incomingMap.set(id, folder);
+    }
+  }
+
+  const mergedMap = new Map<string, GrammarFolder>(existingMap);
+  let candidateChanges = 0;
+
+  for (const [id, incoming] of incomingMap.entries()) {
+    const existing = mergedMap.get(id);
+    if (!existing) {
+      mergedMap.set(id, incoming);
+      candidateChanges += 1;
+    } else if (resolveFolderTimestamp(incoming) > resolveFolderTimestamp(existing)) {
+      mergedMap.set(id, incoming);
+      candidateChanges += 1;
+    }
+  }
+
+  if (candidateChanges === 0) {
+    return { added: 0, updated: 0 };
+  }
+
+  let persisted: GrammarFolder[];
+  try {
+    persisted = saveCustomGrammarFolders(Array.from(mergedMap.values()));
+  } catch {
+    return { added: 0, updated: 0 };
+  }
+
+  let added = 0;
+  let updated = 0;
+  for (const folder of persisted) {
+    const id = folder.id.trim();
+    const before = existingMap.get(id);
+    if (!before) {
+      added += 1;
+    } else if (
+      before.name !== folder.name ||
+      resolveFolderTimestamp(folder) > resolveFolderTimestamp(before)
+    ) {
+      updated += 1;
+    }
+  }
+
+  return { added, updated };
+}
+
 export async function buildCleanSyncPayload(): Promise<SyncBackupPayload> {
-  const [vocabCards, practiceRecords, writingLessons, readingPassages] = await Promise.all([
+  const [
+    vocabCards,
+    practiceRecords,
+    writingLessons,
+    readingPassages,
+    grammarTopicPacks,
+    grammarAttempts,
+  ] = await Promise.all([
     getAllVocabCards(),
     getAllPracticeRecords(),
     getAllWritingLessons(),
     loadReadingPassages(),
+    loadGrammarTopicPacks(),
+    loadAllGrammarAttempts(),
   ]);
 
   const vocabCustomFolders = safeReadCustomVocabFolders();
   const readingCustomFolders = safeReadCustomReadingFolders();
+  const grammarCustomFolders = safeReadCustomGrammarFolders();
 
   return {
     version: 1,
@@ -267,6 +380,9 @@ export async function buildCleanSyncPayload(): Promise<SyncBackupPayload> {
     readingPassages,
     vocabCustomFolders,
     readingCustomFolders,
+    grammarTopicPacks,
+    grammarAttempts,
+    grammarCustomFolders,
   };
 }
 
@@ -277,6 +393,9 @@ export function validateBackupPayload(raw: unknown): {
   readingPassages: ReadingPassage[];
   vocabCustomFolders: SyncableVocabFolder[];
   readingCustomFolders: SyncableReadingFolder[];
+  grammarTopicPacks: GrammarTopicPack[];
+  grammarAttempts: GrammarAttempt[];
+  grammarCustomFolders: GrammarFolder[];
 } {
   if (!isRecord(raw)) {
     throw new SyncServiceError(
@@ -361,6 +480,32 @@ export function validateBackupPayload(raw: unknown): {
       }))
     : [];
 
+  const grammarTopicPacks: GrammarTopicPack[] = Array.isArray(raw.grammarTopicPacks)
+    ? raw.grammarTopicPacks.filter(isValidGrammarTopicPack)
+    : [];
+
+  const grammarAttempts: GrammarAttempt[] = Array.isArray(raw.grammarAttempts)
+    ? raw.grammarAttempts.filter(isValidGrammarAttempt)
+    : [];
+
+  const grammarCustomFolders: GrammarFolder[] = Array.isArray(raw.grammarCustomFolders)
+    ? raw.grammarCustomFolders.filter(isValidGrammarFolder).map((folder) => ({
+        id: folder.id.trim(),
+        name: folder.name.trim(),
+        createdAt:
+          typeof folder.createdAt === 'number' &&
+          Number.isFinite(folder.createdAt) &&
+          folder.createdAt > 0
+            ? folder.createdAt
+            : Date.now(),
+        ...(typeof folder.updatedAt === 'number' &&
+        Number.isFinite(folder.updatedAt) &&
+        folder.updatedAt > 0
+          ? { updatedAt: folder.updatedAt }
+          : {}),
+      }))
+    : [];
+
   return {
     vocabCards,
     practiceRecords,
@@ -368,6 +513,9 @@ export function validateBackupPayload(raw: unknown): {
     readingPassages,
     vocabCustomFolders,
     readingCustomFolders,
+    grammarTopicPacks,
+    grammarAttempts,
+    grammarCustomFolders,
   };
 }
 
@@ -378,13 +526,25 @@ export async function executeMergeSummary(
   readingPassages: ReadingPassage[] = [],
   vocabCustomFolders: SyncableVocabFolder[] = [],
   readingCustomFolders: SyncableReadingFolder[] = [],
+  grammarTopicPacks: GrammarTopicPack[] = [],
+  grammarAttempts: GrammarAttempt[] = [],
+  grammarCustomFolders: GrammarFolder[] = [],
 ): Promise<SyncMergeSummary> {
   try {
-    const [vocabMerge, practiceMerge, writingMerge, readingMerge] = await Promise.all([
+    const [
+      vocabMerge,
+      practiceMerge,
+      writingMerge,
+      readingMerge,
+      grammarPacksMerge,
+      grammarAttemptsMerge,
+    ] = await Promise.all([
       mergeVocabCardsFromSync(vocabCards),
       mergePracticeRecordsFromSync(practiceRecords),
       bulkUpsertWritingLessons(writingLessons),
       mergeReadingPassagesFromSync(readingPassages),
+      mergeGrammarTopicPacksFromSync(grammarTopicPacks),
+      mergeGrammarAttemptsFromSync(grammarAttempts),
     ]);
 
     const vocabFoldersMerge = mergeCustomFoldersFromSync(
@@ -397,6 +557,11 @@ export async function executeMergeSummary(
       safeReadCustomReadingFolders(),
       readingCustomFolders,
       saveCustomReadingFolders,
+    );
+
+    const grammarFoldersMerge = mergeGrammarFoldersFromSync(
+      safeReadCustomGrammarFolders(),
+      grammarCustomFolders,
     );
 
     const summary: SyncMergeSummary = {
@@ -412,12 +577,21 @@ export async function executeMergeSummary(
       vocabFoldersUpdated: vocabFoldersMerge.updated,
       readingFoldersAdded: readingFoldersMerge.added,
       readingFoldersUpdated: readingFoldersMerge.updated,
+      grammarPacksAdded: grammarPacksMerge.added,
+      grammarPacksUpdated: grammarPacksMerge.updated,
+      grammarAttemptsAdded: grammarAttemptsMerge.added,
+      grammarAttemptsUpdated: grammarAttemptsMerge.updated,
+      grammarFoldersAdded: grammarFoldersMerge.added,
+      grammarFoldersUpdated: grammarFoldersMerge.updated,
       totalIncomingVocab: vocabCards.length,
       totalIncomingPractice: practiceRecords.length,
       totalIncomingWriting: writingLessons.length,
       totalIncomingReading: readingPassages.length,
       totalIncomingVocabFolders: vocabCustomFolders.length,
       totalIncomingReadingFolders: readingCustomFolders.length,
+      totalIncomingGrammarPacks: grammarTopicPacks.length,
+      totalIncomingGrammarAttempts: grammarAttempts.length,
+      totalIncomingGrammarFolders: grammarCustomFolders.length,
     };
 
     if (typeof window !== 'undefined') {
@@ -441,6 +615,8 @@ export async function exportBackupJsonFile(): Promise<{
   practiceCount: number;
   writingCount: number;
   readingCount: number;
+  grammarPackCount: number;
+  grammarAttemptCount: number;
 }> {
   const payload = await buildCleanSyncPayload();
   const now = new Date();
@@ -471,6 +647,8 @@ export async function exportBackupJsonFile(): Promise<{
     practiceCount: payload.practiceRecords.length,
     writingCount: payload.writingLessons?.length ?? 0,
     readingCount: payload.readingPassages?.length ?? 0,
+    grammarPackCount: payload.grammarTopicPacks?.length ?? 0,
+    grammarAttemptCount: payload.grammarAttempts?.length ?? 0,
   };
 }
 
@@ -512,5 +690,8 @@ export async function importBackupJsonFile(file: File): Promise<SyncMergeSummary
     validated.readingPassages,
     validated.vocabCustomFolders,
     validated.readingCustomFolders,
+    validated.grammarTopicPacks,
+    validated.grammarAttempts,
+    validated.grammarCustomFolders,
   );
 }

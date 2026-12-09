@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
+  BookOpenCheck,
   BookOpenText,
   Check,
   ChevronDown,
@@ -51,16 +52,22 @@ const MODE_OPTIONS: Array<{
     Icon: BookOpenText,
   },
   {
-    id: 'vocab',
-    label: 'Từ vựng',
-    desc: 'Flashcard SRS & Kho từ',
-    Icon: BookOpen,
+    id: 'grammar',
+    label: 'Ngữ pháp',
+    desc: 'Luyện đề 3 dạng & gia sư AI',
+    Icon: BookOpenCheck,
   },
   {
     id: 'writing',
     label: 'Writing',
     desc: 'Dịch Việt – Anh 3 đoạn',
     Icon: PenLine,
+  },
+  {
+    id: 'vocab',
+    label: 'Từ vựng',
+    desc: 'Flashcard SRS & Kho từ',
+    Icon: BookOpen,
   },
 ];
 
