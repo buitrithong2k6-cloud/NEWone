@@ -14,7 +14,9 @@ import {
   RotateCcw,
   Send,
   Sparkles,
+  Square,
   Star,
+  Volume2,
   X,
   XCircle,
 } from 'lucide-react';
@@ -40,6 +42,14 @@ import {
   type GrammarTopicPack,
   type GrammarUserAnswer,
 } from '../../modules/grammar/grammarTypes';
+import { buildGrammarSpeechText } from '../../modules/grammar/grammarSpeech';
+import {
+  getAudioPlaybackState,
+  playUsSentence,
+  stopWordPronunciation,
+  subscribeAudioPlayback,
+  type AudioPlaybackPhase,
+} from '../../services/pronunciationService';
 import { FormattedGrammarAiText } from './FormattedGrammarAiText';
 
 export interface GrammarPracticeViewProps {
@@ -303,6 +313,20 @@ export function GrammarPracticeView({
   const isSubmitted = Boolean(currentAttempt && currentAttempt.status !== 'unanswered');
   const isBookmarked = Boolean(currentAttempt?.isBookmarked);
 
+  const speechPlaybackKey = currentQuestion
+    ? `grammar:${topic.id}:${currentQuestion.id}`
+    : null;
+  const [speechPhase, setSpeechPhase] = useState<AudioPlaybackPhase>(() => {
+    const state = getAudioPlaybackState();
+    return speechPlaybackKey && state.key === speechPlaybackKey ? state.phase : 'idle';
+  });
+  const isSpeaking = speechPhase !== 'idle';
+
+  const speechText = useMemo(
+    () => (currentQuestion ? buildGrammarSpeechText(currentQuestion, isSubmitted) : ''),
+    [currentQuestion, isSubmitted],
+  );
+
   const currentStateKey = currentQuestion
     ? buildGrammarAttemptId(topic.id, currentQuestion.id)
     : '';
@@ -362,6 +386,27 @@ export function GrammarPracticeView({
     setLocalFollowUpError(null);
     setConfirmResetAction(null);
   }, [currentQuestion?.id]);
+
+  // Sync US pronunciation playback state with shared audio engine
+  useEffect(() => {
+    return subscribeAudioPlayback((state) => {
+      if (speechPlaybackKey && state.key === speechPlaybackKey) {
+        setSpeechPhase(state.phase);
+      } else {
+        setSpeechPhase('idle');
+      }
+    });
+  }, [speechPlaybackKey]);
+
+  // Stop US pronunciation cleanly on question change, filter change, topic switch, or unmount
+  useEffect(() => {
+    return () => {
+      stopWordPronunciation();
+      if (isMountedRef.current) {
+        setSpeechPhase('idle');
+      }
+    };
+  }, [topic.id, currentQuestion?.id, filterMode]);
 
   // Auto-dismiss 2-step reset confirmation after 5s or Escape
   useEffect(() => {
@@ -487,6 +532,23 @@ export function GrammarPracticeView({
     );
     nextValues[pos] = value;
     onSetDraftAnswer(currentQuestion.id, nextValues);
+  };
+
+  const handleToggleSpeech = () => {
+    if (!currentQuestion || !speechPlaybackKey) return;
+    if (isSpeaking) {
+      stopWordPronunciation();
+      setSpeechPhase('idle');
+      return;
+    }
+    if (!speechText.trim()) return;
+    void playUsSentence(speechText, 1.0, speechPlaybackKey);
+  };
+
+  const handleBackToLibrary = () => {
+    stopWordPronunciation();
+    setSpeechPhase('idle');
+    onBackToLibrary();
   };
 
   const handleToggleTranslation = () => {
@@ -1103,10 +1165,10 @@ export function GrammarPracticeView({
             </div>
           ) : (
             <article className="rounded-3xl bg-surface border border-border-hairline p-4 sm:p-6 shadow-[var(--es-shadow-card)] space-y-4 sm:space-y-5">
-              {/* Card Top Row: Section + Question Type (Left) | Translate + Star Bookmark (Right) */}
+              {/* Card Top Row: Section + Question Type (Left) | Listen + Translate + Star Bookmark (Right) */}
               <div
                 data-no-lookup="true"
-                className="flex items-start justify-between gap-3 select-none"
+                className="flex flex-wrap items-start justify-between gap-2 sm:gap-3 select-none"
               >
                 <div className="min-w-0 pt-1 text-xs leading-relaxed">
                   <span className="font-semibold text-ink-muted">
@@ -1119,6 +1181,41 @@ export function GrammarPracticeView({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleToggleSpeech}
+                    disabled={!speechText}
+                    aria-pressed={isSpeaking}
+                    aria-label={
+                      isSpeaking
+                        ? 'Dừng phát âm câu hỏi'
+                        : isSubmitted
+                          ? 'Nghe câu hoàn chỉnh giọng Mỹ'
+                          : 'Nghe câu hỏi giọng Mỹ'
+                    }
+                    title={
+                      isSpeaking
+                        ? 'Dừng phát âm'
+                        : isSubmitted
+                          ? 'Nghe câu hoàn chỉnh (US)'
+                          : 'Nghe câu hỏi (US)'
+                    }
+                    className={`es-pressable min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${
+                      isSpeaking
+                        ? 'bg-[var(--es-pastel-mint)] text-[var(--es-pastel-mint-fg)] border-transparent shadow-[var(--es-shadow-card)]'
+                        : 'bg-[var(--es-surface-inset)] text-[var(--es-ink-muted)] border-[var(--es-border)] hover:text-[var(--es-ink)]'
+                    }`}
+                  >
+                    {speechPhase === 'loading' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    ) : isSpeaking ? (
+                      <Square className="w-3 h-3 fill-current shrink-0" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>{isSpeaking ? 'Dừng' : 'Nghe'}</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={handleToggleTranslation}
@@ -1702,7 +1799,7 @@ export function GrammarPracticeView({
           {/* Left: Back to Library */}
           <button
             type="button"
-            onClick={onBackToLibrary}
+            onClick={handleBackToLibrary}
             aria-label="Quay về Thư viện chuyên đề"
             title="Quay về Thư viện chuyên đề"
             className="es-pressable min-h-[44px] min-w-[44px] rounded-2xl bg-surface-inset border border-border-hairline text-ink hover:text-accent flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"

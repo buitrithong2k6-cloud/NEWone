@@ -1,3 +1,10 @@
+## [2026-12-10] — Tích hợp phát âm giọng US cho phân hệ Ngữ pháp
+### Tính năng & Nâng cấp mới
+- **Phát âm giọng US (`en-US`) phân hệ Ngữ pháp (`grammarSpeech.ts`, `GrammarPracticeView.tsx`):**
+  - Gắn nút `[ 🔊 Nghe ]` (chuyển sang `[ ⏹ Dừng ]` khi đang phát) dùng hệ màu `--es-*` ngay góc trên bên phải thẻ câu hỏi Ngữ pháp.
+  - Xây dựng mô đun `buildGrammarSpeechText` chuẩn hóa chuỗi đọc thông minh cho 3 dạng `fill_blank`, `mcq`, và `rewrite` trước và sau khi nộp bài (lược bỏ gợi ý trong ngoặc đơn, đọc `"blank"` trước khi nộp và ghép đáp án đúng hoàn chỉnh sau khi nộp).
+  - Tự động ngắt âm thanh sạch sẽ (`stopWordPronunciation`) khi chuyển câu, đổi bộ lọc, quay lại thư viện hoặc unmount.
+
 ## [2026-12-09] — Phân hệ Ngữ pháp (Không gian thứ 5) & Lõi AI Chung v2
 ### Tính năng & Nâng cấp mới
 - **Hoàn thiện phân hệ Ngữ pháp (`GrammarWorkspace` & `es_grammar_db`):** Nâng cấp bộ đề luyện tập đa dạng 3 dạng câu hỏi (`mcq`, `fill_blank`, `rewrite`), hỗ trợ linh hoạt cấu trúc JSON cũ và `folderTitle`, bố cục `GrammarPracticeView` tối ưu (`[ ← ] [ ⊞ Câu X/Y ⌄ ] [ → ]`), gia sư AI hỏi tiếp nối (`/api/grammar/ask`) với bộ chọn 3 tầng (`fast`/`advanced`/`deep`) và tổng kết chuyên đề.

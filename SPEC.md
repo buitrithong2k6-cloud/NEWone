@@ -78,6 +78,9 @@
   - Bật bôi đen tra từ toàn cục (`isGlobalLookupAllowed`) ngay trên đề bài và khung giải thích AI để mở `WordLookupPopover` lưu thẳng vào `VocabVault`, đồng thời chặn kích hoạt khi chọn chữ trong `<input>` hoặc `<textarea>`.
 - **Backend AI (`server/grammarEngine.ts`, `server.ts`):**
   - 4 route chuẩn JSON tái sử dụng Lõi AI Chung v2 (`callGeminiWithFallback`, `ThinkingLevel.MINIMAL` cho tầng `'fast'`, hỗ trợ tầng `fast/advanced/deep` trừ dịch câu khóa cứng `'fast'` `8000ms`) + cache cục bộ client (`0ms` từ lần gọi thứ 2): `POST /api/grammar/translate` (dịch câu tức thì `8s`), `POST /api/grammar/diagnose`, `POST /api/grammar/summarize` và `POST /api/grammar/ask` (`12s/16s/18s`).
+- **Phát âm giọng US & Chuẩn hóa câu đọc (`src/modules/grammar/grammarSpeech.ts`, `src/components/grammar/GrammarPracticeView.tsx`):**
+  - Modul chuẩn hóa câu đọc `buildGrammarSpeechText` xử lý thông minh trước và sau khi nộp bài: loại bỏ gợi ý chia động từ trong ngoặc cạnh ô trống, đọc `"blank"` khi chưa nộp và ghép đáp án đúng vào vị trí trống khi đã nộp để phát âm hoàn chỉnh.
+  - Gắn nút `[ 🔊 Nghe ]` (chuyển sang `[ ⏹ Dừng ]` khi đang đọc) dùng biến màu `--es-*` ở góc trên bên phải thẻ câu hỏi, kết hợp quản lý vòng đời âm thanh tự động ngắt (`stopWordPronunciation()`) khi đổi câu, đổi bộ lọc, quay lại thư viện hoặc unmount.
 
 ## Không gian Writing (Dịch ngược Việt – Anh 3 đoạn, AI Tutor & Đồng bộ Đám mây)
 - **Kiểu dữ liệu & Chế độ (`src/types/vocab.ts`, `src/types/writing.ts`):**
