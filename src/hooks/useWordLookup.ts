@@ -318,21 +318,10 @@ export function useWordLookup({
 
   const playUs = useCallback(async () => {
     if (!selectedWord) return;
-    if (phraseResult) {
-      const textToSpeak = phraseResult.phrase;
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(textToSpeak);
-        utterance.lang = 'en-US';
-        utterance.rate = 0.95;
-        window.speechSynthesis.speak(utterance);
-      } else {
-        await playUsWord(textToSpeak, LOOKUP_AUDIO_KEY);
-      }
-      return;
-    }
-    const spokenWord = result?.word || selectedWord.cleanWord;
-    await playUsWord(spokenWord, LOOKUP_AUDIO_KEY);
+    const spokenText = phraseResult
+      ? phraseResult.phrase
+      : result?.word || selectedWord.cleanWord;
+    await playUsWord(spokenText, LOOKUP_AUDIO_KEY);
   }, [selectedWord, result, phraseResult]);
 
   const savedCard = useMemo<VocabCard | null>(() => {

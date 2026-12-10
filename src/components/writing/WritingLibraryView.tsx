@@ -189,6 +189,7 @@ export function WritingLibraryView({
 
         <button
           type="submit"
+          data-tour="writing-new"
           disabled={!topic.trim() || isGenerating}
           className="es-pressable w-full min-h-[48px] px-4 py-3 rounded-xl bg-cta hover:bg-cta-hover disabled:opacity-50 disabled:cursor-not-allowed text-cta-fg text-sm font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-[var(--es-shadow-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
         >

@@ -4,9 +4,9 @@ import {
   AudioPlaybackState,
   playUsSentence,
   playUsWord,
-  SentencePlaybackRate,
   stopWordPronunciation,
   subscribeAudioPlayback,
+  type TtsSpeechRate,
 } from '../services/pronunciationService';
 import {
   applySrsRating,
@@ -105,7 +105,7 @@ export interface UseVocabVaultReturn {
   playExampleUsAudio: (
     cardId: string,
     sentence: string,
-    rate?: SentencePlaybackRate,
+    rate?: TtsSpeechRate,
   ) => Promise<void>;
   reload: () => Promise<void>;
 }
@@ -642,7 +642,7 @@ export function useVocabVault({ onNotify, onMutated }: UseVocabVaultOptions): Us
   }, []);
 
   const playExampleUsAudio = useCallback(
-    async (cardId: string, sentence: string, rate: SentencePlaybackRate = 1.0) => {
+    async (cardId: string, sentence: string, rate?: TtsSpeechRate) => {
       await playUsSentence(sentence, rate, `${cardId}:example`);
     },
     [],

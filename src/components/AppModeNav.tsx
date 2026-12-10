@@ -221,6 +221,7 @@ export function AppModeNav({
             <button
               ref={buttonRef}
               type="button"
+              data-tour="mode-nav"
               onClick={handleToggleMenu}
               aria-haspopup="menu"
               aria-expanded={isMenuOpen}
@@ -315,6 +316,7 @@ export function AppModeNav({
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
+            data-tour="help-guide"
             onClick={onOpenOnboarding}
             aria-label="Hướng dẫn sử dụng"
             title="Hướng dẫn sử dụng"
@@ -336,6 +338,7 @@ export function AppModeNav({
           {user ? (
             <button
               type="button"
+              data-tour="cloud-sync"
               onClick={onOpenSyncModal}
               aria-label={`Tài khoản ${user.email ?? ''} — ${syncTitle}`}
               title={`${user.email ?? displayName} · ${syncTitle}`}
@@ -362,6 +365,7 @@ export function AppModeNav({
           ) : (
             <button
               type="button"
+              data-tour="cloud-sync"
               onClick={onOpenSyncModal}
               aria-label="Đăng nhập Google & Đồng bộ đám mây"
               title="Đăng nhập Google & Đồng bộ"
@@ -382,6 +386,7 @@ export function AppModeNav({
 
           <button
             type="button"
+            data-tour="settings"
             onClick={onOpenApiKeyModal}
             aria-label="Cài đặt Gemini API Key"
             title="Cài đặt Gemini API Key"

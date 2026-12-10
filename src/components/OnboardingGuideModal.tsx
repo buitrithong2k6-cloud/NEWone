@@ -1,247 +1,163 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { Compass, Lightbulb, Play, RotateCcw, Sparkles, X } from 'lucide-react';
+import type { AppMode } from '../types/vocab';
 import {
-  Headphones,
-  BookOpen,
-  BookOpenCheck,
-  BookOpenText,
-  PenLine,
-  Sparkles,
-  Cloud,
-  CheckCircle2,
-  ChevronRight,
-  ChevronLeft,
-} from 'lucide-react';
+  MODE_DISPLAY_LABELS,
+  QUICK_TIPS_BY_MODE,
+} from './guide/guideContent';
 
-interface OnboardingGuideModalProps {
+export interface OnboardingGuideModalProps {
   isOpen: boolean;
+  currentMode: AppMode;
+  autoToursEnabled: boolean;
   onClose: () => void;
+  onStartCurrentScreenTour: () => void;
+  onStartHeaderTour: () => void;
+  onToggleAutoTours: () => void;
+  onResetAllTours: () => void;
 }
 
-const STEPS = [
-  {
-    title: '5 Không gian học tập khép kín',
-    subtitle: 'Bước 1/4',
-    description: 'Chuyển đổi nhanh chóng giữa Shadowing (nghe nhại & chấm phát âm), Reading (đọc hiểu y khoa & luyện đề), Ngữ pháp (luyện đề 3 dạng câu hỏi, dịch câu tức thì & gia sư AI giải thích công thức), Writing (luyện dịch Việt - Anh 3 đoạn) và Từ vựng SRS (flashcard ôn tập thông minh) thông qua menu trên thanh điều hướng.',
-    icon: Headphones,
-    badgeColor: 'bg-blue-500/15 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300',
-    illustration: (
-      <div className="flex flex-wrap justify-center gap-2.5 my-4">
-        <div className="w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.45rem)] p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
-          <Headphones className="w-5 h-5 text-blue-500 mb-1" />
-          <span className="text-xs font-bold text-ink">Shadowing</span>
-          <span className="text-[10px] text-ink-muted">Nghe nhại US</span>
-        </div>
-        <div className="w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.45rem)] p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
-          <BookOpenText className="w-5 h-5 text-emerald-500 mb-1" />
-          <span className="text-xs font-bold text-ink">Reading</span>
-          <span className="text-[10px] text-ink-muted">Đọc hiểu y khoa</span>
-        </div>
-        <div className="w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.45rem)] p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
-          <BookOpenCheck className="w-5 h-5 text-indigo-500 mb-1" />
-          <span className="text-xs font-bold text-ink">Ngữ pháp</span>
-          <span className="text-[10px] text-ink-muted">3 dạng đề, dịch & AI</span>
-        </div>
-        <div className="w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.45rem)] p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
-          <PenLine className="w-5 h-5 text-purple-500 mb-1" />
-          <span className="text-xs font-bold text-ink">Writing Lab</span>
-          <span className="text-[10px] text-ink-muted">Dịch 3 đoạn</span>
-        </div>
-        <div className="w-[calc(50%-0.3125rem)] sm:w-[calc(33.333%-0.45rem)] p-3 rounded-xl bg-surface-inset/70 border border-border-hairline flex flex-col items-center text-center">
-          <BookOpen className="w-5 h-5 text-amber-500 mb-1" />
-          <span className="text-xs font-bold text-ink">Từ vựng SRS</span>
-          <span className="text-[10px] text-ink-muted">Kho từ & flashcard</span>
-        </div>
-      </div>
-    ),
-  },
-  {
-    title: 'Chạm & Tô đen tra từ toàn App',
-    subtitle: 'Bước 2/4',
-    description: 'Chạm vào bất kỳ từ nào hoặc tô đen cả cụm từ tiếng Anh ở bất cứ đâu trong bài học để tra nghĩa ngữ cảnh, bóc tách thuật ngữ Y khoa, nghe giọng đọc chuẩn Mỹ (US) và lưu ngay vào Kho từ cá nhân.',
-    icon: Sparkles,
-    badgeColor: 'bg-amber-500/15 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
-    illustration: (
-      <div className="p-4 rounded-xl bg-surface-inset/70 border border-border-hairline my-4 text-xs space-y-2">
-        <div className="text-ink font-medium leading-relaxed">
-          "The patient presented with acute <span className="bg-amber-200/80 dark:bg-amber-900/60 px-1.5 py-0.5 rounded font-bold underline decoration-amber-500 text-ink">respiratory distress</span> requiring immediate intervention."
-        </div>
-        <div className="text-[11px] text-ink-muted flex items-center gap-1.5 pt-1 border-t border-border-hairline">
-          <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-          <span>Thanh tra từ xuất hiện tức thì khi bạn tô đen văn bản</span>
-        </div>
-      </div>
-    ),
-  },
-  {
-    title: 'Luyện nói & Viết cùng AI thông minh',
-    subtitle: 'Bước 3/4',
-    description: 'Sử dụng Speaking Studio để thu âm chấm điểm phát âm 3 tầng. Tại Writing Lab, AI Tutor chấm bài và gợi ý từ vựng chuyên ngành. Bạn cũng có thể cài đặt Gemini API Key cá nhân tại biểu tượng bánh răng.',
-    icon: PenLine,
-    badgeColor: 'bg-purple-500/15 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300',
-    illustration: (
-      <div className="grid grid-cols-2 gap-3 my-4">
-        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline">
-          <div className="text-xs font-bold text-ink mb-1 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Chấm phát âm
-          </div>
-          <p className="text-[11px] text-ink-muted">Phân tích nhịp điệu, trọng âm & độ chính xác âm vị.</p>
-        </div>
-        <div className="p-3 rounded-xl bg-surface-inset/70 border border-border-hairline">
-          <div className="text-xs font-bold text-ink mb-1 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-purple-500"></span> AI Tutor
-          </div>
-          <p className="text-[11px] text-ink-muted">Chấm bài dịch, giải thích ngữ pháp & gợi ý từ hay.</p>
-        </div>
-      </div>
-    ),
-  },
-  {
-    title: 'Đăng nhập Google & Đồng bộ đám mây',
-    subtitle: 'Bước 4/4',
-    description: 'Bạn có thể bắt đầu học ngay lập tức mà không cần đăng nhập (Guest-First). Khi muốn đồng bộ tiến độ, từ vựng và bài viết giữa iPad, điện thoại và máy tính, hãy sử dụng tính năng Đăng nhập Google (Supabase Cloud Sync) hoặc sao lưu/khôi phục tệp JSON ở góc trên phải.',
-    icon: Cloud,
-    badgeColor: 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
-    illustration: (
-      <div className="p-4 rounded-xl bg-surface-inset/70 border border-border-hairline my-4 flex items-center justify-between gap-3">
-        <div className="space-y-1">
-          <div className="text-xs font-bold text-ink flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Supabase Google OAuth & JSON Backup
-          </div>
-          <p className="text-[11px] text-ink-muted">Dữ liệu tự động đồng bộ ngầm an toàn trên đám mây và hỗ trợ sao lưu ngoại tuyến.</p>
-        </div>
-        <Cloud className="w-8 h-8 text-emerald-500 shrink-0" />
-      </div>
-    ),
-  },
-];
-
-export function OnboardingGuideModal({ isOpen, onClose }: OnboardingGuideModalProps) {
-  const [currentStep, setCurrentStep] = useState(0);
-
+export function OnboardingGuideModal({
+  isOpen,
+  currentMode,
+  autoToursEnabled,
+  onClose,
+  onStartCurrentScreenTour,
+  onStartHeaderTour,
+  onToggleAutoTours,
+  onResetAllTours,
+}: OnboardingGuideModalProps) {
   useEffect(() => {
-    if (isOpen) {
-      setCurrentStep(0);
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  const handleFinish = () => {
-    try {
-      window.localStorage.setItem('es_onboarding_seen', '1');
-    } catch {
-      // Ignore storage quota or Safari private-mode SecurityError
-    }
-    onClose();
-  };
-
-  const handleNext = () => {
-    if (currentStep < STEPS.length - 1) {
-      setCurrentStep((prev) => prev + 1);
-    } else {
-      handleFinish();
-    }
-  };
-
-  const handlePrev = () => {
-    if (currentStep > 0) {
-      setCurrentStep((prev) => prev - 1);
-    }
-  };
-
-  const step = STEPS[currentStep];
-  const StepIcon = step.icon;
+  const modeLabel = MODE_DISPLAY_LABELS[currentMode];
+  const quickTips = QUICK_TIPS_BY_MODE[currentMode];
 
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Hướng dẫn sử dụng nhanh"
+      aria-label={`Trợ giúp nhanh · ${modeLabel}`}
       data-no-lookup="true"
-      className="fixed inset-0 z-[999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 select-none animate-in fade-in duration-200"
+      onClick={onClose}
+      className="fixed inset-0 z-[1000] bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-4 select-none transition-opacity duration-150 motion-reduce:transition-none"
     >
       <div
-        className="w-full max-w-lg mx-3 sm:mx-auto rounded-2xl bg-surface border border-border-hairline shadow-[var(--es-shadow-float)] flex flex-col max-h-[85dvh] overflow-y-auto studio-scroll pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-3xl bg-surface border border-border-hairline shadow-[var(--es-shadow-float)] p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3.5"
       >
-        {/* Header with Skip button always clickable */}
-        <div className="px-6 pt-5 pb-3 flex items-center justify-between border-b border-border-hairline bg-surface">
-          <div className="flex items-center gap-2">
-            <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${step.badgeColor}`}>
-              {step.subtitle}
+        {/* 1-line Header */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-7 h-7 rounded-xl bg-pastel-lavender text-pastel-lavender-fg inline-flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
             </span>
+            <h2 className="text-[15px] sm:text-base font-bold text-ink tracking-tight truncate">
+              Trợ giúp nhanh · {modeLabel}
+            </h2>
           </div>
+
           <button
             type="button"
-            onClick={handleFinish}
-            className="es-pressable min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface-inset/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            onClick={onClose}
+            aria-label="Đóng trợ giúp nhanh"
+            className="es-pressable min-h-[44px] min-w-[44px] -mr-1 rounded-xl border border-border-hairline bg-surface hover:bg-surface-inset text-ink-muted hover:text-ink inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
-            Bỏ qua
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Content body */}
-        <div className="p-6 overflow-y-auto studio-scroll space-y-3 flex-1">
-          <div className="w-12 h-12 rounded-xl bg-surface-inset/70 border border-border-hairline flex items-center justify-center text-accent mb-2">
-            <StepIcon className="w-6 h-6" />
-          </div>
-          <h2 className="text-lg sm:text-xl font-bold text-ink tracking-tight">
-            {step.title}
-          </h2>
-          <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
-            {step.description}
-          </p>
+        {/* 2 Spotlight CTAs */}
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={onStartCurrentScreenTour}
+            className="es-pressable w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-[var(--es-shadow-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          >
+            <Play className="w-4 h-4 shrink-0 fill-current" />
+            <span>Chỉ dẫn từng nút màn hình này</span>
+          </button>
 
-          {step.illustration}
+          <button
+            type="button"
+            onClick={onStartHeaderTour}
+            className="es-pressable w-full min-h-[44px] px-4 py-2 rounded-2xl bg-surface-inset hover:bg-canvas border border-border-hairline text-ink text-xs sm:text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          >
+            <Compass className="w-4 h-4 text-accent shrink-0" />
+            <span>Tour thanh công cụ chính</span>
+          </button>
         </div>
 
-        {/* Footer with steps dots & Navigation buttons */}
-        <div className="px-6 py-4 bg-surface-inset/70 border-t border-border-hairline flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1">
-            {STEPS.map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setCurrentStep(idx)}
-                aria-label={`Chuyển đến bước ${idx + 1}`}
-                className="es-pressable min-h-[40px] px-1 rounded-lg flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-              >
+        {/* 3 Ultra-short Practical Tips */}
+        <section
+          aria-label="Mẹo nhanh"
+          className="rounded-2xl bg-canvas border border-border-hairline p-3.5 space-y-2"
+        >
+          <div className="flex items-center gap-1.5 text-xs font-bold text-ink">
+            <Lightbulb className="w-3.5 h-3.5 text-accent shrink-0" />
+            <span>Mẹo nhanh</span>
+          </div>
+          <ul className="space-y-1.5 text-xs text-ink-muted leading-snug">
+            {quickTips.map((tip) => (
+              <li key={tip} className="flex items-start gap-2">
                 <span
-                  className={`h-2 rounded-full transition-all ${
-                    currentStep === idx
-                      ? 'w-6 bg-accent'
-                      : 'w-2 bg-border-hairline hover:bg-ink-subtle'
-                  }`}
+                  aria-hidden="true"
+                  className="mt-1.5 w-1.5 h-1.5 rounded-full bg-accent/70 shrink-0"
                 />
-              </button>
+                <span>{tip}</span>
+              </li>
             ))}
-          </div>
+          </ul>
+        </section>
 
-          <div className="flex items-center gap-2">
-            {currentStep > 0 && (
-              <button
-                type="button"
-                onClick={handlePrev}
-                className="es-pressable min-h-[40px] px-3.5 py-2 rounded-xl border border-border-hairline bg-surface hover:bg-surface-inset/70 text-xs font-semibold text-ink transition-colors flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                <span>Trước</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleNext}
-              className="es-pressable min-h-[40px] px-5 py-2 rounded-xl bg-cta text-cta-fg text-xs sm:text-sm font-semibold shadow-md hover:opacity-95 transition-all flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        {/* Bottom Auto-Tour Toggle & Reset Row */}
+        <div className="pt-2.5 border-t border-border-hairline flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoToursEnabled}
+            onClick={onToggleAutoTours}
+            className="es-pressable min-h-[38px] px-1.5 py-1 rounded-xl inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer transition-colors hover:bg-surface-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          >
+            <span
+              aria-hidden="true"
+              className={`w-8 h-4.5 rounded-full p-0.5 inline-flex items-center transition-colors duration-150 shrink-0 ${
+                autoToursEnabled ? 'bg-accent justify-end' : 'bg-border-hairline justify-start'
+              }`}
             >
-              <span>{currentStep === STEPS.length - 1 ? 'Bắt đầu học ngay' : 'Tiếp theo'}</span>
-              {currentStep < STEPS.length - 1 && <ChevronRight className="w-4 h-4" />}
-            </button>
-          </div>
+              <span className="w-3.5 h-3.5 rounded-full bg-surface shadow-xs block" />
+            </span>
+            <span className="text-left leading-tight">Tự động hướng dẫn chế độ mới</span>
+            <span className="text-[11px] font-semibold text-ink-subtle">
+              ({autoToursEnabled ? 'Bật' : 'Tắt'})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onResetAllTours}
+            className="es-pressable min-h-[38px] px-2.5 py-1.5 rounded-xl bg-surface-inset hover:bg-canvas border border-border-hairline text-xs font-semibold text-ink-muted hover:text-ink inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          >
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            <span>Chạy lại từ đầu</span>
+          </button>
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

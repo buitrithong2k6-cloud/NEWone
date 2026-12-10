@@ -13,7 +13,8 @@
 - **Thang z-index chuẩn & Drawer trợ lý AI:** 
   - Khóa thang chuẩn: `AppModeNav` (`z-40`) < Quick-Peek FAB (`z-[60]`) < Quick-Peek Sheet (`z-[700]`) < 3 AI Drawers (`z-[800]`, không dùng `role="dialog"` để hỗ trợ bôi đen tra từ bên trong) < `WordLookupPopover` (`z-[900]`) < `SelectionLookupPill` (`z-[950]`) < Modals hệ thống (`z-[1000]`).
   - Các Drawer trợ lý AI (`SpeakingCoachDrawer`, `ReadingCoachDrawer`, `WritingTutorDrawer`) tự quản lý state và gọi API độc lập qua `createPortal` (không truyền prop vòng qua `App.tsx`); luôn tạm dừng media và hủy ghi âm trước khi mở Drawer trên Safari iPadOS.
-- **An toàn Lưu trữ Trình duyệt:** Mọi thao tác đọc/ghi `localStorage` (gồm cờ `es_gm_sample_seeded`, cache AI cục bộ Ngữ pháp, thư mục tùy chỉnh) hoặc `IndexedDB` (bao gồm `es_grammar_db`) phải được bọc trong `try/catch` an toàn chống sập Safari Private Mode / QuotaExceededError.
+- **Quy tắc Bắt buộc về Tầng Âm thanh & TTS (`en-US`):** Mọi tính năng phát âm giọng Anh-Mỹ (`en-US`) trong toàn ứng dụng PHẢI đi qua `src/services/pronunciationService.ts` (`playUsWord`, `playUsSentence`) để kế thừa `es_tts_rate` (`1.0x | 0.75x | 0.6x`) và cơ chế mở khóa audio trên Safari iPadOS; tuyệt đối KHÔNG gọi `window.speechSynthesis` rời rạc hoặc truyền cứng `rate` ghi đè tốc độ của người dùng.
+- **Quy ước gắn điểm neo hướng dẫn (Auto-Spotlight v3):** Khi thêm nút chức năng mới ở màn hình Thư viện hoặc Làm bài của bất kỳ phân hệ nào, gắn thuộc tính `data-tour="..."` khớp với `TOUR_STEPS_BY_SCOPE` trong `src/components/guide/guideContent.ts` và luôn lọc phần tử hiển thị thực tế (`width > 0 && height > 0`) để tương thích cả Mobile lẫn iPad.
 
 ## 3. Kiểm thử & Bảo mật (QA & Security Gate)
 - Không bao giờ đặt API Key hoặc thông tin nhạy cảm trực tiếp ở mã nguồn phía giao diện (Client-side); luôn đưa vào biến môi trường / Secrets.

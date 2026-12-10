@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -10,6 +10,12 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
+import {
+  getStoredTtsRate,
+  setStoredTtsRate,
+  TTS_RATE_OPTIONS,
+  type TtsSpeechRate,
+} from '../../services/pronunciationService';
 import type {
   WritingHintItem,
   WritingLesson,
@@ -21,7 +27,7 @@ interface WritingSummaryViewProps {
   lesson: WritingLesson;
   playingSegmentIndex: number | null;
   onBackToLibrary: () => void;
-  onPlayFullEssay: (speed?: number) => Promise<void>;
+  onPlayFullEssay: (rate?: TtsSpeechRate) => Promise<void>;
   onStopAudio: () => void;
   onPlayHintAudio: (term: string) => void;
   onSaveHintToVocab: (hint: WritingHintItem, contextSentence: string) => void | Promise<void>;
@@ -30,6 +36,10 @@ interface WritingSummaryViewProps {
 }
 
 type MistakeFilter = 'all' | WritingMistakeCategory;
+
+function formatTtsRateLabel(rate: TtsSpeechRate): string {
+  return rate === 1 ? '1.0x' : `${rate}x`;
+}
 
 export function WritingSummaryView({
   lesson,
@@ -44,8 +54,27 @@ export function WritingSummaryView({
 }: WritingSummaryViewProps) {
   const [mobileTab, setMobileTab] = useState<'model' | 'mistakes'>('model');
   const [mistakeFilter, setMistakeFilter] = useState<MistakeFilter>('all');
-  const [speed, setSpeed] = useState<0.8 | 1>(1);
+  const [speed, setSpeed] = useState<TtsSpeechRate>(() => getStoredTtsRate());
   const [savedHintIds, setSavedHintIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const handleRateChange = (event: Event) => {
+      const customEvent = event as CustomEvent<TtsSpeechRate>;
+      if (
+        customEvent.detail === 1 ||
+        customEvent.detail === 0.75 ||
+        customEvent.detail === 0.6
+      ) {
+        setSpeed(customEvent.detail);
+      } else {
+        setSpeed(getStoredTtsRate());
+      }
+    };
+    window.addEventListener('es:tts-rate-changed', handleRateChange);
+    return () => {
+      window.removeEventListener('es:tts-rate-changed', handleRateChange);
+    };
+  }, []);
 
   const allMistakes = useMemo<WritingMistakeItem[]>(() => {
     return lesson.segments.flatMap((seg) => seg.mistakeLog);
@@ -63,6 +92,15 @@ export function WritingSummaryView({
       onStopAudio();
     } else {
       void onPlayFullEssay(speed);
+    }
+  };
+
+  const handleSelectSpeed = (nextRate: TtsSpeechRate) => {
+    setSpeed(nextRate);
+    setStoredTtsRate(nextRate);
+    if (isPlayingEssay) {
+      onStopAudio();
+      void onPlayFullEssay(nextRate);
     }
   };
 
@@ -150,7 +188,7 @@ export function WritingSummaryView({
     <section className="rounded-2xl bg-surface border border-border-hairline p-5 space-y-4 shadow-[var(--es-shadow-card)]">
       {/* Sticky Audio & Read-Aloud Control Strip */}
       <div className="rounded-xl bg-surface-inset/70 border border-border-hairline p-3 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-        <div className="flex items-center gap-2">
+        <div data-tour="writing-tts" className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleTogglePlayEssay}
@@ -169,19 +207,31 @@ export function WritingSummaryView({
             )}
           </button>
 
-          <div className="flex items-center rounded-xl bg-surface border border-border-hairline p-0.5 font-mono text-xs shadow-xs">
-            {([0.8, 1] as const).map((rate) => (
-              <button
-                key={rate}
-                type="button"
-                onClick={() => setSpeed(rate)}
-                className={`es-pressable min-h-[34px] px-2.5 py-1 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-                  speed === rate ? 'bg-cta text-cta-fg font-bold' : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                {rate === 1 ? '1.0x' : '0.8x'}
-              </button>
-            ))}
+          <div
+            role="group"
+            aria-label="Tốc độ đọc giọng Mỹ"
+            className="flex items-center rounded-xl bg-surface border border-border-hairline p-0.5 font-mono tabular-nums text-xs shadow-xs"
+          >
+            {TTS_RATE_OPTIONS.map((rate) => {
+              const active = speed === rate;
+              return (
+                <button
+                  key={rate}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleSelectSpeed(rate)}
+                  className={`es-pressable min-h-[34px] px-2.5 py-1 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                    active
+                      ? rate !== 1
+                        ? 'bg-[var(--es-pastel-lavender)] text-[var(--es-pastel-lavender-fg)] font-bold'
+                        : 'bg-[var(--es-cta-bg)] text-[var(--es-cta-fg)] font-bold'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {formatTtsRateLabel(rate)}
+                </button>
+              );
+            })}
           </div>
         </div>
 

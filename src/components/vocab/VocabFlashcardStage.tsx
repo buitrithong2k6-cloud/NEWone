@@ -16,7 +16,15 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { AudioPlaybackState, SentencePlaybackRate } from '../../services/pronunciationService';
+import {
+  type AudioPlaybackState,
+  cycleTtsRate,
+  getStoredTtsRate,
+  setStoredTtsRate,
+  stopWordPronunciation,
+  TTS_RATE_OPTIONS,
+  type TtsSpeechRate,
+} from '../../services/pronunciationService';
 import { getNextGoodIntervalDays } from '../../services/vocabStorage';
 import { SrsRating, VocabCard } from '../../types/vocab';
 import {
@@ -42,9 +50,13 @@ interface VocabFlashcardStageProps {
   onNextCard: () => void;
   onRate: (rating: SrsRating) => void;
   onPlayUsWord: (card: VocabCard) => void;
-  onPlayExample: (cardId: string, englishSentence: string, rate: SentencePlaybackRate) => void;
+  onPlayExample: (cardId: string, englishSentence: string, rate?: TtsSpeechRate) => void;
   onPracticeAll: () => void;
   onOpenAddModal: () => void;
+}
+
+function formatTtsRateLabel(rate: TtsSpeechRate): string {
+  return rate === 1 ? '1.0x' : `${rate}x`;
 }
 
 export function VocabFlashcardStage({
@@ -67,10 +79,29 @@ export function VocabFlashcardStage({
   onPracticeAll,
   onOpenAddModal,
 }: VocabFlashcardStageProps) {
-  const [exampleRate, setExampleRate] = useState<SentencePlaybackRate>(1.0);
+  const [ttsRate, setTtsRate] = useState<TtsSpeechRate>(() => getStoredTtsRate());
   const touchStartYRef = useRef<number | null>(null);
   const pointerStartYRef = useRef<number | null>(null);
   const suppressFlipRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const handleRateChange = (event: Event) => {
+      const customEvent = event as CustomEvent<TtsSpeechRate>;
+      if (
+        customEvent.detail === 1 ||
+        customEvent.detail === 0.75 ||
+        customEvent.detail === 0.6
+      ) {
+        setTtsRate(customEvent.detail);
+      } else {
+        setTtsRate(getStoredTtsRate());
+      }
+    };
+    window.addEventListener('es:tts-rate-changed', handleRateChange);
+    return () => {
+      window.removeEventListener('es:tts-rate-changed', handleRateChange);
+    };
+  }, []);
 
   useEffect(() => {
     if (isMobile || !card || keyboardDisabled) return;
@@ -203,8 +234,17 @@ export function VocabFlashcardStage({
   const isLoadingExample = exampleAudioKey ? audioState.key === exampleAudioKey && audioState.phase === 'loading' : false;
   const isPlayingExample = exampleAudioKey ? audioState.key === exampleAudioKey && audioState.phase === 'playing' : false;
 
-  const toggleExampleRate = () => {
-    setExampleRate((prev) => (prev === 1.0 ? 0.8 : 1.0));
+  const applyTtsRateChange = (nextRate: TtsSpeechRate) => {
+    setTtsRate(nextRate);
+    setStoredTtsRate(nextRate);
+
+    if ((isPlayingExample || isLoadingExample) && exampleEnglish) {
+      stopWordPronunciation();
+      onPlayExample(card.id, exampleEnglish, nextRate);
+    } else if (isPlayingUs || isLoadingUs) {
+      stopWordPronunciation();
+      onPlayUsWord(card);
+    }
   };
 
   const renderMedicalBreakdown = () => {
@@ -296,7 +336,7 @@ export function VocabFlashcardStage({
   };
 
   const renderUsAudioButton = () => (
-    <div className="flex items-center gap-1.5 shrink-0">
+    <div data-tour="vocab-tts" className="flex items-center gap-1.5 shrink-0">
       <button
         type="button"
         disabled={isLoadingUs}
@@ -569,7 +609,7 @@ export function VocabFlashcardStage({
                       <button
                         type="button"
                         disabled={isLoadingExample}
-                        onClick={() => onPlayExample(card.id, exampleEnglish, exampleRate)}
+                        onClick={() => onPlayExample(card.id, exampleEnglish)}
                         className={`min-h-[30px] px-3 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                           isPlayingExample
                             ? 'bg-cta border-transparent text-cta-fg'
@@ -587,15 +627,16 @@ export function VocabFlashcardStage({
                       </button>
                       <button
                         type="button"
-                        onClick={toggleExampleRate}
-                        title="Đổi tốc độ Shadowing 0.8x / 1.0x"
-                        className={`min-h-[30px] px-2.5 py-1 rounded-xl border font-mono text-[11px] font-bold cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-                          exampleRate === 0.8
-                            ? 'bg-pastel-mint border-correct/30 text-pastel-mint-fg'
+                        onClick={() => applyTtsRateChange(cycleTtsRate(ttsRate))}
+                        title="Đổi tốc độ đọc (1.0x / 0.75x / 0.6x)"
+                        aria-label={`Đổi tốc độ đọc câu mẫu, hiện tại ${formatTtsRateLabel(ttsRate)}`}
+                        className={`min-h-[30px] px-2.5 py-1 rounded-xl border font-mono tabular-nums text-[11px] font-bold cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                          ttsRate !== 1
+                            ? 'bg-[var(--es-pastel-lavender)] border-accent/30 text-[var(--es-pastel-lavender-fg)]'
                             : 'bg-surface border-border-hairline text-ink-muted hover:text-ink'
                         }`}
                       >
-                        {exampleRate === 0.8 ? '0.8x' : '1.0x'}
+                        {formatTtsRateLabel(ttsRate)}
                       </button>
                     </div>
                   </div>
@@ -656,7 +697,7 @@ export function VocabFlashcardStage({
 
         {/* Pinned Bottom 3-Button SRS Bar */}
         <div className="shrink-0 border-t border-border-hairline bg-canvas/95 backdrop-blur-xs px-3.5 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] [@media(max-height:520px)]:py-1.5 [@media(max-height:520px)]:pt-1.5 [@media(max-height:520px)]:pb-[calc(0.375rem+env(safe-area-inset-bottom))] select-none">
-          <div className="grid grid-cols-3 gap-2.5">
+          <div data-tour="vocab-srs-actions" className="grid grid-cols-3 gap-2.5">
             <button
               type="button"
               onClick={() => onRate('forgot')}
@@ -880,7 +921,7 @@ export function VocabFlashcardStage({
                         <button
                           type="button"
                           disabled={isLoadingExample}
-                          onClick={() => onPlayExample(card.id, exampleEnglish, exampleRate)}
+                          onClick={() => onPlayExample(card.id, exampleEnglish)}
                           className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
                             isPlayingExample
                               ? 'bg-cta border-transparent text-cta-fg'
@@ -899,31 +940,29 @@ export function VocabFlashcardStage({
 
                         <div
                           role="group"
-                          aria-label="Tốc độ đọc câu mẫu Shadowing"
+                          aria-label="Tốc độ đọc giọng Mỹ"
                           className="inline-flex rounded-xl bg-surface border border-border-hairline p-0.5"
                         >
-                          <button
-                            type="button"
-                            onClick={() => setExampleRate(0.8)}
-                            className={`px-2.5 py-1 rounded-lg font-mono text-xs font-bold cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-                              exampleRate === 0.8
-                                ? 'bg-pastel-mint text-pastel-mint-fg'
-                                : 'text-ink-subtle hover:text-ink'
-                            }`}
-                          >
-                            0.8x
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setExampleRate(1.0)}
-                            className={`px-2.5 py-1 rounded-lg font-mono text-xs font-bold cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-                              exampleRate === 1.0
-                                ? 'bg-pastel-lavender text-pastel-lavender-fg'
-                                : 'text-ink-subtle hover:text-ink'
-                            }`}
-                          >
-                            1.0x
-                          </button>
+                          {TTS_RATE_OPTIONS.map((rateOpt) => {
+                            const active = ttsRate === rateOpt;
+                            return (
+                              <button
+                                key={rateOpt}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => applyTtsRateChange(rateOpt)}
+                                className={`px-2.5 py-1 rounded-lg font-mono tabular-nums text-xs font-bold cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                                  active
+                                    ? rateOpt !== 1
+                                      ? 'bg-[var(--es-pastel-lavender)] text-[var(--es-pastel-lavender-fg)]'
+                                      : 'bg-[var(--es-cta-bg)] text-[var(--es-cta-fg)]'
+                                    : 'text-ink-subtle hover:text-ink'
+                                }`}
+                              >
+                                {formatTtsRateLabel(rateOpt)}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -959,7 +998,7 @@ export function VocabFlashcardStage({
       {/* Pinned Bottom SRS Rating Footer */}
       <div className="shrink-0 border-t border-border-hairline bg-canvas/95 backdrop-blur-xs px-6 pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom))] [@media(max-height:520px)]:py-1.5 [@media(max-height:520px)]:pt-1.5 [@media(max-height:520px)]:pb-[calc(0.375rem+env(safe-area-inset-bottom))] select-none">
         <div className="w-full max-w-[780px] mx-auto space-y-2.5 [@media(max-height:520px)]:space-y-0">
-          <div className="grid grid-cols-3 gap-3.5">
+          <div data-tour="vocab-srs-actions" className="grid grid-cols-3 gap-3.5">
             <button
               type="button"
               onClick={() => onRate('forgot')}

@@ -288,7 +288,7 @@ export function GrammarLibraryView({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div data-tour="grammar-import" className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {

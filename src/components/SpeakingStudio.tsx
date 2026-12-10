@@ -145,6 +145,7 @@ export function SpeakingStudio({
           {/* AI Coach Button */}
           <button
             type="button"
+            data-tour="shadowing-coach"
             onClick={handleOpenCoach}
             className="es-pressable min-h-[40px] min-w-[40px] px-3 py-1.5 rounded-2xl bg-pastel-lavender border border-accent/40 text-xs font-semibold text-pastel-lavender-fg hover:bg-pastel-lavender/80 flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
             title="Mở AI Coach hướng dẫn phát âm"
@@ -187,6 +188,7 @@ export function SpeakingStudio({
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
+              data-tour="shadowing-record"
               onClick={() => void practice.startRecording()}
               className="es-pressable min-h-[44px] min-w-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
             >
@@ -259,6 +261,7 @@ export function SpeakingStudio({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              data-tour="shadowing-record"
               onClick={() => void practice.stopAndEvaluate()}
               className="es-pressable relative min-h-[44px] min-w-[44px] flex-1 sm:flex-none px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)] ring-2 ring-[var(--es-accent)]/35"
             >
@@ -344,6 +347,7 @@ export function SpeakingStudio({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
+              data-tour="shadowing-record"
               onClick={() => void practice.submitEvaluation()}
               className="es-pressable min-h-[44px] min-w-[44px] flex-1 sm:flex-none px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-sm font-bold flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 shadow-[var(--es-shadow-card)]"
             >

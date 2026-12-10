@@ -24,7 +24,10 @@ export function ShadowingLessonBar({
   const isLocalSelected = currentEntry?.source === 'local';
 
   return (
-    <div className="min-h-14 py-1.5 [@media(max-height:500px)]:min-h-10 [@media(max-height:500px)]:py-0.5 shrink-0 border-b border-border-hairline bg-canvas px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 md:gap-4 select-none transition-all duration-150">
+    <div
+      data-tour="shadowing-picker"
+      className="min-h-14 py-1.5 [@media(max-height:500px)]:min-h-10 [@media(max-height:500px)]:py-0.5 shrink-0 border-b border-border-hairline bg-canvas px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 md:gap-4 select-none transition-all duration-150"
+    >
       <div className="flex items-center gap-2 min-w-0 flex-1 max-w-xl">
         <div className="relative flex-1 min-w-0">
           <label htmlFor="lesson-selector" className="sr-only">

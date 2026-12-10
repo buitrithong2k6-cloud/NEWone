@@ -149,6 +149,7 @@ export function MediaTransportBar({
 
   return (
     <div
+      data-tour="shadowing-playback"
       className={
         isMobile
           ? 'min-h-[64px] px-3 py-2 flex items-center gap-3 select-none'

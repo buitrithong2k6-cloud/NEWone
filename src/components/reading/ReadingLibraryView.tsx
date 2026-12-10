@@ -560,7 +560,7 @@ export function ReadingLibraryView({
           aria-label="Nạp bài đọc mới"
           className="rounded-3xl bg-surface border border-border-hairline p-4 sm:p-6 shadow-[var(--es-shadow-card)] space-y-4 sm:space-y-5"
         >
-          <div className="flex items-center justify-between gap-3">
+          <div data-tour="reading-add" className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-2xl bg-pastel-lavender text-pastel-lavender-fg flex items-center justify-center shrink-0">
                 <Plus className="w-5 h-5" />
@@ -1118,6 +1118,7 @@ export function ReadingLibraryView({
             <div ref={folderMenuRef} className="relative flex items-center gap-2 min-w-0 sm:max-w-[420px]">
               <button
                 type="button"
+                data-tour="reading-filter"
                 aria-expanded={isFolderMenuOpen}
                 aria-haspopup="listbox"
                 onClick={() => {

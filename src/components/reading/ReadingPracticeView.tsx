@@ -306,6 +306,10 @@ export function ReadingPracticeView({
   const savedMobileScrollTopRef = useRef<number>(0);
   const lockedHintTimerRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('es:tour-screen-enter', { detail: 'reading-practice' }));
+  }, []);
+
   const answeredCount = useMemo(
     () =>
       passage.questions.reduce(
@@ -809,6 +813,7 @@ export function ReadingPracticeView({
             {/* AI Reading Coach Trigger (Synchronized with Timed Exam Lock) */}
             <button
               type="button"
+              data-tour="reading-coach"
               onClick={handleCoachButtonClick}
               aria-disabled={isLookupLocked}
               title={
@@ -874,7 +879,10 @@ export function ReadingPracticeView({
       {!hasQuestions ? (
         /* Free Reading Single Centered Column */
         <div className="flex-1 min-h-0 overflow-y-auto studio-scroll px-3.5 sm:px-6 py-5 sm:py-7 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
-          <article className="max-w-3xl mx-auto rounded-3xl bg-surface border border-border-hairline p-5 sm:p-8 shadow-[var(--es-shadow-card)] space-y-5">
+          <article
+            data-tour="reading-passage"
+            className="max-w-3xl mx-auto rounded-3xl bg-surface border border-border-hairline p-5 sm:p-8 shadow-[var(--es-shadow-card)] space-y-5"
+          >
             <div
               data-no-lookup="true"
               className="rounded-2xl bg-surface-inset/70 border border-border-hairline px-3.5 py-2.5 flex items-center gap-2 text-xs text-ink-muted select-none"
@@ -906,7 +914,10 @@ export function ReadingPracticeView({
               aria-label="Đoạn văn đọc hiểu"
               className="md:h-full md:overflow-y-auto md:studio-scroll md:pr-1"
             >
-              <article className="rounded-3xl bg-surface border border-border-hairline p-5 sm:p-7 shadow-[var(--es-shadow-card)]">
+              <article
+                data-tour="reading-passage"
+                className="rounded-3xl bg-surface border border-border-hairline p-5 sm:p-7 shadow-[var(--es-shadow-card)]"
+              >
                 <PassageParagraphs
                   passage={passage}
                   evidenceMatch={evidenceMatch}

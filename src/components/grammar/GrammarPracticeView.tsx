@@ -44,11 +44,15 @@ import {
 } from '../../modules/grammar/grammarTypes';
 import { buildGrammarSpeechText } from '../../modules/grammar/grammarSpeech';
 import {
+  cycleTtsRate,
   getAudioPlaybackState,
+  getStoredTtsRate,
   playUsSentence,
+  setStoredTtsRate,
   stopWordPronunciation,
   subscribeAudioPlayback,
   type AudioPlaybackPhase,
+  type TtsSpeechRate,
 } from '../../services/pronunciationService';
 import { FormattedGrammarAiText } from './FormattedGrammarAiText';
 
@@ -110,6 +114,10 @@ function getQuestionTypeLabel(question: GrammarQuestion, blankCount: number): st
     default:
       return 'Ngữ pháp';
   }
+}
+
+function formatTtsRateLabel(rate: TtsSpeechRate): string {
+  return rate === 1 ? '1.0x' : `${rate}x`;
 }
 
 /**
@@ -300,6 +308,10 @@ export function GrammarPracticeView({
   localFollowUpRef.current = localFollowUpByQuestionId;
   const isMountedRef = useRef<boolean>(true);
 
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('es:tour-screen-enter', { detail: 'grammar-practice' }));
+  }, []);
+
   const isSummaryOpen = showSummary !== undefined ? showSummary : localSummaryOpen;
   const setSummaryOpen = useCallback(
     (next: boolean) => {
@@ -313,6 +325,7 @@ export function GrammarPracticeView({
   const isSubmitted = Boolean(currentAttempt && currentAttempt.status !== 'unanswered');
   const isBookmarked = Boolean(currentAttempt?.isBookmarked);
 
+  const [speechRate, setSpeechRate] = useState<TtsSpeechRate>(() => getStoredTtsRate());
   const speechPlaybackKey = currentQuestion
     ? `grammar:${topic.id}:${currentQuestion.id}`
     : null;
@@ -397,6 +410,26 @@ export function GrammarPracticeView({
       }
     });
   }, [speechPlaybackKey]);
+
+  // Sync shared TTS speech rate if updated elsewhere in the app
+  useEffect(() => {
+    const handleRateChange = (event: Event) => {
+      const customEvent = event as CustomEvent<TtsSpeechRate>;
+      if (
+        customEvent.detail === 1 ||
+        customEvent.detail === 0.75 ||
+        customEvent.detail === 0.6
+      ) {
+        setSpeechRate(customEvent.detail);
+      } else {
+        setSpeechRate(getStoredTtsRate());
+      }
+    };
+    window.addEventListener('es:tts-rate-changed', handleRateChange);
+    return () => {
+      window.removeEventListener('es:tts-rate-changed', handleRateChange);
+    };
+  }, []);
 
   // Stop US pronunciation cleanly on question change, filter change, topic switch, or unmount
   useEffect(() => {
@@ -542,7 +575,18 @@ export function GrammarPracticeView({
       return;
     }
     if (!speechText.trim()) return;
-    void playUsSentence(speechText, 1.0, speechPlaybackKey);
+    void playUsSentence(speechText, speechRate, speechPlaybackKey);
+  };
+
+  const handleCycleSpeechRate = () => {
+    const nextRate = cycleTtsRate(speechRate);
+    setSpeechRate(nextRate);
+    setStoredTtsRate(nextRate);
+
+    if (isSpeaking && currentQuestion && speechPlaybackKey && speechText.trim()) {
+      stopWordPronunciation();
+      void playUsSentence(speechText, nextRate, speechPlaybackKey);
+    }
   };
 
   const handleBackToLibrary = () => {
@@ -772,6 +816,7 @@ export function GrammarPracticeView({
             {/* Row 2: 3-Mode Pill Filter Bar */}
             <div
               data-no-lookup="true"
+              data-tour="grammar-filter"
               role="tablist"
               aria-label="Lọc câu hỏi"
               className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-surface-inset border border-border-hairline select-none"
@@ -1165,12 +1210,12 @@ export function GrammarPracticeView({
             </div>
           ) : (
             <article className="rounded-3xl bg-surface border border-border-hairline p-4 sm:p-6 shadow-[var(--es-shadow-card)] space-y-4 sm:space-y-5">
-              {/* Card Top Row: Section + Question Type (Left) | Listen + Translate + Star Bookmark (Right) */}
+              {/* Card Top Row: Section + Question Type (Left) | Listen + Speed Pill + Translate + Star Bookmark (Right) */}
               <div
                 data-no-lookup="true"
                 className="flex flex-wrap items-start justify-between gap-2 sm:gap-3 select-none"
               >
-                <div className="min-w-0 pt-1 text-xs leading-relaxed">
+                <div className="flex-1 min-w-[min(140px,100%)] pt-1 text-xs leading-relaxed">
                   <span className="font-semibold text-ink-muted">
                     {currentQuestion.section || `Câu ${originalQuestionNumber}`}
                   </span>
@@ -1180,47 +1225,78 @@ export function GrammarPracticeView({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleToggleSpeech}
-                    disabled={!speechText}
-                    aria-pressed={isSpeaking}
-                    aria-label={
+                <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                  <div
+                    data-tour="grammar-tts"
+                    role="group"
+                    aria-label="Phát âm và tốc độ đọc giọng Mỹ"
+                    className={`inline-flex items-stretch overflow-hidden rounded-full border border-[var(--es-border)] transition-shadow ${
                       isSpeaking
-                        ? 'Dừng phát âm câu hỏi'
-                        : isSubmitted
-                          ? 'Nghe câu hoàn chỉnh giọng Mỹ'
-                          : 'Nghe câu hỏi giọng Mỹ'
-                    }
-                    title={
-                      isSpeaking
-                        ? 'Dừng phát âm'
-                        : isSubmitted
-                          ? 'Nghe câu hoàn chỉnh (US)'
-                          : 'Nghe câu hỏi (US)'
-                    }
-                    className={`es-pressable min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${
-                      isSpeaking
-                        ? 'bg-[var(--es-pastel-mint)] text-[var(--es-pastel-mint-fg)] border-transparent shadow-[var(--es-shadow-card)]'
-                        : 'bg-[var(--es-surface-inset)] text-[var(--es-ink-muted)] border-[var(--es-border)] hover:text-[var(--es-ink)]'
+                        ? 'bg-[var(--es-surface)] shadow-[var(--es-shadow-card)]'
+                        : 'bg-[var(--es-surface-inset)]'
                     }`}
                   >
-                    {speechPhase === 'loading' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    ) : isSpeaking ? (
-                      <Square className="w-3 h-3 fill-current shrink-0" />
-                    ) : (
-                      <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>{isSpeaking ? 'Dừng' : 'Nghe'}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleSpeech}
+                      disabled={!speechText}
+                      aria-pressed={isSpeaking}
+                      aria-label={
+                        isSpeaking
+                          ? 'Dừng phát âm câu hỏi'
+                          : isSubmitted
+                            ? `Nghe câu hoàn chỉnh giọng Mỹ tốc độ ${formatTtsRateLabel(speechRate)}`
+                            : `Nghe câu hỏi giọng Mỹ tốc độ ${formatTtsRateLabel(speechRate)}`
+                      }
+                      title={
+                        isSpeaking
+                          ? 'Dừng phát âm'
+                          : isSubmitted
+                            ? 'Nghe câu hoàn chỉnh (US)'
+                            : 'Nghe câu hỏi (US)'
+                      }
+                      className={`es-pressable min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${
+                        isSpeaking
+                          ? 'bg-[var(--es-pastel-mint)] text-[var(--es-pastel-mint-fg)]'
+                          : 'text-[var(--es-ink-muted)] hover:text-[var(--es-ink)] hover:bg-[var(--es-surface)]/70'
+                      }`}
+                    >
+                      {speechPhase === 'loading' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      ) : isSpeaking ? (
+                        <Square className="w-3 h-3 fill-current shrink-0" />
+                      ) : (
+                        <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{isSpeaking ? 'Dừng' : 'Nghe'}</span>
+                    </button>
+
+                    <span
+                      aria-hidden="true"
+                      className="w-px self-stretch bg-[var(--es-border)] shrink-0"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={handleCycleSpeechRate}
+                      aria-label={`Đổi tốc độ đọc, hiện tại ${formatTtsRateLabel(speechRate)}`}
+                      title="Đổi tốc độ đọc (1.0x / 0.75x / 0.6x)"
+                      className={`es-pressable min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs font-bold font-mono tabular-nums whitespace-nowrap inline-flex items-center justify-center cursor-pointer transition-colors ${
+                        speechRate !== 1
+                          ? 'bg-[var(--es-pastel-lavender)] text-[var(--es-pastel-lavender-fg)]'
+                          : 'text-[var(--es-ink-muted)] hover:text-[var(--es-ink)] hover:bg-[var(--es-surface)]/70'
+                      }`}
+                    >
+                      {formatTtsRateLabel(speechRate)}
+                    </button>
+                  </div>
 
                   <button
                     type="button"
+                    data-tour="grammar-translate"
                     onClick={handleToggleTranslation}
                     aria-pressed={isTranslationOpen}
-                    className={`es-pressable min-h-[40px] px-3 py-1.5 rounded-xl bg-pastel-lavender text-pastel-lavender-fg border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`es-pressable min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-pastel-lavender text-pastel-lavender-fg border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                       isTranslationOpen
                         ? 'border-accent/45 shadow-[var(--es-shadow-card)]'
                         : 'border-accent/15 hover:border-accent/35'
@@ -1793,6 +1869,7 @@ export function GrammarPracticeView({
       {/* STICKY BOTTOM ACTION BAR */}
       <footer
         data-no-lookup="true"
+        data-tour="grammar-action-bar"
         className="shrink-0 bg-surface border-t border-border-hairline px-3 sm:px-5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] select-none"
       >
         <div className="max-w-[820px] mx-auto flex items-center justify-between gap-2">

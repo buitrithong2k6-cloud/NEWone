@@ -11,8 +11,19 @@ import {
   Plus,
   RotateCcw,
   Sparkles,
+  Square,
   Volume2,
 } from 'lucide-react';
+import {
+  type AudioPlaybackPhase,
+  cycleTtsRate,
+  getAudioPlaybackState,
+  getStoredTtsRate,
+  setStoredTtsRate,
+  stopWordPronunciation,
+  subscribeAudioPlayback,
+  type TtsSpeechRate,
+} from '../../services/pronunciationService';
 import type {
   WritingHintItem,
   WritingLesson,
@@ -31,12 +42,16 @@ interface WritingPracticeViewProps {
   onGoToNextSegment: () => Promise<void>;
   onRetrySegment: () => Promise<void>;
   onPlayHintAudio: (term: string) => void;
-  onPlaySegmentModel: (text: string, speed?: number) => void;
+  onPlaySegmentModel: (text: string, rate?: TtsSpeechRate, playbackKey?: string) => void;
   onSaveHintToVocab: (hint: WritingHintItem, contextSentence: string) => void | Promise<void>;
   onAskTutor: (question: string) => Promise<void>;
 }
 
 const STEP_LABELS = ['1. Mở đầu', '2. Triển khai', '3. Kết luận'];
+
+function formatTtsRateLabel(rate: TtsSpeechRate): string {
+  return rate === 1 ? '1.0x' : `${rate}x`;
+}
 
 export function WritingPracticeView({
   lesson,
@@ -64,9 +79,52 @@ export function WritingPracticeView({
   const segment = lesson.segments[segIdx];
   const evaluation = segment.lastEvaluation;
 
+  const modelPlaybackKey = `writing-model:${lesson.id}:${segIdx}`;
+  const [speechRate, setSpeechRate] = useState<TtsSpeechRate>(() => getStoredTtsRate());
+  const [modelAudioPhase, setModelAudioPhase] = useState<AudioPlaybackPhase>(() => {
+    const state = getAudioPlaybackState();
+    return state.key === modelPlaybackKey ? state.phase : 'idle';
+  });
+  const isPlayingModel = modelAudioPhase !== 'idle';
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('es:tour-screen-enter', { detail: 'writing-practice' }));
+  }, []);
+
   useEffect(() => {
     setIsTutorOpen(false);
+    stopWordPronunciation();
+    setModelAudioPhase('idle');
   }, [lesson.id, segIdx]);
+
+  useEffect(() => {
+    return subscribeAudioPlayback((state) => {
+      if (state.key === modelPlaybackKey) {
+        setModelAudioPhase(state.phase);
+      } else {
+        setModelAudioPhase('idle');
+      }
+    });
+  }, [modelPlaybackKey]);
+
+  useEffect(() => {
+    const handleRateChange = (event: Event) => {
+      const customEvent = event as CustomEvent<TtsSpeechRate>;
+      if (
+        customEvent.detail === 1 ||
+        customEvent.detail === 0.75 ||
+        customEvent.detail === 0.6
+      ) {
+        setSpeechRate(customEvent.detail);
+      } else {
+        setSpeechRate(getStoredTtsRate());
+      }
+    };
+    window.addEventListener('es:tts-rate-changed', handleRateChange);
+    return () => {
+      window.removeEventListener('es:tts-rate-changed', handleRateChange);
+    };
+  }, []);
 
   const visibleHints = useMemo(() => {
     if (showAllHints) return lesson.hints;
@@ -94,6 +152,26 @@ export function WritingPracticeView({
       segment.vietnamese;
     await onSaveHintToVocab(hint, context);
     setSavedHintIds((prev) => ({ ...prev, [hint.id]: true }));
+  };
+
+  const handleToggleModelAudio = () => {
+    if (!evaluation?.naturalVersion) return;
+    if (isPlayingModel) {
+      stopWordPronunciation();
+      setModelAudioPhase('idle');
+      return;
+    }
+    onPlaySegmentModel(evaluation.naturalVersion, speechRate, modelPlaybackKey);
+  };
+
+  const handleCycleSpeechRate = () => {
+    const nextRate = cycleTtsRate(speechRate);
+    setSpeechRate(nextRate);
+    setStoredTtsRate(nextRate);
+    if (isPlayingModel && evaluation?.naturalVersion) {
+      stopWordPronunciation();
+      onPlaySegmentModel(evaluation.naturalVersion, nextRate, modelPlaybackKey);
+    }
   };
 
   return (
@@ -272,6 +350,7 @@ export function WritingPracticeView({
 
               <button
                 type="button"
+                data-tour="writing-submit"
                 disabled={!segment.userDraft.trim() || isEvaluating}
                 onClick={() => void onEvaluateSegment()}
                 className="es-pressable min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover disabled:opacity-50 text-cta-fg text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer shadow-[var(--es-shadow-card)]"
@@ -403,18 +482,59 @@ export function WritingPracticeView({
 
               {/* Natural Model Box */}
               <div className="rounded-2xl bg-surface-inset/70 border border-border-hairline p-4 space-y-2.5 shadow-xs">
-                <div data-no-lookup="true" className="flex items-center justify-between gap-2 select-none">
+                <div data-no-lookup="true" className="flex flex-wrap items-center justify-between gap-2 select-none">
                   <span className="text-[11px] font-bold text-accent uppercase tracking-wider">
                     Bản tự nhiên chuẩn
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => onPlaySegmentModel(evaluation.naturalVersion, 1)}
-                    className="es-pressable min-h-[32px] px-3 py-1 rounded-xl bg-surface hover:bg-surface-inset border border-border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  <div
+                    data-tour="writing-tts"
+                    role="group"
+                    aria-label="Phát âm và tốc độ đọc bản tự nhiên chuẩn"
+                    className={`inline-flex items-stretch overflow-hidden rounded-full border border-[var(--es-border)] transition-shadow ${
+                      isPlayingModel
+                        ? 'bg-[var(--es-surface)] shadow-[var(--es-shadow-card)]'
+                        : 'bg-[var(--es-surface)]'
+                    }`}
                   >
-                    <Volume2 className="w-3.5 h-3.5 text-accent" />
-                    <span>Nghe mẫu (US)</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleModelAudio}
+                      aria-pressed={isPlayingModel}
+                      className={`es-pressable min-h-[36px] px-3 py-1 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                        isPlayingModel
+                          ? 'bg-[var(--es-pastel-mint)] text-[var(--es-pastel-mint-fg)]'
+                          : 'text-[var(--es-ink)] hover:bg-[var(--es-surface-inset)]'
+                      }`}
+                    >
+                      {modelAudioPhase === 'loading' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--es-accent)] shrink-0" />
+                      ) : isPlayingModel ? (
+                        <Square className="w-3 h-3 fill-current shrink-0" />
+                      ) : (
+                        <Volume2 className="w-3.5 h-3.5 text-[var(--es-accent)] shrink-0" />
+                      )}
+                      <span>{isPlayingModel ? 'Dừng' : 'Nghe mẫu (US)'}</span>
+                    </button>
+
+                    <span
+                      aria-hidden="true"
+                      className="w-px self-stretch bg-[var(--es-border)] shrink-0"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={handleCycleSpeechRate}
+                      title="Đổi tốc độ đọc (1.0x / 0.75x / 0.6x)"
+                      aria-label={`Đổi tốc độ đọc bản tự nhiên, hiện tại ${formatTtsRateLabel(speechRate)}`}
+                      className={`es-pressable min-h-[36px] px-2.5 py-1 text-xs font-bold font-mono tabular-nums whitespace-nowrap inline-flex items-center justify-center cursor-pointer transition-colors ${
+                        speechRate !== 1
+                          ? 'bg-[var(--es-pastel-lavender)] text-[var(--es-pastel-lavender-fg)]'
+                          : 'text-[var(--es-ink-muted)] hover:text-[var(--es-ink)] hover:bg-[var(--es-surface-inset)]'
+                      }`}
+                    >
+                      {formatTtsRateLabel(speechRate)}
+                    </button>
+                  </div>
                 </div>
                 <p className="text-sm leading-relaxed text-ink font-semibold select-text">
                   {evaluation.naturalVersion}

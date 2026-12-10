@@ -463,7 +463,7 @@ export function VocabWorkspace({
             subTab === 'srs' ? 'max-w-[820px]' : 'max-w-[1088px]'
           }`}
         >
-          <div className="flex items-center gap-5 sm:gap-6">
+          <div data-tour="vocab-tabs" className="flex items-center gap-5 sm:gap-6">
             <button
               type="button"
               onClick={() => setSubTab('srs')}
@@ -535,6 +535,7 @@ export function VocabWorkspace({
               <div ref={folderMenuRef} className="relative flex items-center gap-1.5 min-w-0 flex-1">
                 <button
                   type="button"
+                  data-tour="vocab-folder"
                   aria-expanded={isFolderMenuOpen}
                   aria-haspopup="listbox"
                   onClick={() => {
@@ -662,6 +663,7 @@ export function VocabWorkspace({
               <div ref={folderMenuRef} className="relative flex items-center gap-2 min-w-0 flex-1">
                 <button
                   type="button"
+                  data-tour="vocab-folder"
                   aria-expanded={isFolderMenuOpen}
                   aria-haspopup="listbox"
                   onClick={() => {

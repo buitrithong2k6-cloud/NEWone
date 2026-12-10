@@ -20,7 +20,13 @@ import {
   requestGenerateWritingLesson,
   WritingApiError,
 } from '../services/writingService';
-import { playUsSentence, playUsWord, stopWordPronunciation, SentencePlaybackRate } from '../services/pronunciationService';
+import {
+  getStoredTtsRate,
+  playUsSentence,
+  playUsWord,
+  stopWordPronunciation,
+  type TtsSpeechRate,
+} from '../services/pronunciationService';
 
 const MAX_TUTOR_MESSAGES_PER_SEGMENT = 12;
 
@@ -54,6 +60,7 @@ export function useWritingStudio({ onNotify, onMutated }: UseWritingStudioProps)
   const evalAbortRef = useRef<AbortController | null>(null);
   const tutorAbortRef = useRef<AbortController | null>(null);
   const essayAbortRef = useRef<boolean>(false);
+  const essayRunSeqRef = useRef<number>(0);
   const debounceTimerRef = useRef<number | null>(null);
   const pendingDraftRef = useRef<WritingLesson | null>(null);
 
@@ -530,37 +537,41 @@ export function useWritingStudio({ onNotify, onMutated }: UseWritingStudioProps)
   }, [activeLesson, onMutated]);
 
   const stopAudio = useCallback(() => {
+    essayRunSeqRef.current += 1;
     essayAbortRef.current = true;
     setPlayingSegmentIndex(null);
     stopWordPronunciation();
   }, []);
 
   const playHintAudio = useCallback((term: string) => {
-    playUsWord(term);
+    void playUsWord(term);
   }, []);
 
-  const playSegmentModel = useCallback((text: string, speed?: number) => {
-    const safeRate: SentencePlaybackRate = speed === 0.8 ? 0.8 : 1.0;
-    playUsSentence(text, safeRate);
-  }, []);
+  const playSegmentModel = useCallback(
+    (text: string, rate?: TtsSpeechRate, playbackKey?: string) => {
+      void playUsSentence(text, rate, playbackKey);
+    },
+    [],
+  );
 
   const playFullEssay = useCallback(
-    async (speed?: number) => {
+    async (rate?: TtsSpeechRate) => {
       if (!activeLesson) return;
-      const safeRate: SentencePlaybackRate = speed === 0.8 ? 0.8 : 1.0;
+      const targetRate = rate ?? getStoredTtsRate();
+      const runSeq = ++essayRunSeqRef.current;
       essayAbortRef.current = false;
       for (let i = 0; i < 3; i++) {
-        if (essayAbortRef.current) break;
+        if (essayAbortRef.current || essayRunSeqRef.current !== runSeq) break;
         const seg = activeLesson.segments[i];
         const textToPlay = seg.lastEvaluation?.naturalVersion || seg.userDraft || seg.vietnamese;
         if (!textToPlay) continue;
 
         setPlayingSegmentIndex(i);
-        await playUsSentence(textToPlay, safeRate);
-        if (essayAbortRef.current) break;
+        await playUsSentence(textToPlay, targetRate);
+        if (essayAbortRef.current || essayRunSeqRef.current !== runSeq) break;
         await new Promise((r) => window.setTimeout(r, 400));
       }
-      if (!essayAbortRef.current) {
+      if (!essayAbortRef.current && essayRunSeqRef.current === runSeq) {
         setPlayingSegmentIndex(null);
       }
     },

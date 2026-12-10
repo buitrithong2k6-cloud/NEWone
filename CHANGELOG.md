@@ -1,3 +1,11 @@
+## [2026-12-11] — Hệ thống Hướng dẫn Tự động theo Ngữ cảnh (`Auto-Spotlight v3`) & Service Worker v15
+### Tính năng & Nâng cấp mới
+- **Auto-Spotlight v3 (`es_tour_state_v3`, `SpotlightTourOverlay.tsx`, `OnboardingGuideModal.tsx`):**
+  - Nâng cấp Spotlight Tour sang cơ chế tự động dẫn đường theo 9 phạm vi `TourScope` (`'header'`, `'shadowing'`, `'reading-library'`, `'reading-practice'`, `'grammar-library'`, `'grammar-practice'`, `'writing-library'`, `'writing-practice'`, `'vocab'`), tự động nối tiếp từ Header sang chế độ đang mở và kích hoạt 1 lần duy nhất khi vào từng chế độ hoặc màn hình làm bài qua sự kiện `es:tour-screen-enter`.
+  - Bảng Trợ giúp Nhanh (`?`) tích hợp 2 nút chạy Spotlight, 3 mẹo 1 dòng theo phân hệ, công tắc bật/tắt tự động hướng dẫn và nút `Chạy lại từ đầu`.
+- **Service Worker v15:** Nâng cấp `public/sw.js` từ `english-studio-shell-v14` lên `english-studio-shell-v15` (giữ nguyên giới hạn runtime cache tối đa 60 mục).
+
+
 ## [2026-12-10] — Tích hợp phát âm giọng US cho phân hệ Ngữ pháp
 ### Tính năng & Nâng cấp mới
 - **Phát âm giọng US (`en-US`) phân hệ Ngữ pháp (`grammarSpeech.ts`, `GrammarPracticeView.tsx`):**

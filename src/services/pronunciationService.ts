@@ -24,6 +24,49 @@ const getAudioCacheDb = createIdbConnection(
 
 export type AudioPlaybackPhase = 'idle' | 'loading' | 'playing';
 export type SentencePlaybackRate = 0.8 | 1.0;
+export type TtsSpeechRate = 1 | 0.75 | 0.6;
+export const TTS_RATE_OPTIONS: readonly TtsSpeechRate[] = [1, 0.75, 0.6];
+
+const TTS_RATE_STORAGE_KEY = 'es_tts_rate';
+
+function isValidTtsRate(value: unknown): value is TtsSpeechRate {
+  return typeof value === 'number' && (TTS_RATE_OPTIONS as readonly number[]).includes(value);
+}
+
+export function getStoredTtsRate(): TtsSpeechRate {
+  if (typeof window === 'undefined') return 1;
+  try {
+    const raw = window.localStorage.getItem(TTS_RATE_STORAGE_KEY);
+    if (!raw) return 1;
+    const parsed = Number(raw);
+    return isValidTtsRate(parsed) ? parsed : 1;
+  } catch {
+    return 1;
+  }
+}
+
+export function setStoredTtsRate(rate: TtsSpeechRate): void {
+  const validRate: TtsSpeechRate = isValidTtsRate(rate) ? rate : 1;
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(TTS_RATE_STORAGE_KEY, String(validRate));
+  } catch {
+    // Gracefully ignore Safari Private Mode / QuotaExceededError
+  }
+  try {
+    window.dispatchEvent(
+      new CustomEvent<TtsSpeechRate>('es:tts-rate-changed', { detail: validRate }),
+    );
+  } catch {
+    // Ignore environments without CustomEvent support
+  }
+}
+
+export function cycleTtsRate(current: TtsSpeechRate): TtsSpeechRate {
+  const idx = TTS_RATE_OPTIONS.indexOf(current);
+  if (idx === -1) return TTS_RATE_OPTIONS[0];
+  return TTS_RATE_OPTIONS[(idx + 1) % TTS_RATE_OPTIONS.length];
+}
 
 export interface AudioPlaybackState {
   key: string | null;
@@ -191,7 +234,7 @@ function speakWithUsFallback(
 
 async function playAudioBlob(
   blob: Blob,
-  rate: SentencePlaybackRate,
+  rate: number,
   seq: number,
 ): Promise<void> {
   if (seq !== playbackSeq) return;
@@ -288,11 +331,17 @@ async function fetchAudioBlobFromEndpoint(
  * Plays US English pronunciation for a single word or phrase.
  * Lookup order: IndexedDB Blob cache (0ms, offline) -> /api/audio/us-word (Cambridge US -> FreeDict US -> Edge Neural TTS US) -> Web Speech en-US fallback.
  */
-export async function playUsWord(term: string, playbackKey?: string): Promise<void> {
+export async function playUsWord(
+  term: string,
+  playbackKey?: string,
+  rate?: TtsSpeechRate,
+): Promise<void> {
   const cleanTerm = term.trim();
   const normalized = normalizeAudioTerm(cleanTerm);
   if (!normalized) return;
 
+  const resolvedRate: TtsSpeechRate =
+    rate !== undefined && isValidTtsRate(rate) ? rate : getStoredTtsRate();
   const key = playbackKey ?? `word:${normalized}:${cleanTerm}`;
 
   // Lock against duplicate clicks while the exact same audio is already fetching
@@ -325,14 +374,14 @@ export async function playUsWord(term: string, playbackKey?: string): Promise<vo
 
     if (blob) {
       try {
-        await playAudioBlob(blob, 1.0, seq);
+        await playAudioBlob(blob, resolvedRate, seq);
         return;
       } catch {
         // Fall through to en-US Web Speech fallback if codec/autoplay fails
       }
     }
 
-    await speakWithUsFallback(cleanTerm, 0.92, seq);
+    await speakWithUsFallback(cleanTerm, resolvedRate, seq);
   } finally {
     if (seq === playbackSeq) {
       emitPlaybackState({ key: null, phase: 'idle' });
@@ -341,17 +390,18 @@ export async function playUsWord(term: string, playbackKey?: string): Promise<vo
 }
 
 /**
- * Plays natural US Shadowing audio for an English example sentence at 0.8x or 1.0x speed.
+ * Plays natural US Shadowing audio for an English example sentence at the specified or stored speech rate.
  * Lookup order: IndexedDB Blob cache (0ms, offline, shared across speeds) -> POST /api/audio/tts (Edge Neural TTS US) -> Web Speech en-US fallback.
  */
 export async function playUsSentence(
   text: string,
-  rate: SentencePlaybackRate = 1.0,
+  rate?: TtsSpeechRate | SentencePlaybackRate,
   playbackKey?: string,
 ): Promise<void> {
   const cleanText = text.trim().replace(/^[“"']|[”"']$/g, '');
   if (!cleanText) return;
 
+  const resolvedRate = rate ?? getStoredTtsRate();
   const hash = hashSentenceText(cleanText);
   const key = playbackKey ?? `sentence:${hash}`;
 
@@ -389,14 +439,14 @@ export async function playUsSentence(
 
     if (blob) {
       try {
-        await playAudioBlob(blob, rate, seq);
+        await playAudioBlob(blob, resolvedRate, seq);
         return;
       } catch {
         // Fall through to en-US Web Speech fallback if playback fails
       }
     }
 
-    await speakWithUsFallback(cleanText, rate, seq);
+    await speakWithUsFallback(cleanText, resolvedRate, seq);
   } finally {
     if (seq === playbackSeq) {
       emitPlaybackState({ key: null, phase: 'idle' });

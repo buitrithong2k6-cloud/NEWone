@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiKeyModal } from './components/ApiKeyModal';
 import { OnboardingGuideModal } from './components/OnboardingGuideModal';
+import { SpotlightTourOverlay } from './components/guide/SpotlightTourOverlay';
+import { TOUR_SCOPE_LABELS } from './components/guide/guideContent';
 import { AppModeNav } from './components/AppModeNav';
 import { DesktopWorkspace } from './components/DesktopWorkspace';
 import { LessonStatusFallback } from './components/LessonStatusFallback';
@@ -20,6 +22,7 @@ import { useIsMobile } from './hooks/useIsMobile';
 import { useGlobalTextSelection } from './hooks/useGlobalTextSelection';
 import { useLessonLibrary } from './hooks/useLessonLibrary';
 import { useMediaSync } from './hooks/useMediaSync';
+import { useOnboardingGuide } from './hooks/useOnboardingGuide';
 import { usePronunciationPractice } from './hooks/usePronunciationPractice';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useReadingStudio } from './hooks/useReadingStudio';
@@ -66,17 +69,10 @@ export default function App() {
   const [isLocalModalOpen, setIsLocalModalOpen] = useState<boolean>(false);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState<boolean>(false);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState<boolean>(false);
-  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => {
-    const hasSeenOnboarding = (() => {
-      try {
-        return Boolean(window.localStorage.getItem('es_onboarding_seen'));
-      } catch {
-        return true;
-      }
-    })();
-    return !hasSeenOnboarding;
-  });
-  const hasModalOpen = isApiKeyModalOpen || isLocalModalOpen || isSyncModalOpen || isOnboardingOpen;
+  const guide = useOnboardingGuide(appMode);
+  const isGuideOverlayActive = guide.isQuickHelpOpen || guide.isTourActive;
+  const hasModalOpen =
+    isApiKeyModalOpen || isLocalModalOpen || isSyncModalOpen || isGuideOverlayActive;
   const [hasCustomApiKey, setHasCustomApiKey] = useState<boolean>(() => hasCustomGeminiApiKey());
   const [mobileTab, setMobileTab] = useState<MobilePracticeTab>('practice');
   const [showIPA, setShowIPA] = useState<boolean>(true);
@@ -190,11 +186,16 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (isReadingLookupLocked) {
+    if (isReadingLookupLocked || isGuideOverlayActive) {
       wordLookup.closeLookup();
       globalSelection.clearSelection();
     }
-  }, [isReadingLookupLocked, wordLookup.closeLookup, globalSelection.clearSelection]);
+  }, [
+    isReadingLookupLocked,
+    isGuideOverlayActive,
+    wordLookup.closeLookup,
+    globalSelection.clearSelection,
+  ]);
 
   const resetPracticeUi = useCallback(
     (lesson: LoadedLesson | null) => {
@@ -329,6 +330,7 @@ export default function App() {
     },
     [appMode, wordLookup.closeLookup, practice.abortAndCleanup, writing.stopAudio],
   );
+
 
   const handleSyncDataMerged = useCallback(
     async (summary: SyncMergeSummary, sourceLabel: string) => {
@@ -467,7 +469,7 @@ export default function App() {
         onChangeMode={handleChangeAppMode}
         onOpenSyncModal={() => setIsSyncModalOpen(true)}
         onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
-        onOpenOnboarding={() => setIsOnboardingOpen(true)}
+        onOpenOnboarding={guide.openQuickHelp}
         onToggleTheme={handleToggleTheme}
       />
 
@@ -524,9 +526,7 @@ export default function App() {
       {appMode === 'vocab' && (
         <VocabWorkspace
           isMobile={isMobile}
-          isActive={
-            appMode === 'vocab' && !isApiKeyModalOpen && !isLocalModalOpen && !isSyncModalOpen
-          }
+          isActive={appMode === 'vocab' && !hasModalOpen}
           vault={vocabVault}
           onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
         />
@@ -559,7 +559,9 @@ export default function App() {
 
       <WordLookupPopover
         isMobile={isMobile}
-        selectedWord={isReadingLookupLocked ? null : wordLookup.selectedWord}
+        selectedWord={
+          isReadingLookupLocked || isGuideOverlayActive ? null : wordLookup.selectedWord
+        }
         result={wordLookup.result}
         phraseResult={wordLookup.phraseResult}
         isLoading={wordLookup.isLoading}
@@ -637,8 +639,27 @@ export default function App() {
       />
 
       <OnboardingGuideModal
-        isOpen={isOnboardingOpen}
-        onClose={() => setIsOnboardingOpen(false)}
+        isOpen={guide.isQuickHelpOpen}
+        currentMode={appMode}
+        autoToursEnabled={guide.autoToursEnabled}
+        onClose={guide.closeQuickHelp}
+        onStartCurrentScreenTour={guide.startCurrentScreenTour}
+        onStartHeaderTour={() => guide.startTour('header')}
+        onToggleAutoTours={guide.toggleAutoTours}
+        onResetAllTours={guide.resetAllTours}
+      />
+
+      <SpotlightTourOverlay
+        isOpen={guide.isTourActive}
+        scopeLabel={TOUR_SCOPE_LABELS[guide.tourScope]}
+        steps={guide.activeTourSteps}
+        stepIndex={guide.tourStepIndex}
+        autoToursEnabled={guide.autoToursEnabled}
+        onNext={guide.nextTourStep}
+        onPrev={guide.prevTourStep}
+        onSkip={guide.skipTour}
+        onFinish={guide.finishTour}
+        onDisableAutoTours={guide.disableAutoTours}
       />
 
       {toastMessage && (
