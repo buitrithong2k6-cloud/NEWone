@@ -18,6 +18,7 @@ import {
 } from './geminiModels.ts';
 
 const EVAL_TIMEOUT_MS = 28_000;
+const EVAL_PER_ATTEMPT_TIMEOUT_MS = 8_500;
 const MAX_AUDIO_BASE64_LENGTH = 4_800_000;
 const MIN_AUDIO_BASE64_LENGTH = 200;
 
@@ -564,42 +565,56 @@ export async function evaluatePronunciationAudio(
 
   const userPrompt = `Target US English sentence to evaluate against:\n"${targetText}"`;
 
-  const { data: responseText, usedModel, latencyMs } = await callGeminiWithFallback<string>({
-    apiKey: trimmedKey,
-    serverFallbackKey: input.serverFallbackKey,
-    tier,
-    timeoutMs: EVAL_TIMEOUT_MS,
-    execute: async (ai, modelId, signal) => {
-      const response = await ai.models.generateContent({
-        model: modelId,
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType,
-                data: rawBase64,
+  let evalCallResult;
+  try {
+    evalCallResult = await callGeminiWithFallback<string>({
+      apiKey: trimmedKey,
+      serverFallbackKey: input.serverFallbackKey,
+      tier,
+      timeoutMs: EVAL_TIMEOUT_MS,
+      perAttemptTimeoutMs: EVAL_PER_ATTEMPT_TIMEOUT_MS,
+      maxMatchesPerKeyword: 1,
+      operationLabel: 'pronunciation.evaluate',
+      execute: async (ai, modelId, signal) => {
+        const response = await ai.models.generateContent({
+          model: modelId,
+          contents: {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  mimeType,
+                  data: rawBase64,
+                },
               },
-            },
-            {
-              text: userPrompt,
-            },
-          ],
-        },
-        config: buildTierGenerationConfig(tier, modelId, {
-          systemInstruction,
-          maxOutputTokens: 1200,
-          abortSignal: signal,
-          responseMimeType: 'application/json',
-          responseSchema,
-        }),
-      });
-      const output = (response.text ?? '').trim();
-      if (!output) {
-        throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty pronunciation JSON (502)`);
-      }
-      return output;
-    },
-  });
+              {
+                text: userPrompt,
+              },
+            ],
+          },
+          config: buildTierGenerationConfig(tier, modelId, {
+            systemInstruction,
+            maxOutputTokens: 1200,
+            abortSignal: signal,
+            responseMimeType: 'application/json',
+            responseSchema,
+          }),
+        });
+        const output = (response.text ?? '').trim();
+        if (!output) {
+          throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty pronunciation JSON (502)`);
+        }
+        return output;
+      },
+    });
+  } catch (err) {
+    console.error(
+      `[pronunciation.evaluate] Failed after ${Date.now() - startedAt}ms (tier=${tier}, mimeType=${mimeType}, base64Len=${rawBase64.length})`,
+    );
+    throw err;
+  }
+
+  const { data: responseText, usedModel, latencyMs } = evalCallResult;
 
   if (!responseText) {
     throw new PronunciationServerError(
@@ -722,6 +737,7 @@ export async function askSpeakingCoach(
     serverFallbackKey: input.serverFallbackKey,
     tier,
     timeoutMs: getInteractiveTimeoutMs(tier),
+    operationLabel: 'pronunciation.coach',
     execute: async (ai, modelId, signal) => {
       const response = await ai.models.generateContent({
         model: modelId,

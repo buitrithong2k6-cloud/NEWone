@@ -8,6 +8,9 @@
   - Nâng cấp Spotlight Tour sang cơ chế tự động dẫn đường theo 9 phạm vi `TourScope`, tự động nối tiếp từ Header sang chế độ đang mở và kích hoạt 1 lần duy nhất khi vào từng chế độ hoặc màn hình làm bài qua sự kiện `es:tour-screen-enter`.
   - Bảng Trợ giúp Nhanh (`?`) tích hợp 2 nút chạy Spotlight, 3 mẹo 1 dòng theo phân hệ, công tắc bật/tắt tự động hướng dẫn và nút `Chạy lại từ đầu`.
 - **Service Worker v15:** Nâng cấp `public/sw.js` từ `english-studio-shell-v14` lên `english-studio-shell-v15` (giữ nguyên giới hạn runtime cache tối đa 60 mục).
+- **Fix lỗi HTTP 503 chấm phát âm Audio (`server/geminiModels.ts`, `server/pronunciationEvaluator.ts`):**
+  - Áp dụng tổng quỹ thời gian (`timeoutMs`) cho toàn chuỗi fallback thay vì cấp lặp `28s` cho từng model; bổ sung `perAttemptTimeoutMs` (`8.5s`) và `maxMatchesPerKeyword = 1` cho `evaluatePronunciationAudio` để tránh 1–2 model `flash-lite` treo hoặc phản hồi `503` chậm làm cạn sạch thời gian trước khi kịp nhảy sang `gemini-3-flash` / `gemini-2.5-flash` (trong giới hạn `30s` của client).
+  - Bổ sung log chẩn đoán gọn theo từng attempt (`modelId`, mã HTTP, độ trễ `ms`) khi failover hoặc cạn chuỗi model.
 
 
 
