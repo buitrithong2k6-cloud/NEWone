@@ -243,7 +243,10 @@ export function WritingPracticeView({
           </section>
 
           {/* Collapsible Vocabulary Hints */}
-          <section className="rounded-2xl bg-surface border border-border-hairline overflow-hidden shadow-[var(--es-shadow-card)]">
+          <section
+            data-tour="writing-hints"
+            className="rounded-2xl bg-surface border border-border-hairline overflow-hidden shadow-[var(--es-shadow-card)]"
+          >
             <div className="px-4 py-3 flex items-center justify-between gap-2">
               <button
                 type="button"

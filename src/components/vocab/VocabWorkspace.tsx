@@ -495,7 +495,7 @@ export function VocabWorkspace({
           </div>
 
           {/* Right Quick Domain Filter Dropdown */}
-          <div className="relative shrink-0">
+          <div data-tour="vocab-domain-filter" className="relative shrink-0">
             <label htmlFor="vocab-domain-filter" className="sr-only">
               Lọc nhanh chuyên ngành
             </label>

@@ -167,6 +167,7 @@ export function MediaSettingsMenu(props: MediaSettingsMenuProps) {
       <button
         ref={buttonRef}
         type="button"
+        data-tour="shadowing-settings"
         onClick={handleToggleOpen}
         aria-label="Tùy chọn luyện đọc"
         aria-expanded={isOpen}

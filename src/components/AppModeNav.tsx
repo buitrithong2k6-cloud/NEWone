@@ -327,6 +327,7 @@ export function AppModeNav({
 
           <button
             type="button"
+            data-tour="theme-toggle"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Chuyển sang chế độ Sáng' : 'Chuyển sang chế độ Tối'}
             title={theme === 'dark' ? 'Chế độ Sáng' : 'Chế độ Tối'}
