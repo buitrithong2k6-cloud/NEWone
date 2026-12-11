@@ -15,6 +15,9 @@
   - Xóa thư mục ảnh nháp `public/assets/aistudio/` (~1.4 MB, giữ nguyên `/icons/app-icon.png`), bỏ `export` ở các type/hàm nội bộ dư thừa tại `useAuthSync.ts`, `cloudSyncService.ts`, `pronunciationService.ts`, `pronunciationEvalService.ts` và xóa `roundSeconds` trong `syncEngine.ts`.
   - Đồng bộ `perAttemptTimeoutMs`, `maxMatchesPerKeyword: 1` và `operationLabel` trên toàn bộ các điểm gọi `callGeminiWithFallback` tại `server/grammarEngine.ts` (`6.5s`–`8.5s`), `server/readingEngine.ts` (`15s` xử lý bài / `12s` coach), `server/writingEngine.ts` (`12s` tạo bài / `10.5s` chấm & tutor) và `runStructuredGeminiJson` trong `server.ts` (`6.5s`–`13s`).
   - Khóa đủ 5 quy tắc vận hành đa công cụ (`AI Studio` vs `exp/antigravity`, `--legacy-peer-deps`, `npx tsc --noEmit`, Merge PR & Pull Changes) trong `AGENTS.md`.
+- **Bổ sung 2 Workspace Skills chuẩn (`.agents/skills/`):**
+  - Tạo `.agents/skills/grill-me/SKILL.md` (quy trình phỏng vấn sâu 6 bước, định dạng câu hỏi chuẩn, 4 Gotchas).
+  - Tạo `.agents/skills/scoped-debugger/SKILL.md` (chẩn đoán nguyên nhân gốc rễ, sửa lỗi khóa phạm vi, rà soát 5 trường hợp biên, 2 Gotchas).
 
 
 
