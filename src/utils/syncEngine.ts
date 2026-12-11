@@ -2,10 +2,6 @@ import { Segment, WordTimestamp } from '../types/lesson';
 
 const MIN_SEGMENT_DURATION = 0.2;
 
-export function roundSeconds(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
 export function cleanWordText(raw: string): string {
   return raw.replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, '').toLowerCase();
 }
@@ -38,8 +34,11 @@ export function getSegmentWords(segment: Segment): WordTimestamp[] {
   let cursor = startTime;
   return rawWords.map((word, index) => {
     const share = (weights[index] / totalWeight) * totalDuration;
-    const start = roundSeconds(cursor);
-    const end = index === rawWords.length - 1 ? roundSeconds(endTime) : roundSeconds(cursor + share);
+    const start = Math.round(cursor * 100) / 100;
+    const end =
+      index === rawWords.length - 1
+        ? Math.round(endTime * 100) / 100
+        : Math.round((cursor + share) * 100) / 100;
     cursor += share;
     return {
       text: word,

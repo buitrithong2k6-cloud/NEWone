@@ -14,7 +14,7 @@ import type { SyncMergeSummary } from '../services/syncService';
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
 
-export interface UseAuthSyncOptions {
+interface UseAuthSyncOptions {
   theme?: CloudThemePreference;
   onDataMerged?: (summary: SyncMergeSummary) => void | Promise<void>;
   onThemeApplied?: (theme: CloudThemePreference) => void;

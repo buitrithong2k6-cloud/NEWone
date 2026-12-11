@@ -11,6 +11,10 @@
 - **Fix lỗi HTTP 503 chấm phát âm Audio (`server/geminiModels.ts`, `server/pronunciationEvaluator.ts`):**
   - Áp dụng tổng quỹ thời gian (`timeoutMs`) cho toàn chuỗi fallback thay vì cấp lặp `28s` cho từng model; bổ sung `perAttemptTimeoutMs` (`8.5s`) và `maxMatchesPerKeyword = 1` cho `evaluatePronunciationAudio` để tránh 1–2 model `flash-lite` treo hoặc phản hồi `503` chậm làm cạn sạch thời gian trước khi kịp nhảy sang `gemini-3-flash` / `gemini-2.5-flash` (trong giới hạn `30s` của client).
   - Bổ sung log chẩn đoán gọn theo từng attempt (`modelId`, mã HTTP, độ trễ `ms`) khi failover hoặc cạn chuỗi model.
+- **Dọn rác Repo & Đồng bộ Timeout toàn bộ Engine AI (`server/`, `server.ts`, `src/`):**
+  - Xóa thư mục ảnh nháp `public/assets/aistudio/` (~1.4 MB, giữ nguyên `/icons/app-icon.png`), bỏ `export` ở các type/hàm nội bộ dư thừa tại `useAuthSync.ts`, `cloudSyncService.ts`, `pronunciationService.ts`, `pronunciationEvalService.ts` và xóa `roundSeconds` trong `syncEngine.ts`.
+  - Đồng bộ `perAttemptTimeoutMs`, `maxMatchesPerKeyword: 1` và `operationLabel` trên toàn bộ các điểm gọi `callGeminiWithFallback` tại `server/grammarEngine.ts` (`6.5s`–`8.5s`), `server/readingEngine.ts` (`15s` xử lý bài / `12s` coach), `server/writingEngine.ts` (`12s` tạo bài / `10.5s` chấm & tutor) và `runStructuredGeminiJson` trong `server.ts` (`6.5s`–`13s`).
+  - Khóa đủ 5 quy tắc vận hành đa công cụ (`AI Studio` vs `exp/antigravity`, `--legacy-peer-deps`, `npx tsc --noEmit`, Merge PR & Pull Changes) trong `AGENTS.md`.
 
 
 

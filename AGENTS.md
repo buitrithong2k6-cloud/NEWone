@@ -26,8 +26,9 @@
 - Trước khi báo hoàn thành một tính năng, phải tự rà soát các trường hợp lỗi (dữ liệu rỗng, nhập sai định dạng, hiển thị tốt trên màn hình iPad).
 
 ## Quy tắc Phân nhánh Git & Phối hợp Đa công cụ (AI Studio vs. Antigravity)
-1. Nhánh `main` thuộc quyền đồng bộ của Google AI Studio và auto-deploy trên Render; mọi chỉnh sửa UI/UX nhẹ và xem Live Preview thực hiện trên AI Studio.
-2. Mọi phiên làm việc trên **Google Antigravity** (sửa sâu Backend `server/`, rà soát đa tệp, chạy `npx tsc --noEmit`) **BẮT BUỘC** tạo hoặc chuyển sang nhánh `exp/antigravity` (`git checkout -B exp/antigravity`) trước khi sửa bất kỳ tệp nào.
-3. Antigravity **TUYỆT ĐỐI KHÔNG** commit hoặc push trực tiếp lên nhánh `main` nếu chưa có lệnh xác nhận tường minh từ chủ dự án.
-4. Sau khi chủ dự án duyệt và Merge Pull Request từ `exp/antigravity` vào `main` trên GitHub, bắt buộc bấm **Pull Changes** trên Google AI Studio trước khi ra lệnh sửa tiếp để tránh xung đột `Both Changed`.
+1. Nhánh `main` thuộc quyền đồng bộ của Google AI Studio và auto-deploy trên Render; mọi chỉnh sửa UI/UX nhẹ và xem Live Preview thực hiện trên AI Studio, còn **Google Antigravity** phụ trách sửa sâu Backend `server/`, rà soát đa tệp trên nhánh riêng.
+2. Mọi phiên làm việc trên **Google Antigravity** **BẮT BUỘC** tạo hoặc chuyển sang nhánh `exp/antigravity` (`git checkout -B exp/antigravity main`) trước khi sửa bất kỳ tệp nào; **TUYỆT ĐỐI CẤM** commit hoặc push trực tiếp lên nhánh `main` nếu chưa có lệnh xác nhận tường minh từ chủ dự án.
+3. Khi cần cài đặt thư viện/gói npm mới, **BẮT BUỘC** sử dụng `npm install --legacy-peer-deps`.
+4. Trước khi commit và push lên `origin exp/antigravity`, **BẮT BUỘC** chạy `npx tsc --noEmit` xác nhận 0 lỗi TypeScript.
+5. Sau khi hoàn tất bàn giao trên `exp/antigravity`, luôn nhắc chủ dự án duyệt và Merge Pull Request vào `main` trên GitHub, sau đó bấm **Pull Changes** trên Google AI Studio trước khi ra lệnh sửa tiếp để tránh xung đột `Both Changed`.
 
