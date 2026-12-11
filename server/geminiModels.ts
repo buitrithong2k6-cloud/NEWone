@@ -49,6 +49,7 @@ const INTERACTIVE_TIMEOUT_BY_TIER: Record<AiTier, number> = {
 };
 
 const FAILOVER_BACKOFF_MS = 500;
+const MIN_ATTEMPT_BUDGET_MS = 1_500;
 const LIST_MODELS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const LIST_MODELS_MAX_PAGES = 5;
 const LIST_MODELS_PAGE_TIMEOUT_MS = 8_000;
@@ -113,6 +114,9 @@ export interface CallGeminiWithFallbackOptions<T> {
   serverFallbackKey?: string;
   tier?: AiTier;
   timeoutMs: number;
+  perAttemptTimeoutMs?: number;
+  maxMatchesPerKeyword?: number;
+  operationLabel?: string;
   execute: (ai: GoogleGenAI, modelId: string, signal: AbortSignal) => Promise<T>;
 }
 
@@ -589,6 +593,7 @@ export async function fetchSupportedGenerateModels(apiKey: string): Promise<stri
 export async function resolveDynamicModelChain(
   tier: AiTier,
   apiKey: string,
+  maxMatchesPerKeyword: number = MAX_MATCHES_PER_KEYWORD,
 ): Promise<string[]> {
   const trimmedKey = cleanApiKeyValue(apiKey);
   const staticFallback = buildStaticFallbackChain(tier);
@@ -608,6 +613,7 @@ export async function resolveDynamicModelChain(
     return staticFallback;
   }
 
+  const effectiveMaxMatches = Math.max(1, maxMatchesPerKeyword);
   const resolved: string[] = [];
   const seen = new Set<string>();
 
@@ -630,7 +636,7 @@ export async function resolveDynamicModelChain(
       seen.add(match.modelId);
       resolved.push(match.modelId);
       addedForKeyword++;
-      if (addedForKeyword >= MAX_MATCHES_PER_KEYWORD) break;
+      if (addedForKeyword >= effectiveMaxMatches) break;
     }
   }
 
@@ -716,26 +722,56 @@ async function executeModelChainPass<T>(options: {
   apiKey: string;
   tier: AiTier;
   timeoutMs: number;
+  perAttemptTimeoutMs?: number;
+  maxMatchesPerKeyword?: number;
+  operationLabel?: string;
   isPersonalKey: boolean;
   execute: CallGeminiWithFallbackOptions<T>['execute'];
 }): Promise<ChainPassSuccess<T> | ChainPassFailure> {
   const passStartedAt = Date.now();
-  const modelChain = await resolveDynamicModelChain(options.tier, options.apiKey);
+  const modelChain = await resolveDynamicModelChain(
+    options.tier,
+    options.apiKey,
+    options.maxMatchesPerKeyword,
+  );
   const ai = createGeminiClient(options.apiKey);
   const errors: string[] = [];
+  const attemptLogs: string[] = [];
   let lastStatus: number | null = null;
   let sawRateLimitError = false;
+  const labelPrefix = options.operationLabel ? ` [${options.operationLabel}]` : '';
 
   for (let i = 0; i < modelChain.length; i++) {
     const modelId = modelChain[i];
+    const remainingBudgetMs = options.timeoutMs - (Date.now() - passStartedAt);
+    if (remainingBudgetMs < MIN_ATTEMPT_BUDGET_MS) {
+      errors.push(
+        `[BudgetExhausted before ${modelId}]: remaining=${remainingBudgetMs}ms < ${MIN_ATTEMPT_BUDGET_MS}ms`,
+      );
+      attemptLogs.push(`${modelId} (SKIPPED_BUDGET, ${remainingBudgetMs}ms left)`);
+      break;
+    }
+
+    const attemptTimeoutMs =
+      typeof options.perAttemptTimeoutMs === 'number' && options.perAttemptTimeoutMs > 0
+        ? Math.min(options.perAttemptTimeoutMs, remainingBudgetMs)
+        : remainingBudgetMs;
+
+    const attemptStartedAt = Date.now();
     try {
       const data = await runSingleModelAttempt(
         ai,
         modelId,
         options.tier,
-        options.timeoutMs,
+        attemptTimeoutMs,
         options.execute,
       );
+      const attemptMs = Date.now() - attemptStartedAt;
+      if (i > 0) {
+        console.info(
+          `[GeminiCore v2.1]${labelPrefix} Recovered on ${modelId} (${attemptMs}ms) after failover: ${attemptLogs.join(' -> ')}`,
+        );
+      }
       return {
         ok: true,
         data,
@@ -743,10 +779,13 @@ async function executeModelChainPass<T>(options: {
         tier: options.tier,
       };
     } catch (error: unknown) {
+      const attemptMs = Date.now() - attemptStartedAt;
       const message = error instanceof Error ? error.message : String(error);
       const status = extractGeminiHttpStatus(error);
+      const statusTag = status ?? 'ERR';
       lastStatus = status ?? lastStatus;
-      errors.push(`[Model: ${modelId} | HTTP ${status ?? 'ERR'}]: ${message}`);
+      attemptLogs.push(`${modelId} (HTTP ${statusTag}, ${attemptMs}ms)`);
+      errors.push(`[Model: ${modelId} | HTTP ${statusTag} | ${attemptMs}ms]: ${message}`);
 
       // Fast-fail immediately on authentication / permission errors (401/403)
       if (isGeminiAuthError(status, message)) {
@@ -769,15 +808,21 @@ async function executeModelChainPass<T>(options: {
 
       const hasNextModel = i < modelChain.length - 1;
       if (hasNextModel && isGeminiFailoverError(status, error, message)) {
+        console.warn(
+          `[GeminiCore v2.1]${labelPrefix} Attempt ${i + 1}/${modelChain.length} failed: ${modelId} (HTTP ${statusTag}, ${attemptMs}ms) -> failing over to ${modelChain[i + 1]}`,
+        );
         if (shouldBackoffBeforeNextModel(status, error, message)) {
-          const remainingMs = options.timeoutMs - (Date.now() - passStartedAt);
-          if (remainingMs > FAILOVER_BACKOFF_MS) {
+          const remainingAfterAttemptMs = options.timeoutMs - (Date.now() - passStartedAt);
+          if (remainingAfterAttemptMs > FAILOVER_BACKOFF_MS + MIN_ATTEMPT_BUDGET_MS) {
             await sleep(FAILOVER_BACKOFF_MS);
           }
         }
         continue;
       }
 
+      console.error(
+        `[GeminiCore v2.1]${labelPrefix} Aborted (${Date.now() - passStartedAt}ms, tier=${options.tier}): ${attemptLogs.join(' -> ')}`,
+      );
       return {
         ok: false,
         errors,
@@ -788,6 +833,9 @@ async function executeModelChainPass<T>(options: {
     }
   }
 
+  console.error(
+    `[GeminiCore v2.1]${labelPrefix} Chain exhausted (${Date.now() - passStartedAt}ms, tier=${options.tier}): ${attemptLogs.join(' -> ')}`,
+  );
   return {
     ok: false,
     errors,
@@ -824,6 +872,9 @@ export async function callGeminiWithFallback<T>(
     apiKey: primaryKey,
     tier,
     timeoutMs: options.timeoutMs,
+    perAttemptTimeoutMs: options.perAttemptTimeoutMs,
+    maxMatchesPerKeyword: options.maxMatchesPerKeyword,
+    operationLabel: options.operationLabel,
     isPersonalKey: hasDistinctFallback,
     execute: options.execute,
   });
@@ -844,11 +895,16 @@ export async function callGeminiWithFallback<T>(
 
   // Fallback once to server key on 'fast' tier when the entire primary key chain hit 429 rate limits
   if (primaryPass.exhausted && primaryPass.sawRateLimitError && hasDistinctFallback) {
-    console.warn('[GeminiCore v2.1] Primary key hit 429 across chain; retrying once with server fallback key (tier=fast).');
+    console.warn(
+      `[GeminiCore v2.1]${options.operationLabel ? ` [${options.operationLabel}]` : ''} Primary key hit 429 across chain; retrying once with server fallback key (tier=fast).`,
+    );
     const fallbackPass = await executeModelChainPass<T>({
       apiKey: serverFallbackKey,
       tier: 'fast',
       timeoutMs: options.timeoutMs,
+      perAttemptTimeoutMs: options.perAttemptTimeoutMs,
+      maxMatchesPerKeyword: options.maxMatchesPerKeyword,
+      operationLabel: options.operationLabel ? `${options.operationLabel}:fallbackKey` : 'fallbackKey',
       isPersonalKey: false,
       execute: options.execute,
     });
