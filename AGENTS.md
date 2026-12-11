@@ -24,3 +24,10 @@
   - Tuyệt đối KHÔNG tự khởi tạo `GoogleGenAI` rời rạc, KHÔNG tạo thêm hàm đọc API Key riêng ở từng file và KHÔNG dùng lại wrapper cũ `runWithFixedGeminiModels`.
   - Giữ nguyên chính sách lỗi key: `401/403` dừng ngay (`fast-fail`), `429` trên key cá nhân mới được phép lùi sang `process.env.GEMINI_API_KEY` dự phòng.
 - Trước khi báo hoàn thành một tính năng, phải tự rà soát các trường hợp lỗi (dữ liệu rỗng, nhập sai định dạng, hiển thị tốt trên màn hình iPad).
+
+## Quy tắc Phân nhánh Git & Phối hợp Đa công cụ (AI Studio vs. Antigravity)
+1. Nhánh `main` thuộc quyền đồng bộ của Google AI Studio và auto-deploy trên Render; mọi chỉnh sửa UI/UX nhẹ và xem Live Preview thực hiện trên AI Studio.
+2. Mọi phiên làm việc trên **Google Antigravity** (sửa sâu Backend `server/`, rà soát đa tệp, chạy `npx tsc --noEmit`) **BẮT BUỘC** tạo hoặc chuyển sang nhánh `exp/antigravity` (`git checkout -B exp/antigravity`) trước khi sửa bất kỳ tệp nào.
+3. Antigravity **TUYỆT ĐỐI KHÔNG** commit hoặc push trực tiếp lên nhánh `main` nếu chưa có lệnh xác nhận tường minh từ chủ dự án.
+4. Sau khi chủ dự án duyệt và Merge Pull Request từ `exp/antigravity` vào `main` trên GitHub, bắt buộc bấm **Pull Changes** trên Google AI Studio trước khi ra lệnh sửa tiếp để tránh xung đột `Both Changed`.
+
