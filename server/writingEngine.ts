@@ -10,8 +10,14 @@ import type {
   WritingSegmentEvaluation,
   WritingSegmentIndex,
 } from '../src/types/writing.ts';
-import { classifyPronunciationEvalError, sanitizeEvaluationApiKey } from './pronunciationEvaluator.ts';
-import { createGeminiClient, runWithFixedGeminiModels, withTimeout } from './geminiModels.ts';
+import { classifyPronunciationEvalError } from './pronunciationEvaluator.ts';
+import {
+  buildTierGenerationConfig,
+  callGeminiWithFallback,
+  normalizeAiTier,
+  type AiTier,
+  type GeminiAuthOptions,
+} from './geminiModels.ts';
 const GENERATE_TIMEOUT_MS = 25_000;
 const EVALUATE_TIMEOUT_MS = 20_000;
 const TUTOR_TIMEOUT_MS = 20_000;
@@ -42,6 +48,7 @@ export interface EvaluateWritingInput {
   previousEnglish?: unknown;
   level?: unknown;
   targetHints?: unknown;
+  tier?: unknown;
 }
 
 export interface AskWritingTutorInput {
@@ -54,6 +61,7 @@ export interface AskWritingTutorInput {
   lastEvaluation?: unknown;
   history?: unknown;
   question: unknown;
+  tier?: unknown;
 }
 
 export interface AskWritingTutorResponse {
@@ -91,62 +99,72 @@ function countMeaningfulWords(text: string): number {
 }
 
 async function runGeminiText(
-  apiKey: unknown,
+  auth: GeminiAuthOptions,
+  tier: AiTier,
   systemInstruction: string,
   prompt: string,
   maxOutputTokens: number,
   timeoutMs: number,
-  tag: string,
   responseSchema?: Schema,
 ): Promise<{ text: string; model: string; latencyMs: number }> {
-  const startedAt = Date.now();
-  const resolved = sanitizeEvaluationApiKey(apiKey);
-  if (!resolved.key) {
+  const trimmedKey = auth.apiKey.trim();
+  if (!trimmedKey) {
     throw new WritingServerError(401, 'MISSING_KEY', 'Chưa có Gemini API Key. Hãy nhập API Key cá nhân trong phần Cài đặt (biểu tượng bánh răng).');
   }
-  const ai = createGeminiClient(resolved.key);
 
-  const { data: res, usedModel } = await runWithFixedGeminiModels((model) =>
-    withTimeout(
-      ai.models.generateContent({
-        model,
+  const { data: text, usedModel, latencyMs } = await callGeminiWithFallback<string>({
+    apiKey: trimmedKey,
+    serverFallbackKey: auth.serverFallbackKey,
+    tier,
+    timeoutMs,
+    execute: async (ai, modelId, signal) => {
+      const res = await ai.models.generateContent({
+        model: modelId,
         contents: prompt,
-        config: {
+        config: buildTierGenerationConfig(tier, modelId, {
           systemInstruction,
           maxOutputTokens,
+          abortSignal: signal,
           ...(responseSchema ? { responseMimeType: 'application/json', responseSchema } : {}),
-        },
-      }),
-      timeoutMs,
-      `${tag}:${model}`,
-    ),
-  );
+        }),
+      });
+      const output = (res.text ?? '').trim();
+      if (!output) {
+        throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty writing output (502)`);
+      }
+      return output;
+    },
+  });
 
-  const text = (res.text ?? '').trim();
   if (!text) throw new WritingServerError(502, 'NETWORK_ERROR', '[HTTP 502] AI không trả về dữ liệu.');
-  return { text, model: usedModel, latencyMs: Date.now() - startedAt };
+  return { text, model: usedModel, latencyMs };
 }
 
 async function runStructuredModel<T>(
-  apiKey: unknown,
+  auth: GeminiAuthOptions,
+  tier: AiTier,
   systemInstruction: string,
   prompt: string,
   responseSchema: Schema,
   maxOutputTokens: number,
   timeoutMs: number,
-  tag: string,
 ): Promise<{ data: T; model: string; latencyMs: number }> {
   const { text, model, latencyMs } = await runGeminiText(
-    apiKey,
+    auth,
+    tier,
     systemInstruction,
     prompt,
     maxOutputTokens,
     timeoutMs,
-    tag,
     responseSchema,
   );
+  const stripped = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
   try {
-    return { data: JSON.parse(text) as T, model, latencyMs };
+    return { data: JSON.parse(stripped) as T, model, latencyMs };
   } catch {
     throw new WritingServerError(502, 'NETWORK_ERROR', '[HTTP 502] Dữ liệu JSON từ AI không hợp lệ.');
   }
@@ -213,16 +231,18 @@ interface RawEval {
 export async function generateWritingLesson(
   rawTopic: unknown,
   rawLevel: unknown,
-  apiKey?: unknown,
+  auth: GeminiAuthOptions,
+  rawTier?: unknown,
 ): Promise<WritingEngineResult<GeneratedWritingLessonResponse>> {
   const topic = cleanStr(rawTopic, 200);
   if (!topic) throw new WritingServerError(400, 'INVALID_INPUT', 'Vui lòng nhập chủ đề cần luyện viết.');
   const level = toLevel(rawLevel);
+  const tier = normalizeAiTier(rawTier, 'fast');
   const sys =
     'You design Vietnamese-to-English translation passages for English Studio. Write 3 cohesive, connected Vietnamese paragraphs (~35-45 Vietnamese words each, ~120 words total) matching the CEFR level and naturally adapting register to the topic (medical/clinical, workplace, academic, or daily life). Return STRICT JSON: "title" (concise Vietnamese <=10 words), "segments" (EXACTLY 3 items with index 0,1,2, short Vietnamese label, vietnamese text), and "hints" (EXACTLY 15 useful phrases split evenly: 5 for segmentIndex 0, 5 for 1, 5 for 2; each has exact Vietnamese phrase "vi" from that paragraph and natural English "en").';
 
   const { data, model, latencyMs } = await runStructuredModel<RawGen>(
-    apiKey, sys, `Topic: "${topic}" | CEFR Level: ${level}`, GENERATE_SCHEMA, 2000, GENERATE_TIMEOUT_MS, 'writing-generate',
+    auth, tier, sys, `Topic: "${topic}" | CEFR Level: ${level}`, GENERATE_SCHEMA, 2000, GENERATE_TIMEOUT_MS,
   );
 
   const rawSegs = Array.isArray(data.segments) ? data.segments : [];
@@ -248,7 +268,7 @@ export async function generateWritingLesson(
 
 export async function evaluateWritingSegment(
   payload: EvaluateWritingInput,
-  apiKey?: unknown,
+  auth: GeminiAuthOptions,
 ): Promise<WritingEngineResult<WritingSegmentEvaluation>> {
   const segmentIndex = toSegIdx(payload.segmentIndex);
   const vietnamese = cleanStr(payload.vietnamese, 1200);
@@ -305,8 +325,9 @@ export async function evaluateWritingSegment(
     `Learner English: ${userTranslation}`,
   ].filter(Boolean).join('\n');
 
+  const tier = normalizeAiTier(payload.tier, 'fast');
   const { data, model, latencyMs } = await runStructuredModel<RawEval>(
-    apiKey, sys, prompt, EVALUATE_SCHEMA, 1800, EVALUATE_TIMEOUT_MS, 'writing-evaluate',
+    auth, tier, sys, prompt, EVALUATE_SCHEMA, 1800, EVALUATE_TIMEOUT_MS,
   );
 
   const score = typeof data.score === 'number' && Number.isFinite(data.score) ? Math.max(0, Math.min(100, Math.round(data.score))) : 0;
@@ -412,7 +433,7 @@ function formatTutorHistory(raw: unknown): string {
 
 export async function askWritingTutor(
   payload: AskWritingTutorInput,
-  apiKey?: unknown,
+  auth: GeminiAuthOptions,
 ): Promise<WritingEngineResult<AskWritingTutorResponse>> {
   const segmentIndex = toSegIdx(payload.segmentIndex);
   const vietnamese = cleanStr(payload.vietnamese, 1200);
@@ -450,13 +471,14 @@ export async function askWritingTutor(
     `Câu hỏi của học viên: ${question}`,
   ].filter(Boolean).join('\n\n');
 
+  const tier = normalizeAiTier(payload.tier, 'fast');
   const { text, model, latencyMs } = await runGeminiText(
-    apiKey,
+    auth,
+    tier,
     sys,
     prompt,
     900,
     TUTOR_TIMEOUT_MS,
-    'writing-tutor',
   );
 
   return {

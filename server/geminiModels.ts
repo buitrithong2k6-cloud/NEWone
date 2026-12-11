@@ -1,14 +1,28 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import { GoogleGenAI } from '@google/genai';
+import type { Request } from 'express';
+import { GoogleGenAI, ThinkingLevel, type GenerateContentConfig } from '@google/genai';
 
 export type AiTier = 'fast' | 'advanced' | 'deep';
+
+export type ResolvedApiKeyContext = {
+  primaryKey: string;
+  serverFallbackKey?: string;
+  source: 'header' | 'body' | 'env' | 'none';
+};
+
+export interface GeminiAuthOptions {
+  apiKey: string;
+  serverFallbackKey?: string;
+}
 
 export const TIER_MODEL_KEYWORDS: Record<AiTier, readonly string[]> = {
   fast: [
     'gemini-3.1-flash-lite',
     'gemini-3.5-flash-lite',
     'gemini-2.5-flash-lite',
+    'gemini-3-flash',
+    'gemini-2.5-flash',
   ],
   advanced: [
     'gemini-3.8-flash',
@@ -25,16 +39,7 @@ export const TIER_MODEL_KEYWORDS: Record<AiTier, readonly string[]> = {
   ],
 };
 
-export const FIXED_GEMINI_MODELS = [
-  'gemini-3.1-flash-lite',
-  'gemini-3.1-flash-lite-preview',
-  'gemini-3.5-flash-lite',
-  'gemini-3.5-flash-lite-preview',
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash-lite-preview',
-] as const;
-
-export const FAST_LOOKUP_TIMEOUT_MS = 8_000;
+export const FAST_LOOKUP_TIMEOUT_MS = 10_000;
 export const HEAVY_JSON_TIMEOUT_MS = 28_000;
 
 const INTERACTIVE_TIMEOUT_BY_TIER: Record<AiTier, number> = {
@@ -43,6 +48,7 @@ const INTERACTIVE_TIMEOUT_BY_TIER: Record<AiTier, number> = {
   deep: 18_000,
 };
 
+const FAILOVER_BACKOFF_MS = 500;
 const LIST_MODELS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const LIST_MODELS_MAX_PAGES = 5;
 const LIST_MODELS_PAGE_TIMEOUT_MS = 8_000;
@@ -97,14 +103,14 @@ interface CachedModelsEntry {
   expiresAt: number;
 }
 
-interface GeminiExecutionContext {
-  apiKey: string;
-  tier: AiTier;
-  timeoutMs: number;
+interface ThinkingRetryContext {
+  disableThinkingConfig: boolean;
+  activeTier: AiTier;
 }
 
 export interface CallGeminiWithFallbackOptions<T> {
   apiKey: string;
+  serverFallbackKey?: string;
   tier?: AiTier;
   timeoutMs: number;
   execute: (ai: GoogleGenAI, modelId: string, signal: AbortSignal) => Promise<T>;
@@ -117,9 +123,75 @@ export interface CallGeminiWithFallbackResult<T> {
   latencyMs: number;
 }
 
+interface ChainPassSuccess<T> {
+  ok: true;
+  data: T;
+  usedModel: string;
+  tier: AiTier;
+}
+
+interface ChainPassFailure {
+  ok: false;
+  errors: string[];
+  lastStatus: number | null;
+  sawRateLimitError: boolean;
+  exhausted: boolean;
+  authError?: Error;
+}
+
 const listModelsCache = new Map<string, CachedModelsEntry>();
 const inFlightListModels = new Map<string, Promise<string[]>>();
-const geminiExecutionStorage = new AsyncLocalStorage<GeminiExecutionContext>();
+const thinkingRetryStorage = new AsyncLocalStorage<ThinkingRetryContext>();
+
+function cleanApiKeyValue(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim().replace(/[^\x21-\x7E]/g, '');
+  if (!cleaned || cleaned === 'MY_GEMINI_API_KEY') return '';
+  return cleaned;
+}
+
+/**
+ * Single authoritative API key resolver for all backend Gemini routes.
+ * Priority: header `x-gemini-api-key` -> `req.body?.apiKey` -> `process.env.GEMINI_API_KEY`.
+ * Populates `serverFallbackKey` when using a personal key (header/body) and a distinct server env key exists.
+ */
+export function resolveGeminiApiKey(req: Pick<Request, 'header' | 'body'>): ResolvedApiKeyContext {
+  const headerKey = cleanApiKeyValue(req.header('x-gemini-api-key'));
+  const rawBodyKey =
+    req.body && typeof req.body === 'object' && 'apiKey' in req.body
+      ? (req.body as { apiKey?: unknown }).apiKey
+      : undefined;
+  const bodyKey = cleanApiKeyValue(rawBodyKey);
+  const envKey = cleanApiKeyValue(process.env.GEMINI_API_KEY);
+
+  if (headerKey) {
+    return {
+      primaryKey: headerKey,
+      ...(envKey && envKey !== headerKey ? { serverFallbackKey: envKey } : {}),
+      source: 'header',
+    };
+  }
+
+  if (bodyKey) {
+    return {
+      primaryKey: bodyKey,
+      ...(envKey && envKey !== bodyKey ? { serverFallbackKey: envKey } : {}),
+      source: 'body',
+    };
+  }
+
+  if (envKey) {
+    return {
+      primaryKey: envKey,
+      source: 'env',
+    };
+  }
+
+  return {
+    primaryKey: '',
+    source: 'none',
+  };
+}
 
 function hashApiKeyForCache(trimmedKey: string): string {
   return createHash('sha256').update(trimmedKey).digest('hex');
@@ -193,6 +265,18 @@ function rankModelForKeyword(modelId: string, keyword: string): number {
   return Number.POSITIVE_INFINITY;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function createStatusError(message: string, status: number | null): Error {
+  const err = new Error(message) as Error & { status?: number };
+  if (status !== null) {
+    err.status = status;
+  }
+  return err;
+}
+
 export function normalizeAiTier(value: unknown, fallback: AiTier = 'fast'): AiTier {
   if (typeof value !== 'string') return fallback;
   const normalized = value.trim().toLowerCase();
@@ -216,6 +300,33 @@ export function shouldUseMinimalThinking(tier: AiTier, modelId: string): boolean
   return true;
 }
 
+/**
+ * Builds `GenerateContentConfig` with tier-aware `thinkingConfig`.
+ * Automatically strips `thinkingConfig` when `callGeminiWithFallback` retries after a 400 thinkingConfig error.
+ */
+export function buildTierGenerationConfig(
+  tier: AiTier,
+  modelId: string,
+  extraConfig: GenerateContentConfig = {},
+): GenerateContentConfig {
+  const retryCtx = thinkingRetryStorage.getStore();
+  if (retryCtx?.disableThinkingConfig) {
+    const rest: GenerateContentConfig = { ...extraConfig };
+    delete rest.thinkingConfig;
+    return rest;
+  }
+
+  const effectiveTier = retryCtx?.activeTier ?? tier;
+  if (!extraConfig.thinkingConfig && shouldUseMinimalThinking(effectiveTier, modelId)) {
+    return {
+      ...extraConfig,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+    };
+  }
+
+  return { ...extraConfig };
+}
+
 export function createGeminiClient(apiKey: string): GoogleGenAI {
   const trimmedKey = apiKey.trim();
   return new GoogleGenAI({
@@ -229,13 +340,10 @@ export function createGeminiClient(apiKey: string): GoogleGenAI {
 }
 
 export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
-  const ctx = geminiExecutionStorage.getStore();
-  const effectiveTimeoutMs = ctx ? ctx.timeoutMs : timeoutMs;
-
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error(`MODEL_TIMEOUT: ${label} exceeded ${effectiveTimeoutMs}ms (504)`));
-    }, effectiveTimeoutMs);
+      reject(new Error(`MODEL_TIMEOUT: ${label} exceeded ${timeoutMs}ms (504)`));
+    }, timeoutMs);
 
     promise.then(
       (value) => {
@@ -276,8 +384,21 @@ export function isGeminiAuthError(status: number | null, message: string): boole
   return (
     lower.includes('api_key_invalid') ||
     lower.includes('invalid api key') ||
+    lower.includes('api key not valid') ||
     lower.includes('permission_denied') ||
     lower.includes('unauthenticated')
+  );
+}
+
+export function isGeminiRateLimitError(status: number | null, message: string): boolean {
+  if (status === 429) return true;
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('429') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit') ||
+    lower.includes('too many requests')
   );
 }
 
@@ -311,11 +432,49 @@ export function isGeminiFailoverError(
     lower.includes('not found') ||
     lower.includes('resource_exhausted') ||
     lower.includes('quota') ||
+    lower.includes('rate limit') ||
     lower.includes('unavailable') ||
     lower.includes('overloaded') ||
     lower.includes('high demand') ||
     lower.includes('bad gateway') ||
     lower.includes('gateway timeout') ||
+    lower.includes('fetch failed') ||
+    lower.includes('network') ||
+    lower.includes('econnreset') ||
+    lower.includes('econnrefused') ||
+    lower.includes('etimedout') ||
+    lower.includes('enotfound') ||
+    lower.includes('eai_again') ||
+    lower.includes('socket hang up')
+  );
+}
+
+function shouldBackoffBeforeNextModel(
+  status: number | null,
+  error: unknown,
+  message: string,
+): boolean {
+  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  if (error instanceof Error && error.name === 'AbortError') {
+    return true;
+  }
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('503') ||
+    lower.includes('429') ||
+    lower.includes('504') ||
+    lower.includes('unavailable') ||
+    lower.includes('overloaded') ||
+    lower.includes('high demand') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit') ||
+    lower.includes('model_timeout') ||
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('aborted') ||
     lower.includes('fetch failed') ||
     lower.includes('network') ||
     lower.includes('econnreset') ||
@@ -334,7 +493,7 @@ export function isGeminiFailoverError(
  * with concurrent in-flight deduplication.
  */
 export async function fetchSupportedGenerateModels(apiKey: string): Promise<string[]> {
-  const trimmedKey = apiKey.trim();
+  const trimmedKey = cleanApiKeyValue(apiKey);
   if (!trimmedKey) return [];
 
   const cacheKey = hashApiKeyForCache(trimmedKey);
@@ -431,7 +590,7 @@ export async function resolveDynamicModelChain(
   tier: AiTier,
   apiKey: string,
 ): Promise<string[]> {
-  const trimmedKey = apiKey.trim();
+  const trimmedKey = cleanApiKeyValue(apiKey);
   const staticFallback = buildStaticFallbackChain(tier);
 
   if (!trimmedKey) {
@@ -478,167 +637,248 @@ export async function resolveDynamicModelChain(
   return resolved.length > 0 ? resolved : staticFallback;
 }
 
+function validateNonEmptyModelOutput<T>(data: T, modelId: string): T {
+  if (
+    data === null ||
+    data === undefined ||
+    (typeof data === 'string' && data.trim().length === 0)
+  ) {
+    throw createStatusError(`EMPTY_RESPONSE: ${modelId} returned empty output (502)`, 502);
+  }
+
+  if (typeof data === 'object' && 'candidates' in (data as object)) {
+    let extractedText: string | undefined;
+    try {
+      const maybeText = (data as { text?: unknown }).text;
+      extractedText = typeof maybeText === 'string' ? maybeText : undefined;
+    } catch {
+      extractedText = undefined;
+    }
+    if (!extractedText || extractedText.trim().length === 0) {
+      throw createStatusError(`EMPTY_RESPONSE: ${modelId} returned empty candidate text (502)`, 502);
+    }
+  }
+
+  return data;
+}
+
+async function runSingleModelAttempt<T>(
+  ai: GoogleGenAI,
+  modelId: string,
+  tier: AiTier,
+  timeoutMs: number,
+  execute: CallGeminiWithFallbackOptions<T>['execute'],
+): Promise<T> {
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timeoutId = setTimeout(() => {
+      controller.abort();
+      reject(
+        createStatusError(`MODEL_TIMEOUT: ${modelId} exceeded ${timeoutMs}ms (504)`, 504),
+      );
+    }, timeoutMs);
+  });
+
+  const invokeWithThinkingGuard = async (): Promise<T> => {
+    try {
+      return await thinkingRetryStorage.run(
+        { disableThinkingConfig: false, activeTier: tier },
+        () => execute(ai, modelId, controller.signal),
+      );
+    } catch (firstErr) {
+      if (!controller.signal.aborted && isThinkingConfigParamError(firstErr)) {
+        return await thinkingRetryStorage.run(
+          { disableThinkingConfig: true, activeTier: tier },
+          () => execute(ai, modelId, controller.signal),
+        );
+      }
+      throw firstErr;
+    }
+  };
+
+  const executePromise = Promise.resolve().then(invokeWithThinkingGuard);
+  // Attach no-op catch so an abandoned executePromise after timeout never causes UnhandledRejection
+  executePromise.catch(() => {});
+
+  try {
+    const data = await Promise.race([executePromise, timeoutPromise]);
+    return validateNonEmptyModelOutput(data, modelId);
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
+async function executeModelChainPass<T>(options: {
+  apiKey: string;
+  tier: AiTier;
+  timeoutMs: number;
+  isPersonalKey: boolean;
+  execute: CallGeminiWithFallbackOptions<T>['execute'];
+}): Promise<ChainPassSuccess<T> | ChainPassFailure> {
+  const passStartedAt = Date.now();
+  const modelChain = await resolveDynamicModelChain(options.tier, options.apiKey);
+  const ai = createGeminiClient(options.apiKey);
+  const errors: string[] = [];
+  let lastStatus: number | null = null;
+  let sawRateLimitError = false;
+
+  for (let i = 0; i < modelChain.length; i++) {
+    const modelId = modelChain[i];
+    try {
+      const data = await runSingleModelAttempt(
+        ai,
+        modelId,
+        options.tier,
+        options.timeoutMs,
+        options.execute,
+      );
+      return {
+        ok: true,
+        data,
+        usedModel: modelId,
+        tier: options.tier,
+      };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      const status = extractGeminiHttpStatus(error);
+      lastStatus = status ?? lastStatus;
+      errors.push(`[Model: ${modelId} | HTTP ${status ?? 'ERR'}]: ${message}`);
+
+      // Fast-fail immediately on authentication / permission errors (401/403)
+      if (isGeminiAuthError(status, message)) {
+        const authMessage = options.isPersonalKey
+          ? 'API_KEY_INVALID (401): API Key Gemini cá nhân không hợp lệ hoặc đã hết hạn. Vui lòng kiểm tra lại trong Cài đặt.'
+          : 'API_KEY_INVALID (401): API Key Gemini không hợp lệ hoặc đã hết hạn. Vui lòng kiểm tra lại trong Cài đặt.';
+        return {
+          ok: false,
+          errors,
+          lastStatus: 401,
+          sawRateLimitError: false,
+          exhausted: false,
+          authError: createStatusError(authMessage, 401),
+        };
+      }
+
+      if (isGeminiRateLimitError(status, message)) {
+        sawRateLimitError = true;
+      }
+
+      const hasNextModel = i < modelChain.length - 1;
+      if (hasNextModel && isGeminiFailoverError(status, error, message)) {
+        if (shouldBackoffBeforeNextModel(status, error, message)) {
+          const remainingMs = options.timeoutMs - (Date.now() - passStartedAt);
+          if (remainingMs > FAILOVER_BACKOFF_MS) {
+            await sleep(FAILOVER_BACKOFF_MS);
+          }
+        }
+        continue;
+      }
+
+      return {
+        ok: false,
+        errors,
+        lastStatus,
+        sawRateLimitError,
+        exhausted: !hasNextModel,
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    errors,
+    lastStatus,
+    sawRateLimitError,
+    exhausted: true,
+  };
+}
+
 /**
- * Unified Gemini execution wrapper v2:
- * - Always trims API key before initializing GoogleGenAI
- * - Resolves dynamic model chain via ListModels (fast / advanced / deep)
- * - Wraps each model attempt with AbortController + Promise.race timeout (with rejection guard)
- * - Fast-fails immediately on 401/403/API_KEY_INVALID/PERMISSION_DENIED
- * - Fails over immediately on timeout/404/429/500/502/503/504/empty response/network error
+ * Unified Gemini execution wrapper v2.1:
+ * - Always sanitizes/trims API key before initializing GoogleGenAI
+ * - Resolves dynamic model chain via ListModels (fast / advanced / deep), with 3-flash/2.5-flash rescue on `fast`
+ * - Wraps each attempt with AbortController + Promise.race timeout + automatic 400 `thinkingConfig` retry
+ * - Applies 500ms backoff before jumping to next model on 503/429/504/network errors (bounded by remaining timeout)
+ * - Fast-fails immediately on 401/403 (never falls back to server key on invalid personal key)
+ * - Automatically falls back once to `serverFallbackKey` on `fast` tier if entire personal key chain hits 429
  */
 export async function callGeminiWithFallback<T>(
   options: CallGeminiWithFallbackOptions<T>,
 ): Promise<CallGeminiWithFallbackResult<T>> {
   const startedAt = Date.now();
-  const trimmedKey = options.apiKey.trim();
+  const primaryKey = cleanApiKeyValue(options.apiKey);
+  const serverFallbackKey = cleanApiKeyValue(options.serverFallbackKey);
   const tier: AiTier = options.tier ?? 'fast';
 
-  if (!trimmedKey) {
-    throw new Error('API_KEY_INVALID: Missing Gemini API Key (401)');
+  if (!primaryKey) {
+    throw createStatusError('API_KEY_INVALID: Missing Gemini API Key (401)', 401);
   }
 
-  const modelChain = await resolveDynamicModelChain(tier, trimmedKey);
-  const ai = createGeminiClient(trimmedKey);
-  const errors: string[] = [];
+  const hasDistinctFallback = Boolean(serverFallbackKey && serverFallbackKey !== primaryKey);
 
-  for (let i = 0; i < modelChain.length; i++) {
-    const modelId = modelChain[i];
-    const controller = new AbortController();
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  const primaryPass = await executeModelChainPass<T>({
+    apiKey: primaryKey,
+    tier,
+    timeoutMs: options.timeoutMs,
+    isPersonalKey: hasDistinctFallback,
+    execute: options.execute,
+  });
 
-    const timeoutPromise = new Promise<never>((_resolve, reject) => {
-      timeoutId = setTimeout(() => {
-        controller.abort();
-        reject(new Error(`MODEL_TIMEOUT: ${modelId} exceeded ${options.timeoutMs}ms (504)`));
-      }, options.timeoutMs);
+  if (primaryPass.ok) {
+    return {
+      data: primaryPass.data,
+      usedModel: primaryPass.usedModel,
+      tier: primaryPass.tier,
+      latencyMs: Date.now() - startedAt,
+    };
+  }
+
+  // Never fall back to server key when personal key is invalid/expired (401/403)
+  if (primaryPass.authError) {
+    throw primaryPass.authError;
+  }
+
+  // Fallback once to server key on 'fast' tier when the entire primary key chain hit 429 rate limits
+  if (primaryPass.exhausted && primaryPass.sawRateLimitError && hasDistinctFallback) {
+    console.warn('[GeminiCore v2.1] Primary key hit 429 across chain; retrying once with server fallback key (tier=fast).');
+    const fallbackPass = await executeModelChainPass<T>({
+      apiKey: serverFallbackKey,
+      tier: 'fast',
+      timeoutMs: options.timeoutMs,
+      isPersonalKey: false,
+      execute: options.execute,
     });
 
-    const executePromise = Promise.resolve().then(() =>
-      options.execute(ai, modelId, controller.signal),
-    );
-    // Attach no-op catch so an abandoned executePromise after timeout never causes UnhandledRejection
-    executePromise.catch(() => {});
-
-    try {
-      const data = await Promise.race([executePromise, timeoutPromise]);
-
-      if (
-        data === null ||
-        data === undefined ||
-        (typeof data === 'string' && data.trim().length === 0)
-      ) {
-        throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty output (502)`);
-      }
-
-      if (typeof data === 'object' && 'candidates' in (data as object)) {
-        let extractedText: string | undefined;
-        try {
-          const maybeText = (data as { text?: unknown }).text;
-          extractedText = typeof maybeText === 'string' ? maybeText : undefined;
-        } catch {
-          extractedText = undefined;
-        }
-        if (!extractedText || extractedText.trim().length === 0) {
-          throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty candidate text (502)`);
-        }
-      }
-
+    if (fallbackPass.ok) {
       return {
-        data,
-        usedModel: modelId,
-        tier,
+        data: fallbackPass.data,
+        usedModel: fallbackPass.usedModel,
+        tier: fallbackPass.tier,
         latencyMs: Date.now() - startedAt,
       };
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      const status = extractGeminiHttpStatus(error);
-      errors.push(`[Model: ${modelId} | HTTP ${status ?? 'ERR'}]: ${message}`);
-
-      // Fast-fail immediately on authentication / permission errors
-      if (isGeminiAuthError(status, message)) {
-        throw error;
-      }
-
-      const hasNextModel = i < modelChain.length - 1;
-      if (hasNextModel && isGeminiFailoverError(status, error, message)) {
-        continue;
-      }
-
-      throw new Error(errors.join(' -> '));
-    } finally {
-      if (timeoutId !== null) {
-        clearTimeout(timeoutId);
-      }
     }
+
+    // If fallback server key had an auth issue, preserve the primary 429 error instead of blaming the user's key
+    if (fallbackPass.authError) {
+      throw createStatusError(
+        primaryPass.errors.join(' -> ') || 'Gemini API vượt quá giới hạn lượt gọi (429).',
+        429,
+      );
+    }
+
+    const combinedErrors = [...primaryPass.errors, ...fallbackPass.errors];
+    throw createStatusError(
+      combinedErrors.join(' -> ') || 'Tất cả model Gemini dự phòng đều đang bận.',
+      fallbackPass.lastStatus ?? primaryPass.lastStatus,
+    );
   }
 
-  throw new Error(errors.join(' -> ') || 'Tất cả model Gemini dự phòng đều đang bận.');
-}
-
-/**
- * Binds per-request API key, AI tier, and task-group timeout into AsyncLocalStorage
- * so downstream engine modules using `runWithFixedGeminiModels` / `withTimeout`
- * transparently run on AI Core v2 without modifying their signatures.
- */
-export function runWithGeminiExecutionContext<T>(
-  context: { apiKey: string; tier?: AiTier; timeoutMs: number },
-  fn: () => Promise<T>,
-): Promise<T> {
-  return geminiExecutionStorage.run(
-    {
-      apiKey: context.apiKey.trim(),
-      tier: context.tier ?? 'fast',
-      timeoutMs: context.timeoutMs,
-    },
-    fn,
+  throw createStatusError(
+    primaryPass.errors.join(' -> ') || 'Tất cả model Gemini dự phòng đều đang bận.',
+    primaryPass.lastStatus,
   );
-}
-
-/**
- * Backwards-compatible wrapper used by existing domain engines.
- * Delegates to AI Core v2 (`callGeminiWithFallback`) whenever an API key is available
- * in the current execution context or server environment.
- */
-export async function runWithFixedGeminiModels<T>(
-  task: (model: string) => Promise<T>,
-): Promise<{ data: T; usedModel: string }> {
-  const ctx = geminiExecutionStorage.getStore();
-  const effectiveKey = ctx?.apiKey || (process.env.GEMINI_API_KEY ?? '').trim();
-  const tier: AiTier = ctx?.tier ?? 'fast';
-  const timeoutMs = ctx?.timeoutMs ?? HEAVY_JSON_TIMEOUT_MS;
-
-  if (effectiveKey) {
-    const result = await callGeminiWithFallback<T>({
-      apiKey: effectiveKey,
-      tier,
-      timeoutMs,
-      execute: (_ai, modelId) => task(modelId),
-    });
-    return { data: result.data, usedModel: result.usedModel };
-  }
-
-  const errors: string[] = [];
-  for (let i = 0; i < FIXED_GEMINI_MODELS.length; i++) {
-    const model = FIXED_GEMINI_MODELS[i];
-    try {
-      const data = await task(model);
-      return { data, usedModel: model };
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      const status = extractGeminiHttpStatus(error);
-      errors.push(`[Model: ${model} | HTTP ${status ?? 'ERR'}]: ${message}`);
-
-      if (isGeminiAuthError(status, message)) {
-        throw error;
-      }
-
-      const hasNextModel = i < FIXED_GEMINI_MODELS.length - 1;
-      if (hasNextModel && isGeminiFailoverError(status, error, message)) {
-        continue;
-      }
-      throw new Error(errors.join(' -> '));
-    }
-  }
-
-  throw new Error(errors.join(' -> ') || 'Tất cả model Gemini dự phòng đều đang bận.');
 }

@@ -9,8 +9,14 @@ import type {
   ReadingQuestion,
   ReadingQuestionType,
 } from '../src/types/reading.ts';
-import { createGeminiClient, runWithFixedGeminiModels, withTimeout } from './geminiModels.ts';
-import { classifyPronunciationEvalError, sanitizeEvaluationApiKey } from './pronunciationEvaluator.ts';
+import {
+  buildTierGenerationConfig,
+  callGeminiWithFallback,
+  normalizeAiTier,
+  type AiTier,
+  type GeminiAuthOptions,
+} from './geminiModels.ts';
+import { classifyPronunciationEvalError } from './pronunciationEvaluator.ts';
 
 const PROCESS_TIMEOUT_MS = 35_000;
 const CHAT_TIMEOUT_MS = 25_000;
@@ -58,6 +64,7 @@ export interface ProcessReadingInput {
   folderId?: unknown;
   genre?: unknown;
   questionCount?: unknown;
+  tier?: unknown;
 }
 
 export interface ReadingCoachChatInput {
@@ -68,6 +75,7 @@ export interface ReadingCoachChatInput {
   isSubmitted?: unknown;
   history?: unknown;
   message?: unknown;
+  tier?: unknown;
 }
 
 export interface ReadingEngineResult<T> {
@@ -427,16 +435,15 @@ function parseJsonSafely<T>(rawText: string): T {
 }
 
 async function runStructuredReadingGemini<T>(
-  apiKey: unknown,
+  auth: GeminiAuthOptions,
+  tier: AiTier,
   systemInstruction: string,
   prompt: string,
   responseSchema: Schema,
   maxOutputTokens: number,
-  tag: string,
 ): Promise<{ data: T; model: string; latencyMs: number }> {
-  const startedAt = Date.now();
-  const resolved = sanitizeEvaluationApiKey(apiKey);
-  if (!resolved.key) {
+  const trimmedKey = auth.apiKey.trim();
+  if (!trimmedKey) {
     throw new ReadingServerError(
       401,
       'MISSING_KEY',
@@ -444,26 +451,31 @@ async function runStructuredReadingGemini<T>(
     );
   }
 
-  const ai = createGeminiClient(resolved.key);
-
-  const { data: response, usedModel } = await runWithFixedGeminiModels((model) =>
-    withTimeout(
-      ai.models.generateContent({
-        model,
+  const { data: text, usedModel, latencyMs } = await callGeminiWithFallback<string>({
+    apiKey: trimmedKey,
+    serverFallbackKey: auth.serverFallbackKey,
+    tier,
+    timeoutMs: PROCESS_TIMEOUT_MS,
+    execute: async (ai, modelId, signal) => {
+      const response = await ai.models.generateContent({
+        model: modelId,
         contents: prompt,
-        config: {
+        config: buildTierGenerationConfig(tier, modelId, {
           systemInstruction,
           maxOutputTokens,
+          abortSignal: signal,
           responseMimeType: 'application/json',
           responseSchema,
-        },
-      }),
-      PROCESS_TIMEOUT_MS,
-      `${tag}:${model}`,
-    ),
-  );
+        }),
+      });
+      const output = (response.text ?? '').trim();
+      if (!output) {
+        throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty reading JSON (502)`);
+      }
+      return output;
+    },
+  });
 
-  const text = (response.text ?? '').trim();
   if (!text) {
     throw new ReadingServerError(
       502,
@@ -476,7 +488,7 @@ async function runStructuredReadingGemini<T>(
   return {
     data: parsed,
     model: usedModel,
-    latencyMs: Date.now() - startedAt,
+    latencyMs,
   };
 }
 
@@ -486,8 +498,9 @@ function createPassageId(): string {
 
 export async function processReadingPassage(
   payload: ProcessReadingInput,
-  apiKey?: unknown,
+  auth: GeminiAuthOptions,
 ): Promise<ReadingEngineResult<ReadingPassage>> {
+  const tier = normalizeAiTier(payload.tier, 'fast');
   const rawMode = typeof payload.mode === 'string' ? payload.mode.trim() : '';
   if (!VALID_MODES.includes(rawMode as ReadingInputMode)) {
     throw new ReadingServerError(
@@ -590,12 +603,12 @@ export async function processReadingPassage(
       .join('\n\n');
 
     const { data, model, latencyMs } = await runStructuredReadingGemini<RawGeminiPassagePayload>(
-      apiKey,
+      auth,
+      tier,
       systemInstruction,
       prompt,
       QUESTIONS_ONLY_SCHEMA,
       4096,
-      'reading-digitize',
     );
 
     const questions = sanitizeQuestions(data.questions, paragraphs, MAX_DIGITIZED_QUESTIONS);
@@ -682,12 +695,12 @@ export async function processReadingPassage(
       .join('\n\n');
 
     const { data, model, latencyMs } = await runStructuredReadingGemini<RawGeminiPassagePayload>(
-      apiKey,
+      auth,
+      tier,
       systemInstruction,
       prompt,
       QUESTIONS_ONLY_SCHEMA,
       4096,
-      'reading-raw-passage',
     );
 
     const questions = sanitizeQuestions(data.questions, paragraphs, questionCount);
@@ -765,12 +778,12 @@ export async function processReadingPassage(
     .join('\n');
 
   const { data, model, latencyMs } = await runStructuredReadingGemini<RawGeminiPassagePayload>(
-    apiKey,
+    auth,
+    tier,
     systemInstruction,
     prompt,
     TOPIC_GENERATE_SCHEMA,
     4096,
-    'reading-topic-generate',
   );
 
   const rawParagraphs = Array.isArray(data.paragraphs)
@@ -969,9 +982,9 @@ function formatCoachHistory(rawHistory: unknown): string {
 
 export async function chatWithReadingCoach(
   payload: ReadingCoachChatInput,
-  apiKey?: unknown,
+  auth: GeminiAuthOptions,
 ): Promise<ReadingEngineResult<ReadingChatResponse>> {
-  const startedAt = Date.now();
+  const tier = normalizeAiTier(payload.tier, 'fast');
   const message = cleanStr(payload.message, MAX_CHAT_MESSAGE_CHARS);
   if (!message) {
     throw new ReadingServerError(400, 'INVALID_INPUT', 'Vui lòng nhập câu hỏi cho AI Reading Coach.');
@@ -986,8 +999,8 @@ export async function chatWithReadingCoach(
     );
   }
 
-  const resolved = sanitizeEvaluationApiKey(apiKey);
-  if (!resolved.key) {
+  const trimmedKey = auth.apiKey.trim();
+  if (!trimmedKey) {
     throw new ReadingServerError(
       401,
       'MISSING_KEY',
@@ -1025,23 +1038,29 @@ export async function chatWithReadingCoach(
     .filter(Boolean)
     .join('\n\n');
 
-  const ai = createGeminiClient(resolved.key);
-  const { data: response, usedModel } = await runWithFixedGeminiModels((model) =>
-    withTimeout(
-      ai.models.generateContent({
-        model,
+  const { data: reply, usedModel, latencyMs } = await callGeminiWithFallback<string>({
+    apiKey: trimmedKey,
+    serverFallbackKey: auth.serverFallbackKey,
+    tier,
+    timeoutMs: CHAT_TIMEOUT_MS,
+    execute: async (ai, modelId, signal) => {
+      const response = await ai.models.generateContent({
+        model: modelId,
         contents: prompt,
-        config: {
+        config: buildTierGenerationConfig(tier, modelId, {
           systemInstruction,
           maxOutputTokens: 1024,
-        },
-      }),
-      CHAT_TIMEOUT_MS,
-      `reading-chat:${model}`,
-    ),
-  );
+          abortSignal: signal,
+        }),
+      });
+      const output = (response.text ?? '').trim();
+      if (!output) {
+        throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty reading coach reply (502)`);
+      }
+      return output;
+    },
+  });
 
-  const reply = (response.text ?? '').trim();
   if (!reply) {
     throw new ReadingServerError(
       502,
@@ -1053,6 +1072,6 @@ export async function chatWithReadingCoach(
   return {
     result: { reply },
     model: usedModel,
-    latencyMs: Date.now() - startedAt,
+    latencyMs,
   };
 }

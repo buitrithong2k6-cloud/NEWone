@@ -9,9 +9,15 @@ import {
   type WordScoreStatus,
 } from '../src/types/pronunciation.ts';
 
-import { createGeminiClient, runWithFixedGeminiModels, withTimeout } from './geminiModels.ts';
+import {
+  buildTierGenerationConfig,
+  callGeminiWithFallback,
+  getInteractiveTimeoutMs,
+  normalizeAiTier,
+  type AiTier,
+} from './geminiModels.ts';
 
-const EVAL_TIMEOUT_MS = 25_000;
+const EVAL_TIMEOUT_MS = 28_000;
 const MAX_AUDIO_BASE64_LENGTH = 4_800_000;
 const MIN_AUDIO_BASE64_LENGTH = 200;
 
@@ -53,7 +59,9 @@ export interface EvaluatePronunciationInput {
   audioBase64: unknown;
   mimeType: unknown;
   targetText: unknown;
-  apiKey?: unknown;
+  tier?: unknown;
+  apiKey: string;
+  serverFallbackKey?: string;
 }
 
 export interface EvaluatePronunciationOutput {
@@ -72,30 +80,6 @@ export class PronunciationServerError extends Error {
     this.status = status;
     this.code = code;
   }
-}
-
-export function sanitizeEvaluationApiKey(rawKey: unknown): {
-  key: string;
-  source: 'user' | 'env' | 'none';
-} {
-  const cleanedUserKey =
-    typeof rawKey === 'string'
-      ? rawKey.trim().replace(/[^\x21-\x7E]/g, '')
-      : '';
-
-  if (cleanedUserKey.length > 0 && cleanedUserKey !== 'MY_GEMINI_API_KEY') {
-    return { key: cleanedUserKey, source: 'user' };
-  }
-
-  const cleanedEnvKey = (process.env.GEMINI_API_KEY ?? '')
-    .trim()
-    .replace(/[^\x21-\x7E]/g, '');
-
-  if (cleanedEnvKey.length > 0 && cleanedEnvKey !== 'MY_GEMINI_API_KEY') {
-    return { key: cleanedEnvKey, source: 'env' };
-  }
-
-  return { key: '', source: 'none' };
 }
 
 export function normalizeAudioMimeType(rawMime: unknown): string {
@@ -398,7 +382,7 @@ export function classifyPronunciationEvalError(err: unknown): {
     return {
       status: 401,
       code: 'INVALID_KEY',
-      error: 'API Key Gemini không hợp lệ hoặc không có quyền truy cập. Vui lòng kiểm tra lại trong Cài đặt API Key.',
+      error: 'API Key Gemini cá nhân không hợp lệ hoặc đã hết hạn. Vui lòng kiểm tra lại trong Cài đặt API Key.',
     };
   }
 
@@ -491,8 +475,8 @@ export async function evaluatePronunciationAudio(
     );
   }
 
-  const resolvedKey = sanitizeEvaluationApiKey(input.apiKey);
-  if (!resolvedKey.key) {
+  const trimmedKey = input.apiKey.trim();
+  if (!trimmedKey) {
     throw new PronunciationServerError(
       401,
       'MISSING_KEY',
@@ -500,7 +484,7 @@ export async function evaluatePronunciationAudio(
     );
   }
 
-  const ai = createGeminiClient(resolvedKey.key);
+  const tier: AiTier = normalizeAiTier(input.tier, 'fast');
 
   const systemInstruction = [
     'You are a strict, objective American English (US) pronunciation evaluator and expert coach evaluating a learner audio recording against a target English sentence.',
@@ -580,10 +564,14 @@ export async function evaluatePronunciationAudio(
 
   const userPrompt = `Target US English sentence to evaluate against:\n"${targetText}"`;
 
-  const { data: response, usedModel } = await runWithFixedGeminiModels((modelName) =>
-    withTimeout(
-      ai.models.generateContent({
-        model: modelName,
+  const { data: responseText, usedModel, latencyMs } = await callGeminiWithFallback<string>({
+    apiKey: trimmedKey,
+    serverFallbackKey: input.serverFallbackKey,
+    tier,
+    timeoutMs: EVAL_TIMEOUT_MS,
+    execute: async (ai, modelId, signal) => {
+      const response = await ai.models.generateContent({
+        model: modelId,
         contents: {
           parts: [
             {
@@ -597,20 +585,21 @@ export async function evaluatePronunciationAudio(
             },
           ],
         },
-        config: {
+        config: buildTierGenerationConfig(tier, modelId, {
           systemInstruction,
           maxOutputTokens: 1200,
+          abortSignal: signal,
           responseMimeType: 'application/json',
           responseSchema,
-        },
-      }),
-      EVAL_TIMEOUT_MS,
-      `pronunciation:${modelName}`,
-    ),
-  );
-
-  const responseText = (response.text ?? '').trim();
-  const selectedModel = usedModel;
+        }),
+      });
+      const output = (response.text ?? '').trim();
+      if (!output) {
+        throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty pronunciation JSON (502)`);
+      }
+      return output;
+    },
+  });
 
   if (!responseText) {
     throw new PronunciationServerError(
@@ -620,9 +609,15 @@ export async function evaluatePronunciationAudio(
     );
   }
 
+  const strippedJson = responseText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
   let parsed: RawPronunciationPayload;
   try {
-    parsed = JSON.parse(responseText) as RawPronunciationPayload;
+    parsed = JSON.parse(strippedJson) as RawPronunciationPayload;
   } catch {
     throw new PronunciationServerError(
       502,
@@ -633,8 +628,8 @@ export async function evaluatePronunciationAudio(
 
   return {
     result: sanitizePronunciationPayload(parsed, targetText),
-    model: selectedModel,
-    latencyMs: Date.now() - startedAt,
+    model: usedModel,
+    latencyMs: latencyMs || Date.now() - startedAt,
   };
 }
 
@@ -645,7 +640,9 @@ export interface AskSpeakingCoachInput {
   wordIssues?: unknown;
   history?: unknown;
   question: unknown;
-  apiKey?: unknown;
+  tier?: unknown;
+  apiKey: string;
+  serverFallbackKey?: string;
 }
 
 export interface AskSpeakingCoachOutput {
@@ -669,12 +666,12 @@ export async function askSpeakingCoach(
     throw new PronunciationServerError(400, 'INVALID_REQUEST', 'Thiếu câu hỏi cho AI Coach.');
   }
 
-  const rawKey = sanitizeEvaluationApiKey(input.apiKey);
-  if (!rawKey.key) {
+  const trimmedKey = input.apiKey.trim();
+  if (!trimmedKey) {
     throw new PronunciationServerError(401, 'MISSING_KEY', 'Chưa có Gemini API Key.');
   }
 
-  const ai = createGeminiClient(rawKey.key);
+  const tier: AiTier = normalizeAiTier(input.tier, 'fast');
 
   const history = Array.isArray(input.history)
     ? input.history
@@ -720,23 +717,28 @@ export async function askSpeakingCoach(
   ];
 
 
-  const { data: response, usedModel } = await runWithFixedGeminiModels((modelName) =>
-    withTimeout(
-      ai.models.generateContent({
-        model: modelName,
+  const { data: responseText, usedModel, latencyMs } = await callGeminiWithFallback<string>({
+    apiKey: trimmedKey,
+    serverFallbackKey: input.serverFallbackKey,
+    tier,
+    timeoutMs: getInteractiveTimeoutMs(tier),
+    execute: async (ai, modelId, signal) => {
+      const response = await ai.models.generateContent({
+        model: modelId,
         contents,
-        config: {
+        config: buildTierGenerationConfig(tier, modelId, {
           systemInstruction,
           maxOutputTokens: 800,
-        },
-      }),
-      20_000,
-      `coach:${modelName}`,
-    ),
-  );
-
-  const responseText = (response.text ?? '').trim();
-  const selectedModel = usedModel;
+          abortSignal: signal,
+        }),
+      });
+      const output = (response.text ?? '').trim();
+      if (!output) {
+        throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty speaking coach reply (502)`);
+      }
+      return output;
+    },
+  });
 
   if (!responseText) {
     throw new PronunciationServerError(502, 'NETWORK_ERROR', 'AI Coach không phản hồi.');
@@ -744,7 +746,7 @@ export async function askSpeakingCoach(
 
   return {
     result: { answer: responseText },
-    model: selectedModel,
-    latencyMs: Date.now() - startedAt,
+    model: usedModel,
+    latencyMs: latencyMs || Date.now() - startedAt,
   };
 }

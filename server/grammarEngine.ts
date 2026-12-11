@@ -1,4 +1,3 @@
-import { ThinkingLevel } from '@google/genai';
 import {
   cleanTranslationOutput,
   sanitizeLatexContent,
@@ -10,17 +9,16 @@ import type {
   GrammarTranslateResponse,
 } from '../src/modules/grammar/grammarTypes.ts';
 import {
+  buildTierGenerationConfig,
   callGeminiWithFallback,
   extractGeminiHttpStatus,
   FAST_LOOKUP_TIMEOUT_MS,
   getInteractiveTimeoutMs,
   isGeminiAuthError,
-  isThinkingConfigParamError,
   normalizeAiTier,
-  shouldUseMinimalThinking,
   type AiTier,
+  type GeminiAuthOptions,
 } from './geminiModels.ts';
-import { sanitizeEvaluationApiKey } from './pronunciationEvaluator.ts';
 
 const TRANSLATE_MAX_OUTPUT_TOKENS = 160;
 const DIAGNOSE_MAX_OUTPUT_TOKENS = 512;
@@ -125,7 +123,7 @@ export function classifyGrammarEngineError(err: unknown): {
     return {
       status: 401,
       code: 'INVALID_KEY',
-      error: 'API Key Gemini không hợp lệ hoặc không có quyền truy cập. Vui lòng kiểm tra lại trong Cài đặt.',
+      error: 'API Key Gemini cá nhân không hợp lệ hoặc đã hết hạn. Vui lòng kiểm tra lại trong Cài đặt.',
     };
   }
   if (status === 429 || lower.includes('resource_exhausted') || lower.includes('quota')) {
@@ -177,13 +175,15 @@ export function classifyGrammarEngineError(err: unknown): {
 }
 
 /**
- * Executes a grammar AI call via AI Core v2 (`callGeminiWithFallback`):
+ * Executes a grammar AI call via AI Core v2.1 (`callGeminiWithFallback`):
  * - Uses dynamic ListModels model chain for the requested tier (fast / advanced / deep)
- * - Uses ThinkingLevel.MINIMAL on `fast` tier (with 400 fallback for non-thinking models)
+ * - Uses `buildTierGenerationConfig` with built-in 400 thinkingConfig auto-retry
  * - Stops immediately on 401/403 API key errors and fails over on timeout/404/429/5xx/empty
+ * - Supports automatic 429 fallback to `serverFallbackKey` on `fast` tier
  */
 async function runGrammarGemini(options: {
-  apiKey?: unknown;
+  apiKey: string;
+  serverFallbackKey?: string;
   tier: AiTier;
   systemInstruction: string;
   prompt: string;
@@ -191,8 +191,7 @@ async function runGrammarGemini(options: {
   timeoutMs: number;
   emptyErrorMessage: string;
 }): Promise<{ text: string; model: string; latencyMs: number }> {
-  const resolved = sanitizeEvaluationApiKey(options.apiKey);
-  const trimmedKey = resolved.key.trim();
+  const trimmedKey = options.apiKey.trim();
   if (!trimmedKey) {
     throw new GrammarServerError(
       401,
@@ -204,41 +203,23 @@ async function runGrammarGemini(options: {
   try {
     const { data: text, usedModel, latencyMs } = await callGeminiWithFallback<string>({
       apiKey: trimmedKey,
+      serverFallbackKey: options.serverFallbackKey,
       tier: options.tier,
       timeoutMs: options.timeoutMs,
       execute: async (ai, modelId, signal) => {
-        const invoke = async (useMinimalThinking: boolean): Promise<string> => {
-          const response = await ai.models.generateContent({
-            model: modelId,
-            contents: options.prompt,
-            config: {
-              systemInstruction: options.systemInstruction,
-              maxOutputTokens: options.maxOutputTokens,
-              abortSignal: signal,
-              ...(useMinimalThinking
-                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
-                : {}),
-            },
-          });
-          return (response.text ?? '').trim();
-        };
-
-        const useMinimal = shouldUseMinimalThinking(options.tier, modelId);
-        let output: string;
-        try {
-          output = await invoke(useMinimal);
-        } catch (thinkingErr) {
-          if (useMinimal && isThinkingConfigParamError(thinkingErr)) {
-            output = await invoke(false);
-          } else {
-            throw thinkingErr;
-          }
-        }
-
+        const response = await ai.models.generateContent({
+          model: modelId,
+          contents: options.prompt,
+          config: buildTierGenerationConfig(options.tier, modelId, {
+            systemInstruction: options.systemInstruction,
+            maxOutputTokens: options.maxOutputTokens,
+            abortSignal: signal,
+          }),
+        });
+        const output = (response.text ?? '').trim();
         if (!output) {
           throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty text (502)`);
         }
-
         return output;
       },
     });
@@ -256,7 +237,7 @@ async function runGrammarGemini(options: {
       throw new GrammarServerError(
         401,
         'INVALID_KEY',
-        'API Key Gemini không hợp lệ hoặc không có quyền truy cập. Vui lòng kiểm tra lại trong Cài đặt.',
+        'API Key Gemini cá nhân không hợp lệ hoặc đã hết hạn. Vui lòng kiểm tra lại trong Cài đặt.',
       );
     }
 
@@ -270,11 +251,11 @@ async function runGrammarGemini(options: {
 
 /**
  * POST /api/grammar/translate
- * Ultra-fast Vietnamese translation (8s timeout, 160 output tokens, ThinkingLevel.MINIMAL).
+ * Ultra-fast Vietnamese translation (10s timeout, 160 output tokens, ThinkingLevel.MINIMAL).
  */
 export async function translateGrammarText(
   input: GrammarTranslateInput,
-  apiKey?: unknown,
+  auth: GeminiAuthOptions,
 ): Promise<GrammarEngineResult<GrammarTranslateResponse>> {
   const text = cleanStr(input.text, MAX_TRANSLATE_TEXT_CHARS);
   if (!text) {
@@ -294,7 +275,8 @@ export async function translateGrammarText(
     : `Dịch sang tiếng Việt: ${text}`;
 
   const { text: rawOutput, model, latencyMs } = await runGrammarGemini({
-    apiKey,
+    apiKey: auth.apiKey,
+    serverFallbackKey: auth.serverFallbackKey,
     tier: 'fast',
     systemInstruction,
     prompt,
@@ -331,7 +313,7 @@ function normalizeQuestionTypeLabel(raw: unknown): string {
  */
 export async function diagnoseGrammarMistake(
   input: GrammarDiagnoseInput,
-  apiKey?: unknown,
+  auth: GeminiAuthOptions,
 ): Promise<GrammarEngineResult<GrammarDiagnoseResponse>> {
   const questionPrompt = cleanStr(input.questionPrompt, MAX_PROMPT_CHARS);
   if (!questionPrompt) {
@@ -379,7 +361,8 @@ export async function diagnoseGrammarMistake(
 
   const tier = normalizeAiTier(input.tier, 'fast');
   const { text: rawOutput, model, latencyMs } = await runGrammarGemini({
-    apiKey,
+    apiKey: auth.apiKey,
+    serverFallbackKey: auth.serverFallbackKey,
     tier,
     systemInstruction,
     prompt: promptLines.join('\n'),
@@ -406,7 +389,7 @@ export async function diagnoseGrammarMistake(
  */
 export async function summarizeGrammarTopic(
   input: GrammarSummarizeInput,
-  apiKey?: unknown,
+  auth: GeminiAuthOptions,
 ): Promise<GrammarEngineResult<GrammarSummarizeResponse>> {
   const topicTitle = cleanStr(input.topicTitle, MAX_TOPIC_TITLE_CHARS) || 'Chuyên đề Ngữ pháp';
 
@@ -467,7 +450,8 @@ export async function summarizeGrammarTopic(
 
   const tier = normalizeAiTier(input.tier, 'fast');
   const { text: rawOutput, model, latencyMs } = await runGrammarGemini({
-    apiKey,
+    apiKey: auth.apiKey,
+    serverFallbackKey: auth.serverFallbackKey,
     tier,
     systemInstruction,
     prompt,
@@ -494,7 +478,7 @@ export async function summarizeGrammarTopic(
  */
 export async function askGrammarFollowUp(
   input: GrammarFollowUpInput,
-  apiKey?: unknown,
+  auth: GeminiAuthOptions,
 ): Promise<GrammarEngineResult<GrammarFollowUpResponse>> {
   const questionPrompt = cleanStr(input.questionPrompt, MAX_PROMPT_CHARS);
   if (!questionPrompt) {
@@ -543,7 +527,8 @@ export async function askGrammarFollowUp(
 
   const tier = normalizeAiTier(input.tier, 'fast');
   const { text: rawOutput, model, latencyMs } = await runGrammarGemini({
-    apiKey,
+    apiKey: auth.apiKey,
+    serverFallbackKey: auth.serverFallbackKey,
     tier,
     systemInstruction,
     prompt: promptParts.join('\n\n'),

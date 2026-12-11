@@ -18,5 +18,9 @@
 
 ## 3. Kiểm thử & Bảo mật (QA & Security Gate)
 - Không bao giờ đặt API Key hoặc thông tin nhạy cảm trực tiếp ở mã nguồn phía giao diện (Client-side); luôn đưa vào biến môi trường / Secrets.
-- **Kỷ luật gọi Lõi AI Chung v2:** Mọi yêu cầu gọi Gemini API ở backend PHẢI đi qua `callGeminiWithFallback` trong `server/geminiModels.ts` với đúng `AiTier` (`fast` / `advanced` / `deep`) và ngưỡng `timeoutMs` phù hợp nhóm tác vụ; tuyệt đối KHÔNG đưa thư viện `@google/genai` xuống client; mọi thao tác `localStorage` / `IndexedDB` phải bọc trong `try/catch` an toàn cho Safari Private Mode.
+- **Kỷ luật gọi Lõi AI Chung v2 & v2.1 (`server/`):** 
+  - Mọi yêu cầu gọi Gemini API ở backend PHẢI đi qua `callGeminiWithFallback` trong `server/geminiModels.ts` với đúng `AiTier` (`fast` / `advanced` / `deep`) và ngưỡng `timeoutMs` phù hợp nhóm tác vụ; tuyệt đối KHÔNG đưa thư viện `@google/genai` xuống client; mọi thao tác `localStorage` / `IndexedDB` phải bọc trong `try/catch` an toàn cho Safari Private Mode.
+  - 100% endpoint gọi Gemini phải đi qua `callGeminiWithFallback` và dùng duy nhất `resolveGeminiApiKey(req)` từ `server/geminiModels.ts`.
+  - Tuyệt đối KHÔNG tự khởi tạo `GoogleGenAI` rời rạc, KHÔNG tạo thêm hàm đọc API Key riêng ở từng file và KHÔNG dùng lại wrapper cũ `runWithFixedGeminiModels`.
+  - Giữ nguyên chính sách lỗi key: `401/403` dừng ngay (`fast-fail`), `429` trên key cá nhân mới được phép lùi sang `process.env.GEMINI_API_KEY` dự phòng.
 - Trước khi báo hoàn thành một tính năng, phải tự rà soát các trường hợp lỗi (dữ liệu rỗng, nhập sai định dạng, hiển thị tốt trên màn hình iPad).

@@ -3,13 +3,12 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { ThinkingLevel, Type, type Schema } from '@google/genai';
+import { Type, type Schema } from '@google/genai';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import {
   askSpeakingCoach,
   classifyPronunciationEvalError,
   evaluatePronunciationAudio,
-  sanitizeEvaluationApiKey,
 } from './server/pronunciationEvaluator.ts';
 import {
   askWritingTutor,
@@ -30,14 +29,13 @@ import {
   translateGrammarText,
 } from './server/grammarEngine.ts';
 import {
+  buildTierGenerationConfig,
   callGeminiWithFallback,
   FAST_LOOKUP_TIMEOUT_MS,
   getInteractiveTimeoutMs,
   HEAVY_JSON_TIMEOUT_MS,
-  isThinkingConfigParamError,
   normalizeAiTier,
-  runWithGeminiExecutionContext,
-  shouldUseMinimalThinking,
+  resolveGeminiApiKey,
   withTimeout,
   type AiTier,
 } from './server/geminiModels.ts';
@@ -69,6 +67,7 @@ interface RawDictionaryPayload {
 
 async function runStructuredGeminiJson<T>(options: {
   apiKey: string;
+  serverFallbackKey?: string;
   tier?: AiTier;
   systemInstruction: string;
   prompt: string;
@@ -84,43 +83,25 @@ async function runStructuredGeminiJson<T>(options: {
 
   const { data: rawText, usedModel } = await callGeminiWithFallback<string>({
     apiKey: options.apiKey.trim(),
+    serverFallbackKey: options.serverFallbackKey,
     tier,
     timeoutMs: options.timeoutMs,
     execute: async (ai, modelId, signal) => {
-      const invoke = async (useMinimalThinking: boolean): Promise<string> => {
-        const response = await ai.models.generateContent({
-          model: modelId,
-          contents: options.prompt,
-          config: {
-            systemInstruction: options.systemInstruction,
-            maxOutputTokens: options.maxOutputTokens,
-            abortSignal: signal,
-            ...(useMinimalThinking
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
-              : {}),
-            responseMimeType: 'application/json',
-            responseSchema: options.responseSchema,
-          },
-        });
-        return (response.text ?? '').trim();
-      };
-
-      const useMinimal = shouldUseMinimalThinking(tier, modelId);
-      let output: string;
-      try {
-        output = await invoke(useMinimal);
-      } catch (thinkingErr) {
-        if (useMinimal && isThinkingConfigParamError(thinkingErr)) {
-          output = await invoke(false);
-        } else {
-          throw thinkingErr;
-        }
-      }
-
+      const response = await ai.models.generateContent({
+        model: modelId,
+        contents: options.prompt,
+        config: buildTierGenerationConfig(tier, modelId, {
+          systemInstruction: options.systemInstruction,
+          maxOutputTokens: options.maxOutputTokens,
+          abortSignal: signal,
+          responseMimeType: 'application/json',
+          responseSchema: options.responseSchema,
+        }),
+      });
+      const output = (response.text ?? '').trim();
       if (!output) {
         throw new Error(`EMPTY_RESPONSE: ${modelId} returned empty JSON (502)`);
       }
-
       return output;
     },
   });
@@ -138,8 +119,14 @@ async function runStructuredGeminiJson<T>(options: {
     return null;
   }
 
+  const strippedJson = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
   try {
-    return JSON.parse(rawText) as T;
+    return JSON.parse(strippedJson) as T;
   } catch {
     options.res.status(502).json({
       code: 'NETWORK_ERROR',
@@ -159,13 +146,14 @@ function classifyGeminiError(err: unknown, modelName?: string): { status: number
   if (
     lower.includes('api_key_invalid') ||
     lower.includes('invalid api key') ||
+    lower.includes('api key not valid') ||
     lower.includes('permission_denied') ||
     lower.includes('unauthenticated') ||
     /\b(401|403)\b/.test(lower)
   ) {
     status = 401;
     code = 'INVALID_KEY';
-    message = 'API Key Gemini không hợp lệ hoặc không có quyền truy cập.';
+    message = 'API Key Gemini cá nhân không hợp lệ hoặc đã hết hạn. Vui lòng kiểm tra lại trong Cài đặt.';
   } else if (lower.includes('503') || lower.includes('unavailable') || lower.includes('overloaded') || lower.includes('high demand')) {
     status = 503;
     code = 'OVERLOADED';
@@ -196,30 +184,6 @@ function classifyGeminiError(err: unknown, modelName?: string): { status: number
   };
 }
 
-function resolveApiKey(req: Request, bodyApiKey?: unknown): string {
-  const headerKey = req.header('x-gemini-api-key');
-  const candidate =
-    typeof headerKey === 'string' && headerKey.trim().length > 0
-      ? headerKey.trim()
-      : typeof bodyApiKey === 'string'
-        ? bodyApiKey.trim()
-        : bodyApiKey;
-  return sanitizeEvaluationApiKey(candidate).key.trim();
-}
-
-function resolveBodyFirstApiKey(req: Request, bodyApiKey?: unknown): {
-  rawKey: string | undefined;
-  effectiveKey: string;
-} {
-  const trimmedBody = typeof bodyApiKey === 'string' ? bodyApiKey.trim() : '';
-  const trimmedHeader = (req.header('x-gemini-api-key') ?? '').trim();
-  const rawKey = trimmedBody || trimmedHeader || undefined;
-  return {
-    rawKey,
-    effectiveKey: sanitizeEvaluationApiKey(rawKey).key.trim(),
-  };
-}
-
 const app = express();
 app.use(express.json({ limit: '5mb' }));
 
@@ -243,8 +207,8 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
       return;
     }
 
-    const apiKey = resolveApiKey(req, body.apiKey);
-    if (!apiKey) {
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
+    if (!primaryKey) {
       res.status(401).json({
         code: 'MISSING_KEY',
         error:
@@ -303,7 +267,8 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
     };
 
     const parsed = await runStructuredGeminiJson<RawDictionaryPayload>({
-      apiKey,
+      apiKey: primaryKey,
+      serverFallbackKey,
       tier: 'fast',
       systemInstruction,
       prompt,
@@ -445,8 +410,8 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
       return;
     }
 
-    const apiKey = resolveApiKey(req, body.apiKey);
-    if (!apiKey) {
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
+    if (!primaryKey) {
       res.status(401).json({
         code: 'MISSING_KEY',
         error:
@@ -540,7 +505,8 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
 
     const isLongPassageInput = rawInput.length > 160 || rawInput.includes('\n');
     const parsed = await runStructuredGeminiJson<RawVocabGeneratePayload>({
-      apiKey,
+      apiKey: primaryKey,
+      serverFallbackKey,
       tier,
       systemInstruction,
       prompt: `Input (${exampleLevel}):\n${rawInput}`,
@@ -693,8 +659,8 @@ app.post('/api/vocab/lookup-phrase', async (req: Request, res: Response) => {
       return;
     }
 
-    const apiKey = resolveApiKey(req, body.apiKey);
-    if (!apiKey) {
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
+    if (!primaryKey) {
       res.status(401).json({
         code: 'MISSING_KEY',
         error: 'Chưa có Gemini API Key. Hãy nhập API Key cá nhân trong phần Cài đặt (biểu tượng bánh răng).',
@@ -731,7 +697,8 @@ app.post('/api/vocab/lookup-phrase', async (req: Request, res: Response) => {
     };
 
     const parsed = await runStructuredGeminiJson<RawPhraseLookupPayload>({
-      apiKey,
+      apiKey: primaryKey,
+      serverFallbackKey,
       tier,
       systemInstruction,
       prompt,
@@ -1141,19 +1108,17 @@ app.post('/api/pronunciation/evaluate', async (req: Request, res: Response) => {
       apiKey?: unknown;
     };
 
-    const { rawKey, effectiveKey } = resolveBodyFirstApiKey(req, body?.apiKey);
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
     const tier = normalizeAiTier(body?.tier, 'fast');
 
-    const evaluated = await runWithGeminiExecutionContext(
-      { apiKey: effectiveKey, tier, timeoutMs: HEAVY_JSON_TIMEOUT_MS },
-      () =>
-        evaluatePronunciationAudio({
-          audioBase64: body?.audioBase64,
-          mimeType: body?.mimeType,
-          targetText: body?.targetText,
-          apiKey: rawKey,
-        }),
-    );
+    const evaluated = await evaluatePronunciationAudio({
+      audioBase64: body?.audioBase64,
+      mimeType: body?.mimeType,
+      targetText: body?.targetText,
+      tier,
+      apiKey: primaryKey,
+      serverFallbackKey,
+    });
 
     if (evaluated.model) {
       res.setHeader('x-gemini-model', evaluated.model);
@@ -1187,22 +1152,20 @@ app.post('/api/pronunciation/coach', async (req: Request, res: Response) => {
       tier?: unknown;
       apiKey?: unknown;
     };
-    const { rawKey, effectiveKey } = resolveBodyFirstApiKey(req, body?.apiKey);
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
     const tier = normalizeAiTier(body?.tier, 'fast');
 
-    const coached = await runWithGeminiExecutionContext(
-      { apiKey: effectiveKey, tier, timeoutMs: getInteractiveTimeoutMs(tier) },
-      () =>
-        askSpeakingCoach({
-          targetText: body?.targetText,
-          heardTranscript: body?.heardTranscript,
-          score: body?.score,
-          wordIssues: body?.wordIssues,
-          history: body?.history,
-          question: body?.question,
-          apiKey: rawKey,
-        }),
-    );
+    const coached = await askSpeakingCoach({
+      targetText: body?.targetText,
+      heardTranscript: body?.heardTranscript,
+      score: body?.score,
+      wordIssues: body?.wordIssues,
+      history: body?.history,
+      question: body?.question,
+      tier,
+      apiKey: primaryKey,
+      serverFallbackKey,
+    });
 
     if (coached.model) {
       res.setHeader('x-gemini-model', coached.model);
@@ -1229,12 +1192,14 @@ app.post('/api/pronunciation/coach', async (req: Request, res: Response) => {
 app.post('/api/writing/generate', async (req: Request, res: Response) => {
   try {
     const body = req.body as { topic?: unknown; level?: unknown; tier?: unknown; apiKey?: unknown };
-    const { rawKey, effectiveKey } = resolveBodyFirstApiKey(req, body?.apiKey);
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
     const tier = normalizeAiTier(body?.tier, 'fast');
 
-    const generated = await runWithGeminiExecutionContext(
-      { apiKey: effectiveKey, tier, timeoutMs: HEAVY_JSON_TIMEOUT_MS },
-      () => generateWritingLesson(body?.topic, body?.level, rawKey),
+    const generated = await generateWritingLesson(
+      body?.topic,
+      body?.level,
+      { apiKey: primaryKey, serverFallbackKey },
+      tier,
     );
     if (generated.model) {
       res.setHeader('x-gemini-model', generated.model);
@@ -1261,24 +1226,21 @@ app.post('/api/writing/evaluate', async (req: Request, res: Response) => {
       tier?: unknown;
       apiKey?: unknown;
     };
-    const { rawKey, effectiveKey } = resolveBodyFirstApiKey(req, body?.apiKey);
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
     const tier = normalizeAiTier(body?.tier, 'fast');
 
-    const evaluated = await runWithGeminiExecutionContext(
-      { apiKey: effectiveKey, tier, timeoutMs: HEAVY_JSON_TIMEOUT_MS },
-      () =>
-        evaluateWritingSegment(
-          {
-            segmentIndex: body?.segmentIndex,
-            vietnamese: body?.vietnamese,
-            userTranslation: body?.userTranslation,
-            previousVietnamese: body?.previousVietnamese,
-            previousEnglish: body?.previousEnglish,
-            level: body?.level,
-            targetHints: body?.targetHints,
-          },
-          rawKey,
-        ),
+    const evaluated = await evaluateWritingSegment(
+      {
+        segmentIndex: body?.segmentIndex,
+        vietnamese: body?.vietnamese,
+        userTranslation: body?.userTranslation,
+        previousVietnamese: body?.previousVietnamese,
+        previousEnglish: body?.previousEnglish,
+        level: body?.level,
+        targetHints: body?.targetHints,
+        tier,
+      },
+      { apiKey: primaryKey, serverFallbackKey },
     );
     if (evaluated.model) {
       res.setHeader('x-gemini-model', evaluated.model);
@@ -1307,26 +1269,23 @@ app.post('/api/writing/tutor', async (req: Request, res: Response) => {
       tier?: unknown;
       apiKey?: unknown;
     };
-    const { rawKey, effectiveKey } = resolveBodyFirstApiKey(req, body?.apiKey);
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
     const tier = normalizeAiTier(body?.tier, 'fast');
 
-    const answered = await runWithGeminiExecutionContext(
-      { apiKey: effectiveKey, tier, timeoutMs: getInteractiveTimeoutMs(tier) },
-      () =>
-        askWritingTutor(
-          {
-            segmentIndex: body?.segmentIndex,
-            vietnamese: body?.vietnamese,
-            userTranslation: body?.userTranslation,
-            previousVietnamese: body?.previousVietnamese,
-            previousEnglish: body?.previousEnglish,
-            level: body?.level,
-            lastEvaluation: body?.lastEvaluation,
-            history: body?.history,
-            question: body?.question,
-          },
-          rawKey,
-        ),
+    const answered = await askWritingTutor(
+      {
+        segmentIndex: body?.segmentIndex,
+        vietnamese: body?.vietnamese,
+        userTranslation: body?.userTranslation,
+        previousVietnamese: body?.previousVietnamese,
+        previousEnglish: body?.previousEnglish,
+        level: body?.level,
+        lastEvaluation: body?.lastEvaluation,
+        history: body?.history,
+        question: body?.question,
+        tier,
+      },
+      { apiKey: primaryKey, serverFallbackKey },
     );
     if (answered.model) {
       res.setHeader('x-gemini-model', answered.model);
@@ -1359,30 +1318,24 @@ app.post('/api/reading/process', async (req: Request, res: Response) => {
       apiKey?: unknown;
     };
 
-    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
-    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-    const rawKey = headerKey || bodyKey || undefined;
-    const effectiveKey = sanitizeEvaluationApiKey(rawKey).key.trim();
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
     const tier = normalizeAiTier(body.tier, 'fast');
 
-    const processed = await runWithGeminiExecutionContext(
-      { apiKey: effectiveKey, tier, timeoutMs: HEAVY_JSON_TIMEOUT_MS },
-      () =>
-        processReadingPassage(
-          {
-            mode: body.mode,
-            title: body.title,
-            rawText: body.rawText,
-            rawQuestions: body.rawQuestions,
-            topic: body.topic,
-            cefrLevel: body.cefrLevel,
-            topicTag: body.topicTag,
-            folderId: body.folderId,
-            genre: body.genre,
-            questionCount: body.questionCount,
-          },
-          rawKey,
-        ),
+    const processed = await processReadingPassage(
+      {
+        mode: body.mode,
+        title: body.title,
+        rawText: body.rawText,
+        rawQuestions: body.rawQuestions,
+        topic: body.topic,
+        cefrLevel: body.cefrLevel,
+        topicTag: body.topicTag,
+        folderId: body.folderId,
+        genre: body.genre,
+        questionCount: body.questionCount,
+        tier,
+      },
+      { apiKey: primaryKey, serverFallbackKey },
     );
 
     if (processed.model) {
@@ -1414,27 +1367,21 @@ app.post('/api/reading/chat', async (req: Request, res: Response) => {
       apiKey?: unknown;
     };
 
-    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
-    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-    const rawKey = headerKey || bodyKey || undefined;
-    const effectiveKey = sanitizeEvaluationApiKey(rawKey).key.trim();
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
     const tier = normalizeAiTier(body.tier, 'fast');
 
-    const chatted = await runWithGeminiExecutionContext(
-      { apiKey: effectiveKey, tier, timeoutMs: getInteractiveTimeoutMs(tier) },
-      () =>
-        chatWithReadingCoach(
-          {
-            passageTitle: body.passageTitle,
-            paragraphs: body.paragraphs,
-            questions: body.questions,
-            userAnswers: body.userAnswers,
-            isSubmitted: body.isSubmitted,
-            history: body.history,
-            message: body.message,
-          },
-          rawKey,
-        ),
+    const chatted = await chatWithReadingCoach(
+      {
+        passageTitle: body.passageTitle,
+        paragraphs: body.paragraphs,
+        questions: body.questions,
+        userAnswers: body.userAnswers,
+        isSubmitted: body.isSubmitted,
+        history: body.history,
+        message: body.message,
+        tier,
+      },
+      { apiKey: primaryKey, serverFallbackKey },
     );
 
     if (chatted.model) {
@@ -1462,16 +1409,14 @@ app.post('/api/grammar/translate', async (req: Request, res: Response) => {
       apiKey?: unknown;
     };
 
-    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
-    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-    const rawKey = headerKey || bodyKey || undefined;
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
 
     const translated = await translateGrammarText(
       {
         text: body.text,
         context: body.context,
       },
-      rawKey,
+      { apiKey: primaryKey, serverFallbackKey },
     );
 
     if (translated.model) {
@@ -1503,9 +1448,7 @@ app.post('/api/grammar/diagnose', async (req: Request, res: Response) => {
       apiKey?: unknown;
     };
 
-    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
-    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-    const rawKey = headerKey || bodyKey || undefined;
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
 
     const diagnosed = await diagnoseGrammarMistake(
       {
@@ -1518,7 +1461,7 @@ app.post('/api/grammar/diagnose', async (req: Request, res: Response) => {
         existingExplanation: body.existingExplanation,
         tier: body.tier,
       },
-      rawKey,
+      { apiKey: primaryKey, serverFallbackKey },
     );
 
     if (diagnosed.model) {
@@ -1547,9 +1490,7 @@ app.post('/api/grammar/summarize', async (req: Request, res: Response) => {
       apiKey?: unknown;
     };
 
-    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
-    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-    const rawKey = headerKey || bodyKey || undefined;
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
 
     const summarized = await summarizeGrammarTopic(
       {
@@ -1559,7 +1500,7 @@ app.post('/api/grammar/summarize', async (req: Request, res: Response) => {
         wrongItems: body.wrongItems,
         tier: body.tier,
       },
-      rawKey,
+      { apiKey: primaryKey, serverFallbackKey },
     );
 
     if (summarized.model) {
@@ -1590,9 +1531,7 @@ app.post('/api/grammar/ask', async (req: Request, res: Response) => {
       apiKey?: unknown;
     };
 
-    const headerKey = (req.header('x-gemini-api-key') ?? '').trim();
-    const bodyKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-    const rawKey = headerKey || bodyKey || undefined;
+    const { primaryKey, serverFallbackKey } = resolveGeminiApiKey(req);
 
     const answered = await askGrammarFollowUp(
       {
@@ -1604,7 +1543,7 @@ app.post('/api/grammar/ask', async (req: Request, res: Response) => {
         userMessage: body.userMessage,
         tier: body.tier,
       },
-      rawKey,
+      { apiKey: primaryKey, serverFallbackKey },
     );
 
     if (answered.model) {
