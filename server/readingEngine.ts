@@ -19,7 +19,9 @@ import {
 import { classifyPronunciationEvalError } from './pronunciationEvaluator.ts';
 
 const PROCESS_TIMEOUT_MS = 35_000;
+const PROCESS_PER_ATTEMPT_TIMEOUT_MS = 15_000;
 const CHAT_TIMEOUT_MS = 25_000;
+const CHAT_PER_ATTEMPT_TIMEOUT_MS = 12_000;
 const MIN_PASSAGE_CHARS = 40;
 const MIN_PASSAGE_WORDS = 8;
 const MAX_PASSAGE_CHARS = 15_000;
@@ -456,6 +458,9 @@ async function runStructuredReadingGemini<T>(
     serverFallbackKey: auth.serverFallbackKey,
     tier,
     timeoutMs: PROCESS_TIMEOUT_MS,
+    perAttemptTimeoutMs: PROCESS_PER_ATTEMPT_TIMEOUT_MS,
+    maxMatchesPerKeyword: 1,
+    operationLabel: 'reading.process',
     execute: async (ai, modelId, signal) => {
       const response = await ai.models.generateContent({
         model: modelId,
@@ -1043,6 +1048,9 @@ export async function chatWithReadingCoach(
     serverFallbackKey: auth.serverFallbackKey,
     tier,
     timeoutMs: CHAT_TIMEOUT_MS,
+    perAttemptTimeoutMs: CHAT_PER_ATTEMPT_TIMEOUT_MS,
+    maxMatchesPerKeyword: 1,
+    operationLabel: 'reading.coach',
     execute: async (ai, modelId, signal) => {
       const response = await ai.models.generateContent({
         model: modelId,

@@ -19,8 +19,11 @@ import {
   type GeminiAuthOptions,
 } from './geminiModels.ts';
 const GENERATE_TIMEOUT_MS = 25_000;
+const GENERATE_PER_ATTEMPT_TIMEOUT_MS = 12_000;
 const EVALUATE_TIMEOUT_MS = 20_000;
+const EVALUATE_PER_ATTEMPT_TIMEOUT_MS = 10_500;
 const TUTOR_TIMEOUT_MS = 20_000;
+const TUTOR_PER_ATTEMPT_TIMEOUT_MS = 10_500;
 const VALID_LEVELS: readonly WritingCefrLevel[] = ['A2', 'B1', 'B2', 'C1'];
 const DEFAULT_LABELS: readonly [string, string, string] = ['Đoạn 1 · Mở đầu', 'Đoạn 2 · Diễn biến', 'Đoạn 3 · Kết nối'];
 const CATEGORY_LABELS: Record<WritingMistakeCategory, string> = {
@@ -105,6 +108,8 @@ async function runGeminiText(
   prompt: string,
   maxOutputTokens: number,
   timeoutMs: number,
+  perAttemptTimeoutMs: number,
+  operationLabel: string,
   responseSchema?: Schema,
 ): Promise<{ text: string; model: string; latencyMs: number }> {
   const trimmedKey = auth.apiKey.trim();
@@ -117,6 +122,9 @@ async function runGeminiText(
     serverFallbackKey: auth.serverFallbackKey,
     tier,
     timeoutMs,
+    perAttemptTimeoutMs,
+    maxMatchesPerKeyword: 1,
+    operationLabel,
     execute: async (ai, modelId, signal) => {
       const res = await ai.models.generateContent({
         model: modelId,
@@ -148,6 +156,8 @@ async function runStructuredModel<T>(
   responseSchema: Schema,
   maxOutputTokens: number,
   timeoutMs: number,
+  perAttemptTimeoutMs: number,
+  operationLabel: string,
 ): Promise<{ data: T; model: string; latencyMs: number }> {
   const { text, model, latencyMs } = await runGeminiText(
     auth,
@@ -156,6 +166,8 @@ async function runStructuredModel<T>(
     prompt,
     maxOutputTokens,
     timeoutMs,
+    perAttemptTimeoutMs,
+    operationLabel,
     responseSchema,
   );
   const stripped = text
@@ -242,7 +254,15 @@ export async function generateWritingLesson(
     'You design Vietnamese-to-English translation passages for English Studio. Write 3 cohesive, connected Vietnamese paragraphs (~35-45 Vietnamese words each, ~120 words total) matching the CEFR level and naturally adapting register to the topic (medical/clinical, workplace, academic, or daily life). Return STRICT JSON: "title" (concise Vietnamese <=10 words), "segments" (EXACTLY 3 items with index 0,1,2, short Vietnamese label, vietnamese text), and "hints" (EXACTLY 15 useful phrases split evenly: 5 for segmentIndex 0, 5 for 1, 5 for 2; each has exact Vietnamese phrase "vi" from that paragraph and natural English "en").';
 
   const { data, model, latencyMs } = await runStructuredModel<RawGen>(
-    auth, tier, sys, `Topic: "${topic}" | CEFR Level: ${level}`, GENERATE_SCHEMA, 2000, GENERATE_TIMEOUT_MS,
+    auth,
+    tier,
+    sys,
+    `Topic: "${topic}" | CEFR Level: ${level}`,
+    GENERATE_SCHEMA,
+    2000,
+    GENERATE_TIMEOUT_MS,
+    GENERATE_PER_ATTEMPT_TIMEOUT_MS,
+    'writing.generate',
   );
 
   const rawSegs = Array.isArray(data.segments) ? data.segments : [];
@@ -327,7 +347,15 @@ export async function evaluateWritingSegment(
 
   const tier = normalizeAiTier(payload.tier, 'fast');
   const { data, model, latencyMs } = await runStructuredModel<RawEval>(
-    auth, tier, sys, prompt, EVALUATE_SCHEMA, 1800, EVALUATE_TIMEOUT_MS,
+    auth,
+    tier,
+    sys,
+    prompt,
+    EVALUATE_SCHEMA,
+    1800,
+    EVALUATE_TIMEOUT_MS,
+    EVALUATE_PER_ATTEMPT_TIMEOUT_MS,
+    'writing.evaluate',
   );
 
   const score = typeof data.score === 'number' && Number.isFinite(data.score) ? Math.max(0, Math.min(100, Math.round(data.score))) : 0;
@@ -479,6 +507,8 @@ export async function askWritingTutor(
     prompt,
     900,
     TUTOR_TIMEOUT_MS,
+    TUTOR_PER_ATTEMPT_TIMEOUT_MS,
+    'writing.tutor',
   );
 
   return {

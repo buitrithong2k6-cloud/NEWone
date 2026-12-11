@@ -34,7 +34,7 @@ const getPracticeDb = createIdbConnection(
   'Không thể mở cơ sở dữ liệu luyện phát âm.',
 );
 
-export function buildPracticeRecordKey(lessonId: string, sentenceId: string | number): string {
+function buildPracticeRecordKey(lessonId: string, sentenceId: string | number): string {
   return `${lessonId}::${String(sentenceId)}`;
 }
 
@@ -257,7 +257,7 @@ export function mapPronunciationErrorCode(rawCode: unknown, status: number): Pro
   return 'NETWORK_ERROR';
 }
 
-export interface EvaluatePronunciationParams {
+interface EvaluatePronunciationParams {
   audioBlob: Blob;
   mimeType: string;
   targetText: string;

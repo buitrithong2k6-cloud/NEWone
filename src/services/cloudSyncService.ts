@@ -12,22 +12,22 @@ import {
 
 export type CloudThemePreference = 'light' | 'dark';
 
-export interface CloudUserPreferences {
+interface CloudUserPreferences {
   theme?: CloudThemePreference;
   hasSeenOnboarding?: boolean;
   customApiKey?: string;
 }
 
-export interface CloudStatePayload extends SyncBackupPayload {
+interface CloudStatePayload extends SyncBackupPayload {
   preferences?: CloudUserPreferences;
 }
 
-export interface CloudPushOptions {
+interface CloudPushOptions {
   theme: CloudThemePreference;
   syncApiKey?: boolean;
 }
 
-export interface CloudPushResult {
+interface CloudPushResult {
   updatedAt: number;
   vocabCount: number;
   practiceCount: number;
@@ -37,14 +37,14 @@ export interface CloudPushResult {
   grammarAttemptCount: number;
 }
 
-export interface CloudPullResult {
+interface CloudPullResult {
   status: 'merged' | 'seeded';
   summary: SyncMergeSummary | null;
   preferences: CloudUserPreferences | null;
   updatedAt: number;
 }
 
-export interface AppliedCloudPreferences {
+interface AppliedCloudPreferences {
   themeApplied?: CloudThemePreference;
   onboardingApplied: boolean;
   apiKeyApplied: boolean;

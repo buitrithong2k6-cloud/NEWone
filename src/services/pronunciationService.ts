@@ -23,7 +23,7 @@ const getAudioCacheDb = createIdbConnection(
 );
 
 export type AudioPlaybackPhase = 'idle' | 'loading' | 'playing';
-export type SentencePlaybackRate = 0.8 | 1.0;
+type SentencePlaybackRate = 0.8 | 1.0;
 export type TtsSpeechRate = 1 | 0.75 | 0.6;
 export const TTS_RATE_OPTIONS: readonly TtsSpeechRate[] = [1, 0.75, 0.6];
 

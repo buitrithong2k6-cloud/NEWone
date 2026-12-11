@@ -189,6 +189,8 @@ async function runGrammarGemini(options: {
   prompt: string;
   maxOutputTokens: number;
   timeoutMs: number;
+  perAttemptTimeoutMs: number;
+  operationLabel: string;
   emptyErrorMessage: string;
 }): Promise<{ text: string; model: string; latencyMs: number }> {
   const trimmedKey = options.apiKey.trim();
@@ -206,6 +208,9 @@ async function runGrammarGemini(options: {
       serverFallbackKey: options.serverFallbackKey,
       tier: options.tier,
       timeoutMs: options.timeoutMs,
+      perAttemptTimeoutMs: options.perAttemptTimeoutMs,
+      maxMatchesPerKeyword: 1,
+      operationLabel: options.operationLabel,
       execute: async (ai, modelId, signal) => {
         const response = await ai.models.generateContent({
           model: modelId,
@@ -282,6 +287,8 @@ export async function translateGrammarText(
     prompt,
     maxOutputTokens: TRANSLATE_MAX_OUTPUT_TOKENS,
     timeoutMs: FAST_LOOKUP_TIMEOUT_MS,
+    perAttemptTimeoutMs: 6_500,
+    operationLabel: 'grammar.translate',
     emptyErrorMessage: 'AI không trả về bản dịch. Vui lòng thử lại.',
   });
 
@@ -368,6 +375,8 @@ export async function diagnoseGrammarMistake(
     prompt: promptLines.join('\n'),
     maxOutputTokens: DIAGNOSE_MAX_OUTPUT_TOKENS,
     timeoutMs: getInteractiveTimeoutMs(tier),
+    perAttemptTimeoutMs: 8_500,
+    operationLabel: 'grammar.diagnose',
     emptyErrorMessage: 'AI không trả về phân tích lỗi sai. Vui lòng thử lại.',
   });
 
@@ -457,6 +466,8 @@ export async function summarizeGrammarTopic(
     prompt,
     maxOutputTokens: SUMMARIZE_MAX_OUTPUT_TOKENS,
     timeoutMs: getInteractiveTimeoutMs(tier),
+    perAttemptTimeoutMs: 8_500,
+    operationLabel: 'grammar.summarize',
     emptyErrorMessage: 'AI không trả về bản tổng kết chuyên đề. Vui lòng thử lại.',
   });
 
@@ -534,6 +545,8 @@ export async function askGrammarFollowUp(
     prompt: promptParts.join('\n\n'),
     maxOutputTokens: ASK_MAX_OUTPUT_TOKENS,
     timeoutMs: getInteractiveTimeoutMs(tier),
+    perAttemptTimeoutMs: 8_500,
+    operationLabel: 'grammar.ask',
     emptyErrorMessage: 'AI không trả về câu trả lời. Vui lòng thử lại.',
   });
 

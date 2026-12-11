@@ -74,6 +74,8 @@ async function runStructuredGeminiJson<T>(options: {
   responseSchema: Schema;
   maxOutputTokens: number;
   timeoutMs: number;
+  perAttemptTimeoutMs?: number;
+  operationLabel?: string;
   emptyError: string;
   parseError: string;
   res: Response;
@@ -86,6 +88,9 @@ async function runStructuredGeminiJson<T>(options: {
     serverFallbackKey: options.serverFallbackKey,
     tier,
     timeoutMs: options.timeoutMs,
+    perAttemptTimeoutMs: options.perAttemptTimeoutMs,
+    maxMatchesPerKeyword: 1,
+    operationLabel: options.operationLabel,
     execute: async (ai, modelId, signal) => {
       const response = await ai.models.generateContent({
         model: modelId,
@@ -275,6 +280,8 @@ app.post('/api/dictionary/lookup', async (req: Request, res: Response) => {
       responseSchema,
       maxOutputTokens: 480,
       timeoutMs: FAST_LOOKUP_TIMEOUT_MS,
+      perAttemptTimeoutMs: 6_500,
+      operationLabel: 'dictionary.lookup',
       emptyError: 'AI không trả về dữ liệu tra từ. Vui lòng thử lại.',
       parseError: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.',
       res,
@@ -513,6 +520,8 @@ app.post('/api/vocab/generate', async (req: Request, res: Response) => {
       responseSchema,
       maxOutputTokens: 2500,
       timeoutMs: isLongPassageInput ? HEAVY_JSON_TIMEOUT_MS : getInteractiveTimeoutMs(tier),
+      perAttemptTimeoutMs: isLongPassageInput ? 13_000 : 8_500,
+      operationLabel: 'vocab.generate',
       emptyError: 'AI không trả về danh sách từ vựng. Vui lòng thử lại.',
       parseError: 'Dữ liệu JSON từ AI bị cắt hoặc không hợp lệ. Hãy rút gọn văn bản và thử lại.',
       res,
@@ -705,6 +714,8 @@ app.post('/api/vocab/lookup-phrase', async (req: Request, res: Response) => {
       responseSchema,
       maxOutputTokens: 500,
       timeoutMs: getInteractiveTimeoutMs(tier),
+      perAttemptTimeoutMs: 8_500,
+      operationLabel: 'vocab.lookupPhrase',
       emptyError: 'AI không trả về dữ liệu tra cụm từ. Vui lòng thử lại.',
       parseError: 'Dữ liệu JSON từ AI không hợp lệ. Vui lòng thử lại.',
       res,
