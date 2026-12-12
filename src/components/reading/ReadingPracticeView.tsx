@@ -777,6 +777,7 @@ export function ReadingPracticeView({
             {hasQuestions && !isSubmitted && (
               <div
                 role="group"
+                data-tour="reading-timed-mode"
                 aria-label="Chế độ luyện tập"
                 className="inline-flex items-center p-0.5 rounded-xl bg-surface-inset/70 border border-border-hairline"
               >

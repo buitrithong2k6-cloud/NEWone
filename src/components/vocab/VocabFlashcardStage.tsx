@@ -187,6 +187,7 @@ export function VocabFlashcardStage({
             )}
             <button
               type="button"
+              data-tour="vocab-add"
               onClick={onOpenAddModal}
               className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-cta hover:bg-cta-hover text-sm font-bold text-cta-fg flex items-center gap-2 cursor-pointer shadow-[var(--es-shadow-card)] es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >

@@ -153,6 +153,7 @@ export function VocabVaultList({
 
           <button
             type="button"
+            data-tour="vocab-add"
             onClick={onOpenAddModal}
             className="min-h-[44px] px-5 rounded-2xl bg-cta hover:bg-cta-hover text-cta-fg text-sm font-bold shadow-[var(--es-shadow-card)] inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer es-pressable focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >

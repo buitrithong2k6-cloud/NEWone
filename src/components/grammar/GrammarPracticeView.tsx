@@ -1067,6 +1067,7 @@ export function GrammarPracticeView({
 
               <button
                 type="button"
+                data-tour="grammar-jump"
                 onClick={() => setIsGridOpen((prev) => !prev)}
                 aria-expanded={isGridOpen}
                 aria-label="Mở bảng nhảy nhanh số câu"
@@ -1312,6 +1313,7 @@ export function GrammarPracticeView({
 
                   <button
                     type="button"
+                    data-tour="grammar-bookmark"
                     onClick={() => void onToggleBookmark(topic.id, currentQuestion.id)}
                     aria-pressed={isBookmarked}
                     aria-label={isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}
