@@ -1,3 +1,9 @@
+## [2026-12-12] — Nâng cấp điều hướng Ngữ pháp Pha 1 (`GrammarPracticeView.tsx`)
+### Tính năng & Nâng cấp mới
+- **Bố trí lại nút quay lại & nút Câu trước (`src/components/grammar/GrammarPracticeView.tsx`):**
+  - Đưa nút quay lại thư viện chuyên đề (`handleBackToLibrary`, vùng bấm tối thiểu `40x40px`) lên góc trên bên trái, nằm cùng hàng ngang ngay bên trái tiêu đề `<h1>{topic.title}</h1>`.
+  - Đổi nút góc dưới bên trái trong `<footer>` thành nút `← Câu trước` (`Trước` trên màn hình hẹp), dùng chung điều kiện `disabled` và `onClick` chuyển câu trước như thanh điều hướng giữa màn hình.
+
 ## [2026-12-11] — Lõi AI Backend v2.1 & Hệ thống Hướng dẫn Tự động (`Auto-Spotlight v3`)
 ### Tính năng & Nâng cấp mới
 - **Lõi AI Backend v2.1 (`server/geminiModels.ts`, Reading, Writing, Pronunciation):**
