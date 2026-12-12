@@ -1,3 +1,14 @@
+## [2026-12-12] — Nâng cấp điều hướng & Thư mục Ngữ pháp 2 cấp (Pha 1 & Pha 2)
+### Tính năng & Nâng cấp mới
+- **Pha 1 — Bố trí lại nút quay lại & nút Câu trước (`src/components/grammar/GrammarPracticeView.tsx`):**
+  - Đưa nút quay lại thư viện chuyên đề (`handleBackToLibrary`, vùng bấm tối thiểu `40x40px`) lên góc trên bên trái, nằm cùng hàng ngang ngay bên trái tiêu đề `<h1>{topic.title}</h1>`.
+  - Đổi nút góc dưới bên trái trong `<footer>` thành nút `← Câu trước` (`Trước` trên màn hình hẹp), dùng chung điều kiện `disabled` và `onClick` chuyển câu trước như thanh điều hướng giữa màn hình.
+- **Pha 2 — Hệ thống thư mục Ngữ pháp 2 cấp & Modal quản lý (`grammarTypes.ts`, `grammarStorage.ts`, `syncService.ts`, `useGrammarStudio.ts`, `FolderPickerModal.tsx`, `GrammarLibraryView.tsx`, `GrammarWorkspace.tsx`):**
+  - Mở rộng `GrammarFolder` thêm `parentId?: string | null` và bảo toàn cấu trúc 2 cấp khi lưu/đồng bộ Supabase (`validateBackupPayload`, `saveCustomGrammarFolders`, `createCustomGrammarFolder`, `renameCustomGrammarFolder`, `deleteCustomGrammarFolder`).
+  - Xóa an toàn thư mục (kèm thư mục con nếu là gốc) và gỡ `folderId` khỏi các chuyên đề liên quan để bài tập tự động về mục **Chưa phân loại**, không xóa bài tập.
+  - Nâng cấp `filteredTopicPacks` hỗ trợ lọc `all`, `uncategorized`, thư mục gốc (bao gồm cả thư mục con) và thư mục con.
+  - Thay dải chip ngang bằng nút chọn thư mục chính mở `FolderPickerModal` (`z-[1000]`) với cây 2 cấp trực quan, tạo gốc/con, đổi tên, xóa có xác nhận an toàn, và cập nhật dropdown chuyển thư mục 2 cấp trên từng thẻ chuyên đề.
+
 ## [2026-12-11] — Lõi AI Backend v2.1 & Hệ thống Hướng dẫn Tự động (`Auto-Spotlight v3`)
 ### Tính năng & Nâng cấp mới
 - **Lõi AI Backend v2.1 (`server/geminiModels.ts`, Reading, Writing, Pronunciation):**

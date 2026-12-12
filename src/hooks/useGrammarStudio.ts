@@ -18,6 +18,7 @@ import {
   getCustomGrammarFolders,
   loadAllGrammarAttempts,
   loadGrammarTopicPacks,
+  renameCustomGrammarFolder,
   saveGrammarAttempt,
   saveGrammarAttemptsBatch,
   saveGrammarTopicPack,
@@ -37,7 +38,7 @@ import {
 import { SYNC_DATA_MERGED_EVENT } from '../services/syncService';
 
 export type GrammarFilterMode = 'all' | 'wrong' | 'bookmarked';
-export type GrammarFolderFilterId = 'all' | (string & {});
+export type GrammarFolderFilterId = 'all' | 'uncategorized' | (string & {});
 
 export type { GrammarFollowUpTurn };
 
@@ -790,8 +791,24 @@ export function useGrammarStudio(options: UseGrammarStudioOptions = {}) {
     if (!selectedFolderId || selectedFolderId === 'all') {
       return topicPacks;
     }
-    return topicPacks.filter((pack) => pack.folderId === selectedFolderId);
-  }, [topicPacks, selectedFolderId]);
+
+    const folderIdSet = new Set(customFolders.map((folder) => folder.id));
+    if (selectedFolderId === 'uncategorized') {
+      return topicPacks.filter((pack) => !pack.folderId || !folderIdSet.has(pack.folderId));
+    }
+
+    const selectedFolder = customFolders.find((folder) => folder.id === selectedFolderId);
+    const allowedIds = new Set<string>([selectedFolderId]);
+    if (!selectedFolder?.parentId) {
+      for (const folder of customFolders) {
+        if (folder.parentId === selectedFolderId) {
+          allowedIds.add(folder.id);
+        }
+      }
+    }
+
+    return topicPacks.filter((pack) => Boolean(pack.folderId && allowedIds.has(pack.folderId)));
+  }, [topicPacks, customFolders, selectedFolderId]);
 
   const topicStatsById = useMemo(() => {
     const stats: Record<string, GrammarTopicStats> = {};
@@ -1012,30 +1029,64 @@ export function useGrammarStudio(options: UseGrammarStudioOptions = {}) {
     onNotifyRef.current?.('Đã xóa chuyên đề Ngữ pháp.');
   }, []);
 
-  const createCustomFolder = useCallback((name: string): GrammarFolderCreateResult => {
-    try {
-      const folder = createCustomGrammarFolder(name);
-      if (isMountedRef.current) {
-        setCustomFolders(getCustomGrammarFolders());
+  const createCustomFolder = useCallback(
+    (name: string, parentId?: string | null): GrammarFolderCreateResult => {
+      try {
+        const folder = createCustomGrammarFolder(name, parentId);
+        if (isMountedRef.current) {
+          setCustomFolders(getCustomGrammarFolders());
+        }
+        onMutatedRef.current?.();
+        onNotifyRef.current?.(`Đã tạo thư mục "${folder.name}".`);
+        return { ok: true, folder };
+      } catch (err) {
+        const message =
+          err instanceof Error && err.message.trim()
+            ? err.message.trim()
+            : 'Không thể tạo thư mục mới.';
+        return { ok: false, error: message };
       }
-      onMutatedRef.current?.();
-      onNotifyRef.current?.(`Đã tạo thư mục "${folder.name}".`);
-      return { ok: true, folder };
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message.trim()
-          ? err.message.trim()
-          : 'Không thể tạo thư mục mới.';
-      return { ok: false, error: message };
-    }
-  }, []);
+    },
+    [],
+  );
+
+  const renameCustomFolder = useCallback(
+    (folderId: string, newName: string): GrammarFolderCreateResult => {
+      try {
+        const folder = renameCustomGrammarFolder(folderId, newName);
+        if (isMountedRef.current) {
+          setCustomFolders(getCustomGrammarFolders());
+        }
+        onMutatedRef.current?.();
+        onNotifyRef.current?.(`Đã đổi tên thư mục thành "${folder.name}".`);
+        return { ok: true, folder };
+      } catch (err) {
+        const message =
+          err instanceof Error && err.message.trim()
+            ? err.message.trim()
+            : 'Không thể đổi tên thư mục.';
+        return { ok: false, error: message };
+      }
+    },
+    [],
+  );
 
   const deleteCustomFolder = useCallback(async (folderId: string): Promise<void> => {
     const cleanedId = folderId.trim();
     if (!cleanedId) return;
 
+    const currentFolders = getCustomGrammarFolders();
+    const deletedIds = new Set<string>([cleanedId]);
+    for (const folder of currentFolders) {
+      if (folder.parentId === cleanedId) {
+        deletedIds.add(folder.id);
+      }
+    }
+
     const nextFolders = deleteCustomGrammarFolder(cleanedId);
-    const affectedPacks = topicPacksRef.current.filter((pack) => pack.folderId === cleanedId);
+    const affectedPacks = topicPacksRef.current.filter((pack) =>
+      Boolean(pack.folderId && deletedIds.has(pack.folderId)),
+    );
 
     const updatedPacks: GrammarTopicPack[] = [];
     for (const pack of affectedPacks) {
@@ -1053,7 +1104,7 @@ export function useGrammarStudio(options: UseGrammarStudioOptions = {}) {
         const updatedMap = new Map(updatedPacks.map((p) => [p.id, p]));
         setTopicPacks((prev) => prev.map((p) => updatedMap.get(p.id) ?? p));
       }
-      setSelectedFolderId((prev) => (prev === cleanedId ? 'all' : prev));
+      setSelectedFolderId((prev) => (deletedIds.has(prev) ? 'all' : prev));
     }
 
     onMutatedRef.current?.();
@@ -1823,6 +1874,7 @@ export function useGrammarStudio(options: UseGrammarStudioOptions = {}) {
     importTopicPackJson,
     deleteTopicPack,
     createCustomFolder,
+    renameCustomFolder,
     deleteCustomFolder,
     moveTopicPackToFolder,
     submitAnswer,

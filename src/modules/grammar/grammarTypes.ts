@@ -46,6 +46,7 @@ export interface GrammarAttempt {
 export interface GrammarFolder {
   id: string;
   name: string;
+  parentId?: string | null;
   createdAt: number;
   updatedAt?: number;
 }

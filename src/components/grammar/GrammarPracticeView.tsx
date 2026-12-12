@@ -805,13 +805,21 @@ export function GrammarPracticeView({
         <div className="max-w-[820px] mx-auto space-y-3.5 sm:space-y-4">
           {/* TOP CONTROL STACK */}
           <section className="space-y-3">
-            {/* Row 1: Clean Topic Title (max 2 lines, no cluttered icons/back button) */}
-            <h1
-              data-no-lookup="true"
-              className="text-base sm:text-xl font-bold text-ink leading-snug line-clamp-2 select-none"
-            >
-              {topic.title}
-            </h1>
+            {/* Row 1: Back to Library + Clean Topic Title */}
+            <div data-no-lookup="true" className="flex items-center gap-2.5 sm:gap-3 select-none">
+              <button
+                type="button"
+                onClick={handleBackToLibrary}
+                aria-label="Quay về Thư viện chuyên đề"
+                title="Quay về Thư viện chuyên đề"
+                className="es-pressable min-h-[40px] min-w-[40px] rounded-2xl bg-surface border border-border-hairline text-ink hover:text-accent flex items-center justify-center shrink-0 cursor-pointer shadow-[var(--es-shadow-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <h1 className="min-w-0 flex-1 text-base sm:text-xl font-bold text-ink leading-snug line-clamp-2">
+                {topic.title}
+              </h1>
+            </div>
 
             {/* Row 2: 3-Mode Pill Filter Bar */}
             <div
@@ -1875,15 +1883,18 @@ export function GrammarPracticeView({
         className="shrink-0 bg-surface border-t border-border-hairline px-3 sm:px-5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] select-none"
       >
         <div className="max-w-[820px] mx-auto flex items-center justify-between gap-2">
-          {/* Left: Back to Library */}
+          {/* Left: Previous Question */}
           <button
             type="button"
-            onClick={handleBackToLibrary}
-            aria-label="Quay về Thư viện chuyên đề"
-            title="Quay về Thư viện chuyên đề"
-            className="es-pressable min-h-[44px] min-w-[44px] rounded-2xl bg-surface-inset border border-border-hairline text-ink hover:text-accent flex items-center justify-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            disabled={currentQuestionIndex <= 0 || filteredQuestions.length === 0}
+            onClick={() => onSelectQuestionIndex(currentQuestionIndex - 1)}
+            aria-label="Câu trước"
+            title="Câu trước"
+            className="es-pressable min-h-[44px] px-3 sm:px-3.5 py-2 rounded-2xl bg-surface-inset border border-border-hairline text-xs sm:text-[13px] font-semibold text-ink hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span className="sm:hidden">Trước</span>
+            <span className="hidden sm:inline">Câu trước</span>
           </button>
 
           {/* Center: Retry Wrong (with badge) & Reset All (2-step inline confirmation) */}

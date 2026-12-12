@@ -492,6 +492,13 @@ export function validateBackupPayload(raw: unknown): {
     ? raw.grammarCustomFolders.filter(isValidGrammarFolder).map((folder) => ({
         id: folder.id.trim(),
         name: folder.name.trim(),
+        ...(folder.parentId === null
+          ? { parentId: null }
+          : typeof folder.parentId === 'string' &&
+              folder.parentId.trim().length > 0 &&
+              folder.parentId.trim() !== folder.id.trim()
+            ? { parentId: folder.parentId.trim() }
+            : {}),
         createdAt:
           typeof folder.createdAt === 'number' &&
           Number.isFinite(folder.createdAt) &&

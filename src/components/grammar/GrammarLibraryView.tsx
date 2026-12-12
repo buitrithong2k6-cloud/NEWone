@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -26,6 +26,7 @@ import type {
   GrammarTopicStats,
 } from '../../hooks/useGrammarStudio';
 import type { GrammarFolder, GrammarTopicPack } from '../../modules/grammar/grammarTypes';
+import { FolderPickerModal } from './FolderPickerModal';
 
 export interface GrammarLibraryViewProps {
   topicPacks: GrammarTopicPack[];
@@ -42,7 +43,15 @@ export interface GrammarLibraryViewProps {
     targetFolderId?: string,
   ) => Promise<GrammarImportResult>;
   onDeleteTopicPack: (topicId: string) => Promise<void>;
-  onCreateCustomFolder: (name: string) => GrammarFolderCreateResult;
+  onCreateCustomFolder: (
+    name: string,
+    parentId?: string | null,
+  ) => GrammarFolderCreateResult;
+  onRenameCustomFolder: (
+    folderId: string,
+    newName: string,
+  ) => GrammarFolderCreateResult;
+  onDeleteCustomFolder: (folderId: string) => Promise<void>;
   onMoveTopicPackToFolder: (
     topicId: string,
     folderId?: string,
@@ -77,6 +86,8 @@ export function GrammarLibraryView({
   onImportTopicPackJson,
   onDeleteTopicPack,
   onCreateCustomFolder,
+  onRenameCustomFolder,
+  onDeleteCustomFolder,
   onMoveTopicPackToFolder,
 }: GrammarLibraryViewProps) {
   const [isImportOpen, setIsImportOpen] = useState<boolean>(false);
@@ -88,6 +99,7 @@ export function GrammarLibraryView({
   const [isCreatingFolder, setIsCreatingFolder] = useState<boolean>(false);
   const [newFolderName, setNewFolderName] = useState<string>('');
   const [folderError, setFolderError] = useState<string | null>(null);
+  const [isFolderPickerOpen, setIsFolderPickerOpen] = useState<boolean>(false);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -105,15 +117,54 @@ export function GrammarLibraryView({
     return map;
   }, [customFolders]);
 
-  const folderCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const pack of topicPacks) {
-      if (pack.folderId) {
-        counts.set(pack.folderId, (counts.get(pack.folderId) ?? 0) + 1);
+  const folderTree = useMemo(() => {
+    const folderById = new Map<string, GrammarFolder>();
+    for (const folder of customFolders) {
+      folderById.set(folder.id, folder);
+    }
+
+    const roots: GrammarFolder[] = [];
+    const childrenByParent = new Map<string, GrammarFolder[]>();
+
+    for (const folder of customFolders) {
+      const parentId =
+        typeof folder.parentId === 'string' && folder.parentId.trim()
+          ? folder.parentId.trim()
+          : null;
+      if (parentId && parentId !== folder.id && folderById.has(parentId)) {
+        const list = childrenByParent.get(parentId) ?? [];
+        list.push(folder);
+        childrenByParent.set(parentId, list);
+      } else {
+        roots.push(folder);
       }
     }
-    return counts;
-  }, [topicPacks]);
+
+    return roots.map((root) => ({
+      root,
+      children: childrenByParent.get(root.id) ?? [],
+    }));
+  }, [customFolders]);
+
+  const selectedFolderLabel = useMemo(() => {
+    if (!selectedFolderId || selectedFolderId === 'all') {
+      return 'Tất cả chuyên đề';
+    }
+    if (selectedFolderId === 'uncategorized') {
+      return 'Chưa phân loại';
+    }
+    const found = customFolders.find((folder) => folder.id === selectedFolderId);
+    if (!found) {
+      return 'Tất cả chuyên đề';
+    }
+    if (found.parentId) {
+      const parentName = folderNameById.get(found.parentId);
+      if (parentName) {
+        return `${parentName} › ${found.name}`;
+      }
+    }
+    return found.name;
+  }, [selectedFolderId, customFolders, folderNameById]);
 
   useEffect(() => {
     return () => {
@@ -131,7 +182,11 @@ export function GrammarLibraryView({
 
   const openImportPanel = () => {
     setImportError(null);
-    setImportFolderId(selectedFolderId !== 'all' ? selectedFolderId : '');
+    setImportFolderId(
+      selectedFolderId !== 'all' && selectedFolderId !== 'uncategorized'
+        ? selectedFolderId
+        : '',
+    );
     setIsImportOpen(true);
     window.setTimeout(() => {
       jsonTextareaRef.current?.focus();
@@ -484,10 +539,15 @@ export function GrammarLibraryView({
                       className="w-full min-h-[40px] appearance-none rounded-xl bg-surface-inset border border-border-hairline focus:border-accent focus:outline-none pl-3.5 pr-8 py-1.5 text-xs font-semibold text-ink cursor-pointer"
                     >
                       <option value="">Chưa phân loại</option>
-                      {customFolders.map((folder) => (
-                        <option key={folder.id} value={folder.id}>
-                          {folder.name}
-                        </option>
+                      {folderTree.map(({ root, children }) => (
+                        <Fragment key={root.id}>
+                          <option value={root.id}>{root.name}</option>
+                          {children.map((child) => (
+                            <option key={child.id} value={child.id}>
+                              ↳ {child.name}
+                            </option>
+                          ))}
+                        </Fragment>
                       ))}
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-ink-subtle pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
@@ -555,65 +615,35 @@ export function GrammarLibraryView({
           </section>
         )}
 
-        {/* Horizontal 1-Row Folder Chips */}
-        <div
-          role="tablist"
-          aria-label="Lọc chuyên đề theo thư mục"
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
-        >
+        {/* Main Folder Picker Trigger */}
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            role="tab"
-            aria-selected={selectedFolderId === 'all'}
-            onClick={() => onSelectFolderId('all')}
-            className={`es-pressable shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
-              selectedFolderId === 'all'
-                ? 'bg-cta text-cta-fg border-transparent shadow-[var(--es-shadow-card)]'
-                : 'bg-surface text-ink-muted border-border-hairline hover:text-ink'
-            }`}
+            onClick={() => setIsFolderPickerOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={isFolderPickerOpen}
+            className="es-pressable min-h-[44px] w-full sm:w-auto sm:min-w-[260px] max-w-full px-4 py-2.5 rounded-2xl bg-surface border border-border-hairline hover:border-accent/45 text-left inline-flex items-center justify-between gap-3 cursor-pointer shadow-[var(--es-shadow-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 transition-colors"
           >
-            <span>Tất cả</span>
-            <span
-              className={`font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded-md ${
-                selectedFolderId === 'all'
-                  ? 'bg-surface/20 text-cta-fg'
-                  : 'bg-surface-inset text-ink-subtle'
-              }`}
-            >
-              {topicPacks.length}
+            <span className="flex items-center gap-2.5 min-w-0">
+              <span className="w-7 h-7 rounded-xl bg-pastel-lavender text-pastel-lavender-fg flex items-center justify-center shrink-0">
+                {selectedFolderId === 'all' ? (
+                  <Layers className="w-3.5 h-3.5" />
+                ) : (
+                  <Folder className="w-3.5 h-3.5" />
+                )}
+              </span>
+              <span className="text-xs sm:text-[13px] font-bold text-ink leading-snug break-words">
+                {selectedFolderLabel}
+              </span>
+            </span>
+
+            <span className="flex items-center gap-2 shrink-0">
+              <span className="font-mono tabular-nums text-[11px] font-bold px-2 py-0.5 rounded-lg bg-surface-inset text-ink-muted">
+                {filteredTopicPacks.length}
+              </span>
+              <ChevronDown className="w-4 h-4 text-ink-subtle" />
             </span>
           </button>
-
-          {customFolders.map((folder) => {
-            const active = selectedFolderId === folder.id;
-            const count = folderCounts.get(folder.id) ?? 0;
-            return (
-              <button
-                key={folder.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onSelectFolderId(folder.id)}
-                className={`es-pressable shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
-                  active
-                    ? 'bg-cta text-cta-fg border-transparent shadow-[var(--es-shadow-card)]'
-                    : 'bg-surface text-ink-muted border-border-hairline hover:text-ink'
-                }`}
-              >
-                <Folder className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                <span className="max-w-[160px] truncate">{folder.name}</span>
-                <span
-                  className={`font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded-md ${
-                    active
-                      ? 'bg-surface/20 text-cta-fg'
-                      : 'bg-surface-inset text-ink-subtle'
-                  }`}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
         </div>
 
         {/* Loading / Empty / Topic Pack Grid */}
@@ -786,10 +816,15 @@ export function GrammarLibraryView({
                         className="w-full min-h-[36px] appearance-none rounded-xl bg-surface-inset border border-border-hairline hover:border-accent/40 pl-7 pr-6 py-1 text-[11px] font-semibold text-ink-muted hover:text-ink truncate cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                       >
                         <option value="">{folderLabel ? 'Bỏ thư mục' : 'Chưa phân loại'}</option>
-                        {customFolders.map((folder) => (
-                          <option key={folder.id} value={folder.id}>
-                            {folder.name}
-                          </option>
+                        {folderTree.map(({ root, children }) => (
+                          <Fragment key={root.id}>
+                            <option value={root.id}>{root.name}</option>
+                            {children.map((child) => (
+                              <option key={child.id} value={child.id}>
+                                ↳ {child.name}
+                              </option>
+                            ))}
+                          </Fragment>
                         ))}
                       </select>
                       <ChevronDown
@@ -851,6 +886,18 @@ export function GrammarLibraryView({
           </div>
         )}
       </div>
+
+      <FolderPickerModal
+        isOpen={isFolderPickerOpen}
+        onClose={() => setIsFolderPickerOpen(false)}
+        customFolders={customFolders}
+        topicPacks={topicPacks}
+        selectedFolderId={selectedFolderId}
+        onSelectFolderId={onSelectFolderId}
+        onCreateCustomFolder={onCreateCustomFolder}
+        onRenameCustomFolder={onRenameCustomFolder}
+        onDeleteCustomFolder={onDeleteCustomFolder}
+      />
     </div>
   );
 }

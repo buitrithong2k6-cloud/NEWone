@@ -39,6 +39,8 @@ function GrammarWorkspaceContent({ studio }: { studio: GrammarStudioController }
     importTopicPackJson,
     deleteTopicPack,
     createCustomFolder,
+    renameCustomFolder,
+    deleteCustomFolder,
     moveTopicPackToFolder,
     submitAnswer,
     toggleBookmark,
@@ -108,6 +110,8 @@ function GrammarWorkspaceContent({ studio }: { studio: GrammarStudioController }
           onImportTopicPackJson={importTopicPackJson}
           onDeleteTopicPack={deleteTopicPack}
           onCreateCustomFolder={createCustomFolder}
+          onRenameCustomFolder={renameCustomFolder}
+          onDeleteCustomFolder={deleteCustomFolder}
           onMoveTopicPackToFolder={moveTopicPackToFolder}
         />
       )}
