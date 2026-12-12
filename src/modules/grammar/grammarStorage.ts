@@ -548,6 +548,17 @@ export async function mergeGrammarAttemptsFromSync(
 
 // ==================== CUSTOM FOLDERS (LOCALSTORAGE) ====================
 
+function normalizeFolderParentId(raw: unknown, selfId?: string): string | null | undefined {
+  if (raw === null) return null;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed.length > 0 && trimmed !== selfId) {
+      return trimmed;
+    }
+  }
+  return undefined;
+}
+
 export function getCustomGrammarFolders(): GrammarFolder[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -565,6 +576,7 @@ export function getCustomGrammarFolders(): GrammarFolder[] {
       if (seen.has(id)) continue;
       seen.add(id);
 
+      const parentId = normalizeFolderParentId(item.parentId, id);
       const createdAt =
         typeof item.createdAt === 'number' && Number.isFinite(item.createdAt) && item.createdAt > 0
           ? item.createdAt
@@ -577,6 +589,7 @@ export function getCustomGrammarFolders(): GrammarFolder[] {
       result.push({
         id,
         name: item.name.trim(),
+        ...(parentId !== undefined ? { parentId } : {}),
         createdAt,
         ...(updatedAt ? { updatedAt } : {}),
       });
@@ -599,6 +612,7 @@ export function saveCustomGrammarFolders(folders: GrammarFolder[]): GrammarFolde
     if (!id || !name || seen.has(id)) continue;
     seen.add(id);
 
+    const parentId = normalizeFolderParentId(folder.parentId, id);
     const createdAt =
       typeof folder.createdAt === 'number' &&
       Number.isFinite(folder.createdAt) &&
@@ -615,6 +629,7 @@ export function saveCustomGrammarFolders(folders: GrammarFolder[]): GrammarFolde
     sanitized.push({
       id,
       name,
+      ...(parentId !== undefined ? { parentId } : {}),
       createdAt,
       ...(updatedAt ? { updatedAt } : {}),
     });
@@ -631,16 +646,36 @@ export function saveCustomGrammarFolders(folders: GrammarFolder[]): GrammarFolde
   return sanitized;
 }
 
-export function createCustomGrammarFolder(name: string): GrammarFolder {
+export function createCustomGrammarFolder(
+  name: string,
+  parentId?: string | null,
+): GrammarFolder {
   const cleanName = name.trim();
   if (!cleanName) {
     throw new Error('Tên thư mục Ngữ pháp không được để trống.');
   }
 
   const existing = getCustomGrammarFolders();
+
+  let resolvedParentId: string | undefined;
+  if (typeof parentId === 'string' && parentId.trim()) {
+    const requestedParentId = parentId.trim();
+    const parentFolder = existing.find((f) => f.id === requestedParentId);
+    if (parentFolder) {
+      // Enforce maximum 2 levels: if target is already a child folder, attach to its root parent
+      const grandParentId =
+        typeof parentFolder.parentId === 'string' && parentFolder.parentId.trim()
+          ? parentFolder.parentId.trim()
+          : undefined;
+      resolvedParentId = grandParentId ?? parentFolder.id;
+    }
+  }
+
   const normalizedTarget = cleanName.toLowerCase();
   const duplicate = existing.find(
-    (folder) => folder.name.trim().toLowerCase() === normalizedTarget,
+    (folder) =>
+      (folder.parentId ?? null) === (resolvedParentId ?? null) &&
+      folder.name.trim().toLowerCase() === normalizedTarget,
   );
   if (duplicate) {
     return duplicate;
@@ -658,6 +693,7 @@ export function createCustomGrammarFolder(name: string): GrammarFolder {
   const created: GrammarFolder = {
     id: `gm-folder-${slug || 'custom'}-${now.toString(36)}`,
     name: cleanName,
+    ...(resolvedParentId ? { parentId: resolvedParentId } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -666,10 +702,51 @@ export function createCustomGrammarFolder(name: string): GrammarFolder {
   return created;
 }
 
+export function renameCustomGrammarFolder(folderId: string, newName: string): GrammarFolder {
+  const cleanedId = folderId.trim();
+  const cleanedName = newName.trim();
+  if (!cleanedId) {
+    throw new Error('Không xác định được thư mục cần đổi tên.');
+  }
+  if (!cleanedName) {
+    throw new Error('Tên thư mục Ngữ pháp không được để trống.');
+  }
+
+  const existing = getCustomGrammarFolders();
+  const target = existing.find((folder) => folder.id === cleanedId);
+  if (!target) {
+    throw new Error('Thư mục không tồn tại hoặc đã bị xóa.');
+  }
+
+  const normalizedTarget = cleanedName.toLowerCase();
+  const duplicate = existing.find(
+    (folder) =>
+      folder.id !== cleanedId &&
+      (folder.parentId ?? null) === (target.parentId ?? null) &&
+      folder.name.trim().toLowerCase() === normalizedTarget,
+  );
+  if (duplicate) {
+    throw new Error('Đã có thư mục trùng tên ở cùng cấp.');
+  }
+
+  const updated: GrammarFolder = {
+    ...target,
+    name: cleanedName,
+    updatedAt: Date.now(),
+  };
+
+  saveCustomGrammarFolders(
+    existing.map((folder) => (folder.id === cleanedId ? updated : folder)),
+  );
+  return updated;
+}
+
 export function deleteCustomGrammarFolder(folderId: string): GrammarFolder[] {
   const cleanedId = folderId.trim();
   const existing = getCustomGrammarFolders();
-  const next = existing.filter((folder) => folder.id !== cleanedId);
+  const next = existing.filter(
+    (folder) => folder.id !== cleanedId && folder.parentId !== cleanedId,
+  );
   return saveCustomGrammarFolders(next);
 }
 
