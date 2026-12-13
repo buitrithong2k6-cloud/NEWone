@@ -1,5 +1,8 @@
-## [2026-12-12] — Nâng cấp điều hướng & Thư mục Ngữ pháp 2 cấp (Pha 1 & Pha 2)
+## [2026-12-12] — Nâng cấp điều hướng, Thư mục Ngữ pháp 2 cấp & Quy trình `main`-only (`AGENTS.md` v2)
 ### Tính năng & Nâng cấp mới
+- **Quy trình 100% Antigravity `main`-only & `AGENTS.md` v2:**
+  - Hợp nhất sang nhánh `main` duy nhất (xóa nhánh phụ `exp/antigravity`), nâng cấp `AGENTS.md` v2 (chốt chặn `npx tsc --noEmit && npm run build`, dừng chờ xác nhận trước khi `git push origin main`, cấm nhồi tính năng mới vào file `> 800` dòng, tự bật Live Preview khi sửa `src/`).
+  - Chuẩn hóa 3 Workspace Skills (`.agents/skills/grill-me`, `.agents/skills/scoped-debugger`, và thêm mới `.agents/skills/wrap-up`), đồng bộ `SPEC.md` và rút gọn `TASKS.md` chỉ giữ việc đang làm + 10 task gần nhất.
 - **Pha 1 — Bố trí lại nút quay lại & nút Câu trước (`src/components/grammar/GrammarPracticeView.tsx`):**
   - Đưa nút quay lại thư viện chuyên đề (`handleBackToLibrary`, vùng bấm tối thiểu `40x40px`) lên góc trên bên trái, nằm cùng hàng ngang ngay bên trái tiêu đề `<h1>{topic.title}</h1>`.
   - Đổi nút góc dưới bên trái trong `<footer>` thành nút `← Câu trước` (`Trước` trên màn hình hẹp), dùng chung điều kiện `disabled` và `onClick` chuyển câu trước như thanh điều hướng giữa màn hình.
@@ -93,3 +96,19 @@
 - **Thay bộ App Icon `ES` mới & Dọn sạch mã nguồn:**
   - Cập nhật toàn bộ biểu tượng hệ thống sang `/icons/app-icon.png` (`index.html`, `manifest.webmanifest`, `AppModeNav.tsx`, `public/sw.js` với `english-studio-shell-v5`).
   - Kiểm tra và dọn sạch mã nguồn thừa, đảm bảo tuân thủ `--noUnusedLocals` với 0 lỗi TypeScript.
+
+## Lưu trữ Lộ trình Hoàn thành Cũ (Tasks 1–19 từ `TASKS.md`)
+- [x] **Task 19: Tích hợp hoàn chỉnh phân hệ Ngữ pháp (Không gian học tập thứ 5)** — Mở rộng `AppMode` thêm `'grammar'`, nạp tự động bộ đề mẫu `public/grammar-packs/sample-tenses.json` vào IndexedDB `es_grammar_db` (`es_gm_sample_seeded`), bố cục `GrammarPracticeView` hiện hành (header có nút quay lại cạnh tiêu đề, thanh nhảy nhanh `[ < ] [ ⊞ Câu X/Y ⌄ ] [ > ]`, footer có `← Câu trước`, cụm `Làm lại` và CTA `Kiểm tra / Câu tiếp / Xem tổng kết`), cây thư mục 2 cấp + `FolderPickerModal`, đồng bộ `SyncBackupPayload` (`grammarTopicPacks`, `grammarAttempts`, `grammarCustomFolders`), 4 route `/api/grammar/*` và tra từ bôi đen toàn cục.
+- [x] **Task 18: Gói từ vựng Ch.07 · Urinary System (45 từ) & Vá rò rỉ kiểm toán Safari iPadOS** — Bổ sung `med-ch07.json`, chuẩn hóa thang `z-index` toàn app (`z-40` -> `z-[1000]`), gỡ nhân đôi `safe-area-inset` trên `body`, dọn dẹp âm thanh/timer khi chuyển tab và xác nhận xóa 2 bước trên `VocabVaultList`.
+- [x] **Task 17: Phân hệ Reading Hoàn chỉnh** — 3 chế độ nạp bài (`digitize-exam`, `raw-passage`, `topic-generate`) + Đọc tự do, cây thư mục 2 nhánh (`medical`/`general`), khóa tra từ + AI Coach khi thi thử bấm giờ, bố cục 2 cột iPad / Quick-Peek Mobile (`z-[700]`) và liên kết `preferredFolderId`.
+- [x] **Task 16: Tối ưu Shadowing Mobile & Khoảng nghỉ 500ms Repeat** — Video cuộn tự nhiên kèm ẩn/hiện trên Mobile, gom tiêu đề + nút nghe 1 hàng ngang và thêm khoảng nghỉ 500ms khi lặp câu (`useMediaSync.ts`).
+- [x] **Task 15: Hệ thống thư mục phân cấp Từ vựng & Gói giáo trình Y khoa Ch.01** — Cây thư mục `VocabFolder` (`medical` Ch.01–Ch.22 & `general`), định dạng chiết tự 3 vế song ngữ Chabner, gói `med-ch01.json` và bảo tồn 100% lịch sử SRS khi nạp lại.
+- [x] **Task 14: UI/UX System Overhaul, Design Tokens, 60fps & Component Sync** — Chuẩn hóa hệ màu giấy ấm `#F7F6F2` / tối `#0B0E14`, tách font `.font-en` (`Satoshi`) + `Plus Jakarta Sans` + `JetBrains Mono`, phản hồi `.es-pressable` và đồng bộ toàn bộ phân hệ/modal.
+- [x] **Task 13: Onboarding Guide Modal, Supabase Google OAuth PKCE & Auto Cloud Sync** — Xác thực Google OAuth PKCE qua Supabase, đồng bộ Local-First 2 chiều bảng `user_cloud_states` (debounce 2000ms, auto-pull `visibilitychange`), sao lưu JSON ngoại tuyến và dọn sạch Mã PIN cũ.
+- [x] **Task 12: Kiểm toán toàn dự án, đồng bộ Dual-Theme & khóa tầng hiển thị Safari iPadOS** — Sạch 0 lỗi TypeScript (`--noUnusedLocals --noUnusedParameters`), chuẩn hóa phản hồi JSON lỗi, giải phóng `MediaStreamTrack`/`AudioContext` và tắt `useGlobalTextSelection` khi mở modal.
+- [x] **Task 11: Mở khóa tô đen iPadOS** — `select-text` cho văn bản tiếng Anh, `select-none` cho IPA/mốc thời gian và `data-no-lookup="true"` cho bản dịch tiếng Việt/header.
+- [x] **Task 10: Global Text Selection & Phrase Lookup (`GlobalSelectionLookup`)** — Hook `useGlobalTextSelection`, `SelectionLookupPill` (`createPortal`), route `POST /api/vocab/lookup-phrase` và gom về 1 cổng `WordLookup` duy nhất.
+- [x] **Task 9: Thay bộ App Icon `ES` mới & Dọn sạch mã nguồn** — Đồng bộ `/icons/app-icon.png` trên `index.html`, `manifest.webmanifest`, `AppModeNav.tsx` và `public/sw.js`.
+- [x] **Task 8 & Không gian Writing + AI Tutor** — Dịch ngược Việt – Anh 3 đoạn, 15 gợi ý ẩn, giải thích 3 tầng + `tenseAnalysis`, `WritingTutorDrawer` (`createPortal`, tối đa 6 lượt hỏi–đáp/đoạn) và đồng bộ `writingLessons`.
+- [x] **Task 7: Speaking Studio 2.0 & AI Coach** — Chấm phát âm 2 bước (`heardTranscript` + 4 trạng thái từ), Hard Guard `< 30%`, phân tích khẩu hình 3 tầng (`POST /api/pronunciation/coach`) và `SpeakingCoachDrawer`.
+- [x] **Tasks 1–6: Nền tảng Shadowing, Tra từ Y khoa, Vocab SRS, Chấm phát âm Audio & PWA** — Khung 2 cột iPad / `100dvh` Mobile, nạp bài tĩnh + IndexedDB `[Từ máy]`, `WordLookupPopover` + chiết tự Y khoa, phát âm chuẩn Mỹ US-only + cache Audio Blob IndexedDB, Flashcard SRS 3 mức + AI Vocabulary Generator, thu âm `MediaRecorder` chấm điểm đa phương thức và đóng gói PWA.

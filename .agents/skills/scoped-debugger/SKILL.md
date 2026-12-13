@@ -14,7 +14,7 @@ description: Chẩn đoán nguyên nhân gốc rễ (Root Cause Analysis), sửa
 ## Bước 2: Sửa lỗi Khóa Phạm Vi (Scope Lock)
 
 - **Khóa phạm vi (Scope Lock):** Nêu rõ danh sách tối thiểu file/component/hàm được phép chỉnh sửa; giữ nguyên 100% bố cục, màu sắc, design tokens và các tính năng đang chạy tốt.
-- **Vá lỗi cụ thể:** Thêm kiểm tra an toàn chính xác (optional chaining `?.`, fallback, cleanup function...) và chạy `npx tsc --noEmit` đạt 0 lỗi trên nhánh `exp/antigravity`.
+- **Vá lỗi cụ thể:** Làm việc trên nhánh `main` (`git pull --rebase origin main`), thêm kiểm tra an toàn chính xác (optional chaining `?.`, fallback, cleanup function...), chạy `npx tsc --noEmit && npm run build` đạt 0 lỗi, đóng gói 1 atomic commit và dừng chờ xác nhận trước khi `git push origin main`.
 - **Tiêu chí nghiệm thu:** Liệt kê 2–3 thao tác cụ thể để người dùng tự bấm kiểm tra sau khi triển khai.
 
 ## Bước 3: Rà soát Trường hợp Biên (Edge-Case Checklist — 5 kịch bản)
