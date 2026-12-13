@@ -67,6 +67,9 @@
   - Kích hoạt tra từ & cụm từ bằng tô đen toàn ứng dụng (tương thích tuyệt đối Safari iPadOS) qua `useGlobalTextSelection` và `SelectionLookupPill` (render sát mép dưới qua `createPortal`, chống mất vùng chọn bằng `e.preventDefault()`).
   - Gom về 1 cổng `WordLookup` duy nhất (tự động phân luồng tra từ đơn hoặc tra cụm từ qua `lookupPhraseWithCache` với session cache `Map`, hỗ trợ phát âm và lưu Sổ từ vựng).
    - Mở khóa tô đen mượt mà trên Safari iPadOS (`select-text` cho văn bản tiếng Anh, `select-none` cho IPA/số thứ tự/mốc thời gian, `data-no-lookup="true"` cho bản dịch tiếng Việt & header).
+- **Lớp Kiểm thử Unit Test Bảo vệ Lưu trữ & Đồng bộ (`vitest.config.ts`, `src/test/setupStorage.ts`):**
+  - Chạy qua `npm test` (`vitest run`) trên môi trường Node nhẹ kèm bộ giả lập `localStorage` trên RAM (không phụ thuộc DOM nặng).
+  - Bảo vệ cây thư mục Ngữ pháp 2 cấp, thao tác đổi tên/xóa an toàn giữ nguyên bài tập (`src/modules/grammar/grammarFolderHelpers.ts`, `src/modules/grammar/__tests__/grammarStorage.test.ts`), khả năng chịu lỗi `localStorage` hỏng JSON và tương thích ngược `SyncBackupPayload` (`src/services/__tests__/syncService.test.ts`).
 
 ## Không gian Ngữ pháp (Grammar Workspace, Thư mục 2 cấp, Chấm điểm 3 dạng & AI Tutor)
 - **Kiểu dữ liệu & Chế độ (`src/types/vocab.ts`, `src/modules/grammar/grammarTypes.ts`):**

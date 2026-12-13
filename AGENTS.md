@@ -27,5 +27,5 @@
 1. **Làm việc trực tiếp trên `main`:** Chạy `git pull --rebase origin main` trước khi sửa; bỏ hoàn toàn nhánh phụ `exp/antigravity` và quy trình đồng bộ Google AI Studio.
 2. **Quản lý gói npm:** Khi cài đặt thư viện mới, **BẮT BUỘC** dùng `npm install --legacy-peer-deps`.
 3. **Live Preview tự động:** Ở mọi phiên có chỉnh sửa thư mục `src/`, chủ động kiểm tra và khởi chạy nền dev server từ `package.json` (nếu chưa chạy) để người dùng xem ngay trên tab Web Preview.
-4. **Atomic Commit & Cổng kiểm tra:** Mỗi tính năng hoặc bản vá đóng gói đúng **1 atomic commit** chuẩn Conventional Commits để dễ `git revert`. Trước khi commit, **BẮT BUỘC** chạy sạch `npx tsc --noEmit && npm run build` đạt 0 lỗi.
+4. **Atomic Commit & Chốt chặn 3 Cổng:** Mỗi tính năng hoặc bản vá đóng gói đúng **1 atomic commit** chuẩn Conventional Commits để dễ `git revert`. Trước khi commit/push `main`, **BẮT BUỘC** chạy sạch 3 cổng `npx tsc --noEmit && npm test && npm run build` đạt 0 lỗi.
 5. **Chốt chặn Push:** Sau khi commit trên `main`, xuất tóm tắt danh sách tệp đã sửa và **DỪNG CHỜ NGƯỜI DÙNG XÁC NHẬN** trước khi chạy `git push origin main`.

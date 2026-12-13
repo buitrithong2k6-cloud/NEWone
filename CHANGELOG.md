@@ -1,7 +1,15 @@
+## [2026-12-13] — Bộ kiểm thử Vitest Bảo vệ Lưu trữ & Đồng bộ + Chốt chặn 3 Cổng
+### Tính năng & Nâng cấp mới
+- **Unit Test Vitest tối giản (`vitest.config.ts`, `src/test/setupStorage.ts`, `grammarFolderHelpers.ts`):**
+  - Thiết lập `npm test` (`vitest run`) chạy dưới 2 giây với bộ giả lập `localStorage` nhẹ trên RAM, không cài thêm thư viện DOM nặng.
+  - Bảo vệ cây thư mục Ngữ pháp 2 cấp, chặn cấp 3, đổi tên, xóa an toàn giữ nguyên chuyên đề và khả năng chịu lỗi `localStorage` hỏng JSON (`src/modules/grammar/__tests__/grammarStorage.test.ts`).
+  - Bảo vệ `validateBackupPayload` giữ nguyên `parentId`, tương thích ngược 100% với bản sao lưu cũ và lọc bỏ dữ liệu lỗi (`src/services/__tests__/syncService.test.ts`).
+  - Nâng chốt chặn kiểm tra trước khi commit/push `main` trong `AGENTS.md` và toàn bộ Workspace Skills lên 3 cổng: `npx tsc --noEmit && npm test && npm run build`.
+
 ## [2026-12-12] — Nâng cấp điều hướng, Thư mục Ngữ pháp 2 cấp & Quy trình `main`-only (`AGENTS.md` v2)
 ### Tính năng & Nâng cấp mới
 - **Quy trình 100% Antigravity `main`-only & `AGENTS.md` v2:**
-  - Hợp nhất sang nhánh `main` duy nhất (xóa nhánh phụ `exp/antigravity`), nâng cấp `AGENTS.md` v2 (chốt chặn `npx tsc --noEmit && npm run build`, dừng chờ xác nhận trước khi `git push origin main`, cấm nhồi tính năng mới vào file `> 800` dòng, tự bật Live Preview khi sửa `src/`).
+  - Hợp nhất sang nhánh `main` duy nhất (xóa nhánh phụ `exp/antigravity`), nâng cấp `AGENTS.md` v2 (chốt chặn kiểm tra trước khi `git push origin main`, cấm nhồi tính năng mới vào file `> 800` dòng, tự bật Live Preview khi sửa `src/`).
   - Chuẩn hóa 3 Workspace Skills (`.agents/skills/grill-me`, `.agents/skills/scoped-debugger`, và thêm mới `.agents/skills/wrap-up`), đồng bộ `SPEC.md` và rút gọn `TASKS.md` chỉ giữ việc đang làm + 10 task gần nhất.
 - **Pha 1 — Bố trí lại nút quay lại & nút Câu trước (`src/components/grammar/GrammarPracticeView.tsx`):**
   - Đưa nút quay lại thư viện chuyên đề (`handleBackToLibrary`, vùng bấm tối thiểu `40x40px`) lên góc trên bên trái, nằm cùng hàng ngang ngay bên trái tiêu đề `<h1>{topic.title}</h1>`.
@@ -97,7 +105,8 @@
   - Cập nhật toàn bộ biểu tượng hệ thống sang `/icons/app-icon.png` (`index.html`, `manifest.webmanifest`, `AppModeNav.tsx`, `public/sw.js` với `english-studio-shell-v5`).
   - Kiểm tra và dọn sạch mã nguồn thừa, đảm bảo tuân thủ `--noUnusedLocals` với 0 lỗi TypeScript.
 
-## Lưu trữ Lộ trình Hoàn thành Cũ (Tasks 1–19 từ `TASKS.md`)
+## Lưu trữ Lộ trình Hoàn thành Cũ (Tasks 1–20 từ `TASKS.md`)
+- [x] **Task 20: Nâng cấp Lõi AI Chung v2 (`server/geminiModels.ts`), Phân luồng 3 tầng & Cache Tra từ 0ms** — Tự dò `ListModels` động trên RAM server (lọc model không chuyên văn bản/model cũ/model khóa `0/0`), phân luồng 3 tầng `fast/advanced/deep`, vệ sinh `.trim()` API Key trong `storageService.ts` và bổ sung cache tra từ đồng bộ 0ms `es_dict_lookup_cache` (FIFO 200 mục) trong `geminiDictionary.ts`.
 - [x] **Task 19: Tích hợp hoàn chỉnh phân hệ Ngữ pháp (Không gian học tập thứ 5)** — Mở rộng `AppMode` thêm `'grammar'`, nạp tự động bộ đề mẫu `public/grammar-packs/sample-tenses.json` vào IndexedDB `es_grammar_db` (`es_gm_sample_seeded`), bố cục `GrammarPracticeView` hiện hành (header có nút quay lại cạnh tiêu đề, thanh nhảy nhanh `[ < ] [ ⊞ Câu X/Y ⌄ ] [ > ]`, footer có `← Câu trước`, cụm `Làm lại` và CTA `Kiểm tra / Câu tiếp / Xem tổng kết`), cây thư mục 2 cấp + `FolderPickerModal`, đồng bộ `SyncBackupPayload` (`grammarTopicPacks`, `grammarAttempts`, `grammarCustomFolders`), 4 route `/api/grammar/*` và tra từ bôi đen toàn cục.
 - [x] **Task 18: Gói từ vựng Ch.07 · Urinary System (45 từ) & Vá rò rỉ kiểm toán Safari iPadOS** — Bổ sung `med-ch07.json`, chuẩn hóa thang `z-index` toàn app (`z-40` -> `z-[1000]`), gỡ nhân đôi `safe-area-inset` trên `body`, dọn dẹp âm thanh/timer khi chuyển tab và xác nhận xóa 2 bước trên `VocabVaultList`.
 - [x] **Task 17: Phân hệ Reading Hoàn chỉnh** — 3 chế độ nạp bài (`digitize-exam`, `raw-passage`, `topic-generate`) + Đọc tự do, cây thư mục 2 nhánh (`medical`/`general`), khóa tra từ + AI Coach khi thi thử bấm giờ, bố cục 2 cột iPad / Quick-Peek Mobile (`z-[700]`) và liên kết `preferredFolderId`.

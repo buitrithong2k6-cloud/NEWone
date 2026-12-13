@@ -24,6 +24,10 @@ import {
   saveGrammarTopicPack,
 } from '../modules/grammar/grammarStorage';
 import {
+  collectDeletedGrammarFolderIds,
+  detachDeletedFoldersFromTopicPacks,
+} from '../modules/grammar/grammarFolderHelpers';
+import {
   buildGrammarAttemptId,
   type GrammarAttempt,
   type GrammarBlankItem,
@@ -1076,25 +1080,16 @@ export function useGrammarStudio(options: UseGrammarStudioOptions = {}) {
     if (!cleanedId) return;
 
     const currentFolders = getCustomGrammarFolders();
-    const deletedIds = new Set<string>([cleanedId]);
-    for (const folder of currentFolders) {
-      if (folder.parentId === cleanedId) {
-        deletedIds.add(folder.id);
-      }
-    }
-
+    const deletedIds = collectDeletedGrammarFolderIds(currentFolders, cleanedId);
     const nextFolders = deleteCustomGrammarFolder(cleanedId);
-    const affectedPacks = topicPacksRef.current.filter((pack) =>
-      Boolean(pack.folderId && deletedIds.has(pack.folderId)),
+    const { detachedPacks } = detachDeletedFoldersFromTopicPacks(
+      topicPacksRef.current,
+      deletedIds,
     );
 
     const updatedPacks: GrammarTopicPack[] = [];
-    for (const pack of affectedPacks) {
-      const { folderId: _removed, ...rest } = pack;
-      const saved = await saveGrammarTopicPack({
-        ...rest,
-        updatedAt: Date.now(),
-      });
+    for (const pack of detachedPacks) {
+      const saved = await saveGrammarTopicPack(pack);
       updatedPacks.push(saved);
     }
 

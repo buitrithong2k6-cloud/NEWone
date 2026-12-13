@@ -1,11 +1,14 @@
 # TASKS.md — Hạng mục Đang làm & 10 Task Hoàn thành Gần nhất
 
-> Quy ước: Chỉ lưu các hạng mục đang thực hiện và tối đa **10 task hoàn thành gần nhất**. Toàn bộ lịch sử hoàn thành cũ hơn (Tasks 1–19, đã đồng bộ mô tả bố cục mới) được lưu trữ tại `CHANGELOG.md`.
+> Quy ước: Chỉ lưu các hạng mục đang thực hiện và tối đa **10 task hoàn thành gần nhất**. Toàn bộ lịch sử hoàn thành cũ hơn (Tasks 1–20) được lưu trữ tại `CHANGELOG.md`.
 
 ## Đang thực hiện
 - *(Không có hạng mục tồn đọng)*
 
 ## 10 Task Hoàn thành Gần nhất
+- [x] **Task 30: Thiết lập bộ kiểm thử Vitest bảo vệ tầng lưu trữ & đồng bộ + Nâng chốt chặn 3 cổng**
+  - Cài đặt `vitest` (`npm test` -> `vitest run`), cấu hình môi trường Node nhẹ kèm bộ giả lập `localStorage` trên RAM (`vitest.config.ts`, `src/test/setupStorage.ts`) và tách helper xóa thư mục an toàn `src/modules/grammar/grammarFolderHelpers.ts`.
+  - Viết 2 bộ unit test trọng tâm chạy `< 1.5s`: `src/modules/grammar/__tests__/grammarStorage.test.ts` (thư mục 2 cấp, chặn cấp 3, đổi tên, xóa an toàn giữ nguyên bài tập, chống lỗi corrupted JSON) và `src/services/__tests__/syncService.test.ts` (bảo toàn `parentId`, tương thích ngược backup cũ, lọc phần tử lỗi); nâng chốt chặn trong `AGENTS.md` và Workspace Skills lên 3 cổng `npx tsc --noEmit && npm test && npm run build`.
 - [x] **Task 29: Nâng cấp điều hướng Ngữ pháp (Pha 1) & Hệ thống thư mục 2 cấp + `FolderPickerModal` (Pha 2)**
   - **Pha 1 (`GrammarPracticeView.tsx`):** Đưa nút quay lại thư viện chuyên đề (`handleBackToLibrary`, vùng bấm tối thiểu `40x40px`) lên góc trên bên trái cùng hàng tiêu đề `<h1>{topic.title}</h1>`; đổi nút góc dưới bên trái trong `<footer>` thành nút `← Câu trước` (`Trước` trên màn hình hẹp) đồng bộ với thanh điều hướng câu hỏi giữa màn hình.
   - **Pha 2 (`grammarTypes.ts`, `grammarStorage.ts`, `syncService.ts`, `useGrammarStudio.ts`, `FolderPickerModal.tsx`, `GrammarLibraryView.tsx`, `GrammarWorkspace.tsx`):** Mở rộng `GrammarFolder` thêm `parentId?: string | null` (tối đa 2 cấp), bảo toàn `parentId` khi đồng bộ Supabase, hỗ trợ lọc phân cấp (`all` / `uncategorized` / thư mục gốc gồm cả con / thư mục con), xóa thư mục an toàn giữ nguyên bài tập về **Chưa phân loại**, thay dải chip ngang bằng nút chọn thư mục chính mở `FolderPickerModal` (`z-[1000]`) và cập nhật dropdown chuyển thư mục 2 cấp.
@@ -28,5 +31,3 @@
   - Nâng cấp `src/services/pronunciationService.ts` bổ sung `TtsSpeechRate` (`1 | 0.75 | 0.6`), `getStoredTtsRate`, `setStoredTtsRate`, `cycleTtsRate` (sự kiện `es:tts-rate-changed`, bọc `try/catch` an toàn Safari) và nâng cấp nút nghe trong `GrammarPracticeView.tsx` thành cụm pill đôi `[ 🔊 Nghe | 1.0x ]`.
 - [x] **Task 21: Tích hợp phát âm giọng US (`en-US`) & Làm sạch chuỗi điền khuyết Ngữ pháp**
   - Tạo `src/modules/grammar/grammarSpeech.ts` (`buildGrammarSpeechText`) chuẩn hóa câu đọc cho 3 dạng `fill_blank`, `mcq`, `rewrite` trước và sau khi nộp bài; gắn nút nghe ở góc trên bên phải thẻ câu hỏi và tự ngắt âm thanh (`stopWordPronunciation`) khi chuyển câu/bộ lọc/thoát bài.
-- [x] **Task 20: Nâng cấp Lõi AI Chung v2 (`server/geminiModels.ts`), Phân luồng 3 tầng & Cache Tra từ 0ms**
-  - Tự dò `ListModels` động trên RAM server (lọc model không chuyên văn bản/model cũ/model khóa `0/0`), phân luồng 3 tầng `fast/advanced/deep`, vệ sinh `.trim()` API Key trong `storageService.ts` và bổ sung cache tra từ đồng bộ 0ms `es_dict_lookup_cache` (FIFO 200 mục) trong `geminiDictionary.ts`.
